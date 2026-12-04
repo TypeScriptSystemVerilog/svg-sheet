@@ -97,7 +97,7 @@ A diff then reads like this:
 the sha256 of its code:
 
 ```xml
-<script data-engine="svg-sheet/0.2" data-sha256="5fe8…b3e8"><![CDATA[(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.2" data-sha256="3e59…0598"><![CDATA[(function(){…})();]]></script>
 ```
 
 **Canonical form.** The engine writes the whole file from what it read: the title, the
@@ -134,15 +134,18 @@ shrinks; a range that loses all of them becomes `REF_ERROR`.
 ## 4. Editing in a browser
 
 Open the file from disk in Chrome, Edge or Firefox. A toolbar above the grid holds the menu button
-(☰), the selected cell's name and input, a status line and a Save button.
+(☰), the selected cell's name, the formula bar, a status line and a Save button.
 
 **Selecting.** Click a cell to select it, and drag or shift-click to select a range. Click a column
 letter or a row number to select the whole column or row, and drag or shift-click across letters or
 numbers to select several. Click the corner above the row numbers to select everything. The arrow
 keys move the selection, and with shift they extend it.
 
-**Typing.** Type to replace a cell, or press Enter or F2, or double-click, to edit its input. Enter
-and Tab save the edit and move down or right; Escape drops it.
+**Typing.** Type to replace a cell. To change a formula or value, click in the formula bar, or
+press Enter or F2, or double-click the cell; each opens the cell's input for editing. Enter and Tab
+save the edit and move down or right, Shift+Enter and Shift+Tab move up or left, Escape drops the
+edit, and Ctrl+S saves it and then the file. An edit started in the cell shows in the formula bar
+as you type, and a click on the bar carries it on there.
 
 **The menu** acts on the selection:
 
@@ -262,7 +265,7 @@ an empty cell. The grid would sit 32 px lower if the script had run. librsvg ren
 correctly to PNG and, through cairo, to a PDF whose text can be selected. The screenshots and the
 renders were also inspected by eye.
 
-**`test.mjs`** passes all 72 of its checks:
+**`test.mjs`** passes all 77 of its checks:
 
 - **The command line.** `recalc` leaves the example byte-identical, twice. `check` passes it, and
   `csv` prints its values. `check` names the cell when a static value is stale or a formula was
@@ -274,6 +277,8 @@ renders were also inspected by eye.
 - **Editing in Chrome, from `file://`,** with real mouse and key events:
   - the engine's first recalculation gives the file byte for byte;
   - typing into a quantity recalculates every total;
+  - the formula bar shows a cell's formula, and a formula typed there commits on Enter; Escape
+    drops an edit there, and an edit started in the cell carries over to the bar;
   - column letters, row numbers, shift-clicks and the corner select columns, rows and everything;
   - inserting a row moves the rows below and every reference to them, a row typed into the gap
     joins the subtotal's range, and deleting it moves everything back;
@@ -288,7 +293,8 @@ renders were also inspected by eye.
   - Save to file… asks for a file once, and Save then writes to it again. A stand-in for the file
     picker recorded what was written, because the real picker needs a person.
 - **Editing in Firefox,** over WebDriver BiDi, with real events. The first recalculation gives the
-  file byte for byte, and an edit recalculates. The menu inserts a row, and Ctrl+Z takes it out.
+  file byte for byte, and an edit recalculates. A formula typed into the formula bar commits on
+  Enter. The menu inserts a row, and Ctrl+Z takes it out.
   Ctrl+C, Ctrl+V and Ctrl+X work, and so do the menu's Copy and Paste. Save to file… says it needs
   Chrome or Edge.
 - **The sandbox, in Chrome and Firefox,** with the network on and a canary server. The page itself
@@ -315,7 +321,7 @@ browser's own).
 - **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
 - **Open:** Whether the static view should show the column letters and row numbers. They help
   when talking about cells, but a table in a document may read better without them.
-- **Open:** The engine adds 30.9 KB to every file; the example is 41 KB in all. A minifier that
+- **Open:** The engine adds 31.8 KB to every file; the example is 42 KB in all. A minifier that
   renames identifiers would roughly halve that.
 - **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
   exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.

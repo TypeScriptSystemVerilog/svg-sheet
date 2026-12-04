@@ -252,6 +252,38 @@ console.log('# editing in Chrome');
     ok('typing 3 into B6 recalculates the totals', same(totals, ['659.97', '1,466.47', '-146.65', '108.89', '1,428.71']), JSON.stringify(totals));
     ok('Enter moves the selection down', same(await d.sel(), { r: 7, c: 1, r2: 7, c2: 1 }));
 
+    const bar = () => page.eval(`document.querySelector('.f').value`);
+    const focused = () => page.eval('document.activeElement.nodeName');
+    await d.click('D17');
+    ok('the formula bar shows the selected cell\'s formula', await bar() === '=D12 * (B16 / 12) / (1 - (1 + B16 / 12) ** -B15)', await bar());
+    await d.click('.f');
+    await d.ctrl('a', 'selectAll');
+    await d.type('=D12 / B15');
+    await d.enter();
+    await d.idle();
+    ok('a formula typed into the formula bar commits on Enter, and the selection moves down',
+       await d.input('D17') === '=D12 / B15' && await d.text('D17') === '119.06' && same(await d.sel(), { r: 18, c: 3, r2: 18, c2: 3 }) && await focused() === 'textarea',
+       `${await d.input('D17')} ${await d.text('D17')} ${JSON.stringify(await d.sel())} ${await focused()}`);
+    await d.click('D17');
+    await d.click('.f');
+    await d.key('End', { code: 'End', windowsVirtualKeyCode: 35 });
+    await d.type(' + 1');
+    await d.key('Escape', { code: 'Escape', windowsVirtualKeyCode: 27 });
+    await d.idle();
+    ok('Escape in the formula bar drops the edit', await d.input('D17') === '=D12 / B15' && await bar() === '=D12 / B15' && same(await d.sel(), { r: 17, c: 3, r2: 17, c2: 3 }) && await focused() === 'textarea',
+       `${await d.input('D17')} ${await bar()} ${await focused()}`);
+    await d.click('A13');
+    await d.type('ab');
+    const mirrored = await bar();
+    await d.click('.f');
+    await d.key('End', { code: 'End', windowsVirtualKeyCode: 35 });
+    await d.type('c');
+    await d.enter();
+    await d.idle();
+    ok('the formula bar mirrors an edit in the cell, and a click on it carries the edit over', mirrored === 'ab' && await d.input('A13') === 'abc', `${mirrored} ${await d.input('A13')}`);
+    await d.ctrl('z');
+    await d.idle();
+
     await d.click('col:C');
     ok('clicking a column letter selects the column', same(await d.sel(), { r: 1, c: 2, r2: 19, c2: 2 }), JSON.stringify(await d.sel()));
     await d.click('row:7');
@@ -479,6 +511,13 @@ console.log('# Firefox');
       await ctrl('z');
       await idle();
       ok('and Ctrl+Z takes it out again', await input('D9') === '=SUM(D4_D8)');
+      await click('D17');
+      await click('.f');
+      await ctrl('a');
+      await type('=D12 / B15\uE007');
+      await idle();
+      ok('a formula typed into the formula bar commits on Enter', await input('D17') === '=D12 / B15' && await ff.eval(`document.getElementById('D17').textContent`) === '119.06',
+         `${await input('D17')} ${await ff.eval(`document.getElementById('D17').textContent`)}`);
       await ff.eval(`(['copy', 'cut'].forEach(t => addEventListener(t, e => { window.copied = e.clipboardData.getData('text/plain'); })), 1)`);
       const [x1, y1] = await at('A4'), [x2, y2] = await at('B5');
       await ff.pointer([{ type: 'pointerMove', x: x1, y: y1 }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', x: x2, y: y2 }, { type: 'pointerUp', button: 0 }]);

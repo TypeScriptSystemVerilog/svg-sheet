@@ -418,7 +418,7 @@
   const engineLine = `<script data-engine="${me.getAttribute('data-engine')}" data-sha256="${me.getAttribute('data-sha256')}"><![CDATA[` +
     me.textContent + ']]' + '></' + 'script>';
   const model = parseDoc(root);
-  let vals = {}, sel = { r: 1, c: 0, r2: 1, c2: 0 }, editing = null, pending = Promise.resolve(), drag = null, menuOpen = false, handle = null;
+  let vals = {}, sel = { r: 1, c: 0, r2: 1, c2: 0 }, editing = null, active = null, pending = Promise.resolve(), drag = null, menuOpen = false, handle = null;
   const undo = [];
 
   const el = (name, attrs, parent, ns) => {
@@ -430,7 +430,7 @@
   const ui = el('g', { id: 'ss-ui' });
   el('style', {}, ui).textContent = 'svg{user-select:none;-webkit-user-select:none}#ss-ui .sel{fill:rgba(9,105,218,.08);stroke:#0969da;stroke-width:2;pointer-events:none}' +
     '.bar{display:flex;align-items:center;gap:8px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
-    '.name{min-width:44px;font-weight:bold}.f{flex:1;font-family:monospace;white-space:pre;overflow:hidden;text-overflow:ellipsis}.st{color:#6e7781;white-space:nowrap}' +
+    '.name{min-width:44px;font-weight:bold}.f{flex:1;min-width:0;box-sizing:border-box;height:24px;margin:0;padding:0 6px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;font:13px monospace;outline:none}.f:focus{border:2px solid #0969da;padding:0 5px}.st{color:#6e7781;white-space:nowrap}' +
     'button,select{font:inherit;padding:2px 8px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;cursor:pointer}button:hover{background:#eaeef2}' +
     '.ed{box-sizing:border-box;width:100%;height:100%;margin:0;border:2px solid #0969da;font:13px Arial,Helvetica,sans-serif;padding:0 3px;outline:none}' +
     '.menu{display:inline-block;box-sizing:border-box;margin:0 6px 6px;padding:4px 10px 10px;background:#fff;border:1px solid #d5d9de;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
@@ -443,7 +443,8 @@
   const menuBtn = el('button', { type: 'button', title: 'Menu', class: 'mb' }, bar, XH);
   menuBtn.textContent = '☰';
   const nameBox = el('span', { class: 'name' }, bar, XH);
-  const formula = el('span', { class: 'f' }, bar, XH);
+  // The formula bar edits the selected cell, as in other spreadsheets.
+  const formula = el('input', { type: 'text', spellcheck: 'false', class: 'f', title: 'The selected cell\'s input: click to edit it' }, bar, XH);
   const status = el('span', { class: 'st' }, bar, XH);
   const saveBtn = el('button', { type: 'button', class: 'save' }, bar, XH);
   saveBtn.textContent = 'Save';
@@ -485,7 +486,7 @@
     for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.w, height: b.h })) selRect.setAttribute(k, v);
     const id = cellId(sel.r, sel.c);
     nameBox.textContent = id;
-    formula.textContent = model.cells[id] ? model.cells[id].input : '';
+    if (!editing) formula.value = model.cells[id] ? model.cells[id].input : '';
   }
 
   // Draw the sheet from its canonical text, so what is shown is what Save writes.
@@ -702,23 +703,27 @@
 
   // ---- editing ------------------------------------------------------------------------------------
 
+  // A cell is edited in one of two places: a box over the cell, or the formula bar. active is the
+  // one in use. The box mirrors what is typed into the bar, and a click on the bar carries an edit
+  // over from the box.
   function startEdit(s) {
     const b = box(sel.r, sel.c, sel.r, sel.c);
     for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: Math.max(b.w, 160), height: b.h })) edFo.setAttribute(k, v);
     edFo.setAttribute('visibility', 'visible');
     editing = cellId(sel.r, sel.c);
-    input.value = s;
+    active = input;
+    input.value = formula.value = s;
     input.focus();
     input.setSelectionRange(s.length, s.length);
   }
   function endEdit(keep, dr, dc) {
     if (!editing) return;
-    const id = editing;
-    editing = null;
-    input.blur();
+    const id = editing, was = active, value = was.value;
+    editing = active = null;
+    was.blur();
     focusGrid();
     edFo.setAttribute('visibility', 'hidden');
-    if (keep && input.value !== (model.cells[id] ? model.cells[id].input : '')) commit([[id, input.value]]);
+    if (keep && value !== (model.cells[id] ? model.cells[id].input : '')) commit([[id, value]]);
     move(dr, dc, false);
   }
   function move(dr, dc, extend) {
@@ -726,13 +731,30 @@
     layout();
   }
 
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); endEdit(true, e.shiftKey ? -1 : 1, 0); }
-    else if (e.key === 'Tab') { e.preventDefault(); endEdit(true, 0, e.shiftKey ? -1 : 1); }
-    else if (e.key === 'Escape') { e.preventDefault(); endEdit(false, 0, 0); }
-    e.stopPropagation();
-  });
-  input.addEventListener('blur', () => endEdit(true, 0, 0));
+  // The bar takes over the edit when it gets focus, or at its first key or input: a browser whose
+  // window is not active may focus the bar without firing focus, and carry no blur from the box.
+  const claim = () => {
+    if (!editing) editing = cellId(sel.r, sel.c);
+    if (active !== formula) { active = formula; edFo.setAttribute('visibility', 'hidden'); }
+  };
+  formula.addEventListener('focus', claim);
+  formula.addEventListener('input', claim);
+  input.addEventListener('input', () => { formula.value = input.value; });
+  for (const ed of [input, formula]) {
+    ed.addEventListener('keydown', e => {
+      if (ed === formula) claim();
+      if (e.key === 'Enter') { e.preventDefault(); endEdit(true, e.shiftKey ? -1 : 1, 0); }
+      else if (e.key === 'Tab') { e.preventDefault(); endEdit(true, 0, e.shiftKey ? -1 : 1); }
+      else if (e.key === 'Escape') { e.preventDefault(); endEdit(false, 0, 0); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); endEdit(true, 0, 0); save(); }
+      e.stopPropagation();
+    });
+    ed.addEventListener('blur', e => {
+      if (active !== ed) return;
+      if (ed === input && e.relatedTarget === formula) { active = formula; edFo.setAttribute('visibility', 'hidden'); return; }
+      endEdit(true, 0, 0);
+    });
+  }
 
   document.addEventListener('keydown', e => {
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
