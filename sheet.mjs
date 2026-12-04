@@ -1,0 +1,206 @@
+#!/usr/bin/env node
+// The svg-sheet command line. Every command that computes runs the pinned engine in headless
+// Chrome with no network; nothing here evaluates a formula in Node.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launch } from './chrome.mjs';
+import { sha256 } from './build.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const USAGE = `Usage: node sheet.mjs <command> <sheet.svg> ...
+
+  recalc <sheet.svg>...   recompute every cell and rewrite the static values in place
+  check <sheet.svg>...    fail if a static value is stale, the file is not in canonical form,
+                          a style could load something, or the engine is not a pinned release
+  new <sheet.svg> [--title T] [--cols N] [--rows N]
+                          make an empty sheet with the latest engine
+  upgrade <sheet.svg>...  replace the engine with the latest release, then recalc
+  show <sheet.svg> [--inputs]
+                          print the values (or the inputs) as a grid
+  csv <sheet.svg>         print the values as comma-separated text, as the menu's Export CSV does
+
+recalc and check refuse a sheet whose engine is not a pinned release: run upgrade, after reading
+its formulas. Exit status: 0 good, 1 check failed, 2 usage or setup error.`;
+
+const ENGINE_LINE = /^<script data-engine="([^"]*)" data-sha256="([0-9a-f]{64})"><!\[CDATA\[(.*)\]\]><\/script>$/;
+const HOST = 'https://svg-sheet.invalid/';
+// The page that computes: as strict as the sandbox, so the engine itself cannot fetch either.
+const HOST_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:";
+
+const pins = () => JSON.parse(fs.readFileSync(path.join(HERE, 'releases.json'), 'utf8'));
+const vnum = v => v.split('/')[1].split('.').map(Number);
+export const latest = () => Object.keys(pins()).sort((a, b) => {
+  const x = vnum(a), y = vnum(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+  return 0;
+}).pop();
+
+// A pinned release's code, checked against its pin.
+function release(version) {
+  const want = pins()[version];
+  if (!want) throw new Error(`${version} is not a pinned release`);
+  const code = fs.readFileSync(path.join(HERE, 'releases', version.split('/')[1] + '.min.js'), 'utf8');
+  if (sha256(code) !== want) throw new Error(`releases/ holds other bytes for ${version} than releases.json pins`);
+  return { version, code, line: `<script data-engine="${version}" data-sha256="${want}"><![CDATA[${code}]]></script>` };
+}
+
+// The sheet's engine line, and what is wrong with it.
+export function engineOf(text) {
+  const problems = [];
+  const lines = text.split('\n').filter(l => l.startsWith('<script'));
+  const m = lines.length === 1 ? ENGINE_LINE.exec(lines[0]) : null;
+  const others = (text.replace(m ? m[0] : '\0', '').match(/<script\b/gi) ?? []).length;
+  if (others) problems.push(`it has ${others} script element${others > 1 ? 's' : ''} besides the engine line`);
+  if (!m) return { problems: [...problems, 'it has no engine line'] };
+  const [line, version, attr, code] = m;
+  if (sha256(code) !== attr) problems.push(`its engine's sha256 is not the one its data-sha256 states`);
+  const pin = pins()[version];
+  if (!pin) problems.push(`${version} is not a pinned release`);
+  else if (pin !== sha256(code)) problems.push(`its engine is not the pinned build of ${version}`);
+  return { line, version, problems };
+}
+
+// Styles are the one free-form part a browser acts on; refuse anything that could load a file.
+function styleProblems(text) {
+  text = text.split('\n').filter(l => !l.startsWith('<script')).join('\n');
+  const user = /<style class="ss-user">([\s\S]*?)<\/style>/.exec(text)?.[1] ?? '';
+  const attrs = [...text.matchAll(/ style="([^"]*)"/g)].map(m => m[1]);
+  const styles = [user, ...attrs].filter(s => /url\s*\(|@import|image-set|image\s*\(|\\|&#|@font-face/i.test(s))
+    .map(s => `a style could load something: ${s.trim().slice(0, 80)}`);
+  // The engine drops a background that is not a colour; say so rather than leave only a diff.
+  const fills = [...text.matchAll(/<text id="([A-Z]+[0-9]+)"[^>]* data-bg="([^"]*)"/g)]
+    .filter(m => !/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(m[2])).map(m => `cell ${m[1]}: data-bg="${m[2].slice(0, 60)}" is not a #rgb or #rrggbb colour`);
+  return [...styles, ...fills];
+}
+
+// One Chrome for the whole command, one page per engine version.
+async function withEngine(fn) {
+  const browser = await launch();
+  const pages = new Map();
+  const page = async version => {
+    if (!pages.has(version)) {
+      const r = release(version);
+      const html = `<!doctype html><meta charset="utf-8"><title>svg-sheet</title><body><script data-engine="${r.version}">${r.code}</script></body>`;
+      const p = await browser.newPage({
+        intercept: url => url === HOST ? { body: html, type: 'text/html; charset=utf-8', headers: { 'Content-Security-Policy': HOST_CSP } } : null,
+      });
+      await p.goto(HOST);
+      pages.set(version, p);
+    }
+    return pages.get(version);
+  };
+  const recalc = async (text, version, line) => (await page(version)).eval(`SvgSheet.recalcText(${JSON.stringify(text)}, ${JSON.stringify(line)})`);
+  const table = async (text, version, inputs) => (await page(version)).eval(`SvgSheet.tableText(${JSON.stringify(text)}, ${inputs})`);
+  const csv = async (text, version) => (await page(version)).eval(`SvgSheet.csvText(${JSON.stringify(text)})`);
+  try { return await fn({ recalc, table, csv }); } finally { await browser.close(); }
+}
+
+const errorsLine = errors => errors.length ? `; errors in ${errors.map(([id, e]) => `${id} ${e}`).join(', ')}` : '';
+
+function changedLines(a, b, max = 8) {
+  const x = a.split('\n'), y = b.split('\n'), out = [];
+  // A cell's line starts with its fill and borders, so name the cell and show the text from just
+  // before the first character that differs.
+  const near = (s, at) => s === undefined ? '(none)' : (at > 40 ? '…' : '') + s.slice(Math.max(0, at - 40), at + 110);
+  for (let i = 0; i < Math.max(x.length, y.length) && out.length < max; i++) {
+    if (x[i] === y[i]) continue;
+    const a = x[i] ?? '', b = y[i] ?? '';
+    let at = 0;
+    while (at < a.length && a[at] === b[at]) at++;
+    const cell = /<text id="([A-Z]+[0-9]+)"/.exec(a || b)?.[1];
+    out.push(`  line ${i + 1}${cell ? `, cell ${cell} (id="${cell}")` : ''}:\n    file:   ${near(x[i], at)}\n    recalc: ${near(y[i], at)}`);
+  }
+  return out;
+}
+
+export async function recalc(files) {
+  return withEngine(async e => {
+    for (const f of files) {
+      const text = fs.readFileSync(f, 'utf8'), eng = engineOf(text);
+      if (eng.problems.length) throw new Error(`${f}: ${eng.problems.join('; ')}. Read its formulas, then run upgrade.`);
+      const r = await e.recalc(text, eng.version, eng.line);
+      if (r.text !== text) fs.writeFileSync(f, r.text);
+      console.log(`${f}: ${r.text === text ? 'unchanged' : 'rewritten'}${errorsLine(r.errors)}`);
+    }
+  });
+}
+
+export async function check(files) {
+  let failed = 0;
+  await withEngine(async e => {
+    for (const f of files) {
+      const text = fs.readFileSync(f, 'utf8'), eng = engineOf(text), problems = [...eng.problems, ...styleProblems(text)];
+      let errors = [];
+      if (!eng.problems.length) {
+        const r = await e.recalc(text, eng.version, eng.line);
+        errors = r.errors;
+        const diff = changedLines(text, r.text);
+        if (diff.length) problems.push(`its static view is stale or not in canonical form; run recalc:\n${diff.join('\n')}`);
+      }
+      if (problems.length) failed++;
+      console.log(`${f}: ${problems.length ? 'FAIL\n- ' + problems.join('\n- ') : `ok (${eng.version})`}${errorsLine(errors)}`);
+    }
+  });
+  return failed;
+}
+
+export async function upgrade(files) {
+  const r = release(latest());
+  for (const f of files) {
+    const text = fs.readFileSync(f, 'utf8');
+    const lines = text.split('\n').filter(l => !l.startsWith('<script'));
+    const end = lines.lastIndexOf('</svg>');
+    if (end < 0) throw new Error(`${f}: no closing </svg> line`);
+    lines.splice(end, 0, r.line);
+    const next = lines.join('\n');
+    if (next !== text) fs.writeFileSync(f, next);
+    console.log(`${f}: ${next !== text ? 'engine replaced by' : 'already has'} the pinned ${latest()}`);
+  }
+  await recalc(files);
+}
+
+export async function create(file, { title = '', cols = 8, rows = 20 } = {}) {
+  if (fs.existsSync(file)) throw new Error(`${file} exists`);
+  const r = release(latest()), esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const columns = Array.from({ length: cols }, (_, c) => `<svg class="ss-col" id="col-${String.fromCharCode(65 + c)}" width="80"/>`);
+  fs.writeFileSync(file, [`<svg xmlns="http://www.w3.org/2000/svg" data-rows="${rows}">`, title ? `<title>${esc(title)}</title>` : '',
+                          ...columns, r.line, '</svg>', ''].join('\n'));
+  await recalc([file]);
+}
+
+async function show(file, inputs) {
+  const text = fs.readFileSync(file, 'utf8'), eng = engineOf(text);
+  if (eng.problems.length) throw new Error(`${file}: ${eng.problems.join('; ')}`);
+  const grid = await withEngine(e => e.table(text, eng.version, inputs));
+  const cols = grid[0]?.length ?? 0, head = ['', ...Array.from({ length: cols }, (_, c) => c < 26 ? String.fromCharCode(65 + c) : String.fromCharCode(64 + Math.floor(c / 26), 65 + c % 26))];
+  const rows = [head, ...grid.map((r, i) => [String(i + 1), ...r])];
+  const w = head.map((_, c) => Math.max(...rows.map(r => r[c].length)));
+  for (const r of rows) console.log(r.map((s, c) => s.padEnd(w[c])).join('  ').trimEnd());
+}
+
+async function csv(file) {
+  const text = fs.readFileSync(file, 'utf8'), eng = engineOf(text);
+  if (eng.problems.length) throw new Error(`${file}: ${eng.problems.join('; ')}`);
+  process.stdout.write(await withEngine(e => e.csv(text, eng.version)));
+}
+
+async function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const opts = {}, files = [];
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i].startsWith('--')) opts[rest[i].slice(2)] = ['inputs'].includes(rest[i].slice(2)) ? true : rest[++i];
+    else files.push(rest[i]);
+  }
+  if (!files.length || !['recalc', 'check', 'new', 'upgrade', 'show', 'csv'].includes(cmd)) { console.error(USAGE); process.exit(2); }
+  if (cmd === 'recalc') await recalc(files);
+  if (cmd === 'check') process.exitCode = (await check(files)) ? 1 : 0;
+  if (cmd === 'upgrade') await upgrade(files);
+  if (cmd === 'new') await create(files[0], { title: opts.title, cols: +(opts.cols ?? 8), rows: +(opts.rows ?? 20) });
+  if (cmd === 'show') await show(files[0], !!opts.inputs);
+  if (cmd === 'csv') await csv(files[0]);
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(e => { console.error(`sheet: ${e.message}`); process.exit(2); });
+}

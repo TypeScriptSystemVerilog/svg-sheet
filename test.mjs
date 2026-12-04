@@ -1,0 +1,534 @@
+#!/usr/bin/env node
+// Tests for svg-sheet: the command line; the static view in Chrome and Firefox, behind the CSP of
+// GitHub's Raw page and through <img>; editing, the menu, copy and paste and saving in headless
+// Chrome and Firefox from file://; and the formula sandbox against a canary server.
+// Run: node test.mjs (needs Node 22+, Chrome, and Firefox for its part).
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import { launch } from './chrome.mjs';
+import { launch as launchFirefox } from './firefox.mjs';
+import { sha256 } from './build.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const EXAMPLE = path.join(HERE, 'examples/home-office-budget.svg');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const read = f => fs.readFileSync(f, 'utf8');
+const copy = (name, dir = tmp) => { const f = path.join(dir, name); fs.copyFileSync(EXAMPLE, f); return f; };
+const edit = (f, from, to) => {
+  const s = read(f), t = s.replace(from, to);
+  if (s === t) throw new Error(`test setup: ${from} not found in ${f}`);
+  fs.writeFileSync(f, t);
+};
+const cli = (...args) => {
+  const r = spawnSync(process.execPath, [path.join(HERE, 'sheet.mjs'), ...args], { encoding: 'utf8' });
+  return { status: r.status, out: r.stdout + r.stderr, stdout: r.stdout };
+};
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+let failed = 0, passed = 0;
+const ok = (name, cond, detail = '') => {
+  console.log(`${cond ? 'ok  ' : 'FAIL'}  ${name}${cond || !detail ? '' : '\n      ' + String(detail).trim().replace(/\n/g, '\n      ')}`);
+  if (cond) passed++; else failed++;
+};
+// Lines added or removed between two versions of a file, as a diff would show them.
+const changed = (a, b) => {
+  const x = new Set(a.split('\n')), y = new Set(b.split('\n'));
+  return [...[...x].filter(l => !y.has(l)), ...[...y].filter(l => !x.has(l))];
+};
+const waitFile = async f => { for (let i = 0; i < 50 && !fs.existsSync(f); i++) await sleep(100); await sleep(100); return fs.existsSync(f); };
+
+// ---- the static view: pixels read from a screenshot --------------------------------------------------
+
+function pixels(png) {
+  let i = 8, w = 0, h = 0, bpp = 0;
+  const idat = [];
+  while (i < png.length) {
+    const n = png.readUInt32BE(i), type = png.toString('ascii', i + 4, i + 8), data = png.subarray(i + 8, i + 8 + n);
+    if (type === 'IHDR') { w = data.readUInt32BE(0); h = data.readUInt32BE(4); bpp = data[8] !== 8 ? 0 : data[9] === 6 ? 4 : data[9] === 2 ? 3 : 0; }
+    else if (type === 'IDAT') idat.push(data);
+    i += 12 + n;
+  }
+  if (!bpp) throw new Error('the screenshot is not 8-bit RGB or RGBA');
+  const raw = zlib.inflateSync(Buffer.concat(idat)), stride = w * bpp, out = Buffer.alloc(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? out[y * stride + x - bpp] : 0, b = y ? out[(y - 1) * stride + x] : 0, c = x >= bpp && y ? out[(y - 1) * stride + x - bpp] : 0;
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      out[y * stride + x] = (raw[y * (stride + 1) + 1 + x] + [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f]) & 255;
+    }
+  }
+  return (x, y) => [0, 1, 2].map(k => out[y * stride + x * bpp + k]);
+}
+// Points of the example's static view. If the script had run, the toolbar would push the whole
+// grid 32 px down and most of these would miss.
+const POINTS = [
+  ['header corner', 5, 5, '#f0f2f5'], ['column letters', 120, 5, '#f0f2f5'], ['grid line under the letters', 120, 21, '#d5d9de'],
+  ['grid line under row 1', 300, 43, '#d5d9de'], ['grid line right of column A', 231, 297, '#d5d9de'],
+  ['header fill in C3', 300, 68, '#ddebf7'], ['header bottom border', 300, 87, '#1f2328'], ['subtotal top border', 300, 197, '#1f2328'],
+  ['total fill in C12', 300, 275, '#fff2cc'], ['total top border', 300, 263, '#1f2328'], ['total bottom border', 300, 285, '#1f2328'],
+  ['empty cell E15', 580, 330, '#ffffff'],
+];
+const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+function misses(png) {
+  const px = pixels(png);
+  return POINTS.filter(([, x, y, want]) => px(x, y).some((v, k) => Math.abs(v - parseInt(want.slice(1 + 2 * k, 3 + 2 * k), 16)) > 24))
+    .map(([name, x, y, want]) => `${name} (${x},${y}) is ${hex(px(x, y))}, want ${want}`);
+}
+const RAW_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";   // raw.githubusercontent.com's
+const svgBytes = fs.readFileSync(EXAMPLE);
+const IMG_HTML = '<!doctype html><body style="margin:0"><img src="fig.svg" width="616" height="440"></body>';
+const staticResponse = url => url.endsWith('/fig.svg') ? { body: svgBytes, type: 'image/svg+xml', headers: { 'Content-Security-Policy': RAW_CSP, 'X-Content-Type-Options': 'nosniff' } }
+  : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : null;
+
+// ---- the command line ---------------------------------------------------------------------------
+
+console.log('# command line');
+{
+  const f = copy('a.svg'), before = read(f);
+  let r = cli('recalc', f);
+  ok('recalc leaves an up-to-date sheet byte-identical', r.status === 0 && read(f) === before, r.out);
+  r = cli('recalc', f);
+  ok('and so does a second recalc', r.status === 0 && read(f) === before, r.out);
+  r = cli('check', f);
+  ok('check passes the example', r.status === 0 && /ok \(svg-sheet\/0\.2\)/.test(r.out), r.out);
+  r = cli('csv', f);
+  ok('csv prints the values as shown', r.status === 0 && r.stdout.startsWith('Home office budget,,,,\r\n') && r.stdout.includes('\r\nTotal,,,"1,214.38",\r\n'), r.out.slice(0, 300));
+}
+{
+  const f = copy('stale.svg');
+  edit(f, /(<text id="D12"[^>]*>)1,214\.38</, '$11,214.39<');
+  let r = cli('check', f);
+  ok('check fails a stale static value, and names the cell', r.status === 1 && r.out.includes('id="D12"'), r.out);
+  cli('recalc', f);
+  r = cli('check', f);
+  ok('recalc repairs it', r.status === 0 && read(f) === read(EXAMPLE), r.out);
+}
+{
+  const f = copy('formula.svg');
+  edit(f, 'data-f="=D4 / $D$9"', 'data-f="=D4 / $D$9 * 2"');
+  const r = cli('check', f);
+  ok('check fails a formula edited without recalc', r.status === 1 && r.out.includes('id="E4"'), r.out);
+}
+{
+  const f = copy('engine.svg');
+  edit(f, 'LIMIT_MS=3000', 'LIMIT_MS=3001');
+  let r = cli('check', f);
+  ok('check fails a changed engine line', r.status === 1 && r.out.includes('is not the one its data-sha256 states'), r.out);
+  const code = /<!\[CDATA\[(.*)\]\]><\/script>/.exec(read(f))[1];
+  edit(f, /data-sha256="[0-9a-f]{64}"/, `data-sha256="${sha256(code)}"`);
+  r = cli('check', f);
+  ok('and one whose data-sha256 was changed to match', r.status === 1 && r.out.includes('is not the pinned build of svg-sheet/0.2'), r.out);
+  r = cli('recalc', f);
+  ok('recalc refuses to run it', r.status === 2 && r.out.includes('run upgrade'), r.out);
+  r = cli('upgrade', f);
+  ok('upgrade puts the pinned engine back', r.status === 0 && read(f) === read(EXAMPLE), r.out);
+}
+{
+  const f = copy('script.svg');
+  edit(f, '\n</svg>\n', '\n<script>alert(1)</script>\n</svg>\n');
+  let r = cli('check', f);
+  ok('check fails a second script element', r.status === 1 && r.out.includes('besides the engine line'), r.out);
+  const g = copy('onload.svg');
+  edit(g, '<svg xmlns="http://www.w3.org/2000/svg" data-sheet', '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)" data-sheet');
+  r = cli('check', g);
+  ok('check fails an event attribute (not canonical)', r.status === 1 && r.out.includes('onload'), r.out);
+  const h = copy('bg.svg');
+  edit(h, 'data-bg="#fff2cc"', 'data-bg="url(https://example.com/opened)"');
+  r = cli('check', h);
+  ok('check fails a background that is not a colour', r.status === 1 && r.out.includes('cell A12: data-bg="url(https://example.com/opened)" is not a'), r.out);
+}
+{
+  const f = copy('style.svg');
+  edit(f, '.in{fill:#0550ae}', '.in{fill:#0550ae;background:url(https://example.com/opened)}');
+  const r = cli('check', f);
+  ok('check fails a style that could load a file', r.status === 1 && r.out.includes('a style could load something'), r.out);
+}
+{
+  const f = path.join(tmp, 'new.svg');
+  let r = cli('new', f, '--title', 'Scratch', '--cols', '4', '--rows', '6');
+  r = r.status ? r : cli('check', f);
+  ok('new makes a sheet that passes check', r.status === 0 && read(f).includes('data-rows="6"') && read(f).includes('id="col-D" x="272" width="80"'), r.out);
+}
+{
+  // A sheet written by version 0.1, whose columns were inset by 4 px on each side.
+  const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/0.1'];
+  const line = `<script data-engine="svg-sheet/0.1" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases/0.1.min.js'))}]]></script>`;
+  const f = path.join(tmp, 'old.svg');
+  fs.writeFileSync(f, ['<svg xmlns="http://www.w3.org/2000/svg">', '<svg class="ss-col" id="col-A" width="112"/>', '<svg class="ss-col" id="col-B" width="72"/>',
+    '<text id="A1" data-f="Price"/>', '<text id="B1" data-f="40"/>', '<text id="A2" data-f="Doubled"/>', '<text id="B2" data-f="=B1 * 2"/>', line, '</svg>', ''].join('\n'));
+  let r = cli('recalc', f);
+  const old = read(f);
+  ok('a 0.1 sheet is recalculated by the 0.1 engine', r.status === 0 && old.includes('data-sheet="svg-sheet/0.1"') && old.includes('<svg class="ss-col" id="col-B" x="156" width="72">'), r.out);
+  r = cli('upgrade', f);
+  const now = read(f);
+  ok('upgrade moves it to 0.2 and keeps its column widths and values', r.status === 0 && now.includes('data-sheet="svg-sheet/0.2"') &&
+     now.includes('<svg class="ss-col" id="col-B" x="152" width="80">') && now.includes('data-f="=B1 * 2">80</text>') && cli('check', f).status === 0, r.out);
+}
+
+// ---- the static view, in Chrome ---------------------------------------------------------------------
+
+console.log('# static view in Chrome');
+{
+  const browser = await launch();
+  try {
+    for (const [mode, url] of [['on its own, behind the Raw page\'s CSP', 'https://raw.invalid/fig.svg'], ['through <img>', 'https://raw.invalid/img.html']]) {
+      const page = await browser.newPage({ width: 640, height: 460, intercept: staticResponse });
+      await page.goto(url);
+      await sleep(300);
+      const m = misses(Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+      const ran = await page.eval('typeof SvgSheet');
+      ok(`${mode}: fills, borders and grid where the file puts them, and no script ran`, !m.length && ran === 'undefined', [...m, `SvgSheet is ${ran}`].join('\n'));
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+// ---- editing in Chrome, from file:// with no network ------------------------------------------------
+
+const CENTRE = `(what => {
+  const svg = document.documentElement, at = (x, y) => { const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()); return [Math.round(p.x), Math.round(p.y)]; };
+  const col = l => document.getElementById('col-' + l), mid = l => +col(l).getAttribute('x') + col(l).getAttribute('width') / 2;
+  let m;
+  if ((m = /^([A-Z]+)(\\d+)$/.exec(what))) return at(mid(m[1]), 22 * m[2] + 11);
+  if ((m = /^col:([A-Z]+)$/.exec(what))) return at(mid(m[1]), 11);
+  if ((m = /^row:(\\d+)$/.exec(what))) return at(16, 22 * m[1] + 11);
+  if (what === 'corner') return at(16, 11);
+  const e = what.startsWith('menu:') ? [...document.querySelectorAll('.menu button')].find(b => b.textContent === what.slice(5) || b.title === what.slice(5)) : document.querySelector(what);
+  const r = e.getBoundingClientRect();
+  return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)];
+})`;
+
+function chromeDriver(page) {
+  const mouse = (type, [x, y], o = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...o });
+  const at = what => page.eval(`${CENTRE}(${JSON.stringify(what)})`);
+  const key = async (key, o = {}) => {
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, ...o });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, ...o });
+  };
+  const d = {
+    text: id => page.eval(`document.getElementById(${JSON.stringify(id)})?.textContent ?? null`),
+    input: id => page.eval(`SvgSheet.model.cells[${JSON.stringify(id)}]?.input ?? null`),
+    cell: id => page.eval(`SvgSheet.model.cells[${JSON.stringify(id)}] ?? null`),
+    idle: () => page.eval('SvgSheet.idle().then(() => 1)'),
+    sel: () => page.eval('SvgSheet.selection()'),
+    click: async (what, o = {}) => { const p = await at(what); await mouse('mousePressed', p, o); await mouse('mouseReleased', p, o); await sleep(30); },
+    drag: async (a, b) => { const p = await at(a), q = await at(b); await mouse('mousePressed', p); await mouse('mouseMoved', q, { buttons: 1 }); await mouse('mouseReleased', q); },
+    key,
+    type: async s => { for (const ch of s) await key(ch, { text: ch }); },
+    enter: () => key('Enter', { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }),
+    ctrl: (k, command) => key(k, { code: 'Key' + k.toUpperCase(), windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0), modifiers: 2, ...(command ? { commands: [command] } : {}) }),
+    menu: async name => { await d.click('.mb'); await d.click('menu:' + name); await sleep(50); await d.idle(); },
+    entry: async (id, s) => { await d.click(id); await d.type(s); await d.enter(); await d.idle(); },
+  };
+  return d;
+}
+
+console.log('# editing in Chrome');
+{
+  const browser = await launch();
+  try {
+    const downloads = path.join(tmp, 'downloads');
+    fs.mkdirSync(downloads);
+    await browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, eventsEnabled: true });
+    const page = await browser.newPage({ width: 1000, height: 700 });
+    const f = copy('live.svg'), original = read(f);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page);
+    ok('the editing layer starts, with formulas in the sandbox', (await page.eval(`document.querySelector('.st').textContent`)).includes('formulas sandboxed'));
+    ok('the first recalculation in the browser gives the file byte for byte', await page.eval('SvgSheet.text()') === original);
+
+    await d.entry('B6', '3');
+    const totals = [];
+    for (const id of ['D6', 'D9', 'D10', 'D11', 'D12']) totals.push(await d.text(id));
+    ok('typing 3 into B6 recalculates the totals', same(totals, ['659.97', '1,466.47', '-146.65', '108.89', '1,428.71']), JSON.stringify(totals));
+    ok('Enter moves the selection down', same(await d.sel(), { r: 7, c: 1, r2: 7, c2: 1 }));
+
+    await d.click('col:C');
+    ok('clicking a column letter selects the column', same(await d.sel(), { r: 1, c: 2, r2: 19, c2: 2 }), JSON.stringify(await d.sel()));
+    await d.click('row:7');
+    await d.click('row:8', { modifiers: 8 });
+    ok('clicking row numbers, then shift-clicking, selects rows', same(await d.sel(), { r: 7, c: 0, r2: 8, c2: 4 }), JSON.stringify(await d.sel()));
+    await d.click('corner');
+    ok('clicking the corner selects everything', same(await d.sel(), { r: 1, c: 0, r2: 19, c2: 4 }), JSON.stringify(await d.sel()));
+
+    await d.click('row:7');
+    await d.menu('Insert rows above');
+    ok('Insert rows above moves the rows down and the formulas with them',
+       await d.input('A8') === 'Desk lamp' && await d.input('D10') === '=SUM(D4_D9)' && await d.input('E4') === '=D4 / $D$10' &&
+       await d.text('D13') === '1,428.71' && await page.eval(`document.documentElement.getAttribute('data-rows')`) === '20',
+       `${await d.input('D10')} ${await d.input('E4')} ${await d.text('D13')}`);
+    await d.entry('A7', 'Keyboard');
+    await d.entry('B7', '1');
+    await d.entry('C7', '59');
+    await d.entry('D7', '=B7 * C7');
+    ok('a row filled in the inserted gap joins the subtotal\'s range', await d.text('D10') === '1,525.47', await d.text('D10'));
+    await d.ctrl('z');
+    await d.idle();
+    ok('Ctrl+Z undoes the last edit', await d.input('D7') === null && await d.text('D10') === '1,466.47', await d.text('D10'));
+    await d.click('row:7');
+    await d.menu('Delete rows');
+    ok('Delete rows moves them back up, and the formulas with them',
+       await d.input('D9') === '=SUM(D4_D8)' && await d.input('E4') === '=D4 / $D$9' && await d.text('D12') === '1,428.71' && await d.input('A7') === 'Desk lamp');
+
+    const before = await page.eval('SvgSheet.text()');
+    await d.click('col:C');
+    await d.menu('Insert columns left');
+    ok('Insert columns left moves the columns right and the formulas with them',
+       await d.input('E4') === '=B4 * D4' && same(await page.eval('SvgSheet.model.widths.slice(1, 4)'), [64, 80, 112]), await d.input('E4'));
+    await d.menu('Delete columns');
+    ok('and Delete columns gives back the file byte for byte', await page.eval('SvgSheet.text()') === before);
+
+    await d.click('row:11');
+    await d.menu('Delete rows');
+    ok('a formula that used a deleted cell shows #REF', await d.input('D11') === '=D9 + D10 + REF_ERROR' && await d.text('D11') === '#REF', `${await d.input('D11')} ${await d.text('D11')}`);
+    await d.ctrl('z');
+    await d.idle();
+    ok('and Ctrl+Z puts the row back', await d.text('D12') === '1,428.71' && await d.input('A11') === 'Sales tax');
+
+    await d.drag('A15', 'B16');
+    await d.menu('Yellow');
+    const bgs = [];
+    for (const id of ['A15', 'B15', 'A16', 'B16']) bgs.push((await d.cell(id))?.bg);
+    ok('a background swatch fills the selected cells', same(bgs, Array(4).fill('#fff2cc')) &&
+       await page.eval(`document.getElementById('A15').previousElementSibling?.getAttribute('fill')`) === '#fff2cc', JSON.stringify(bgs));
+    await d.menu('Bold');
+    const bold = [];
+    for (const id of ['A15', 'B16']) bold.push((await d.cell(id))?.style);
+    await d.menu('Bold');
+    ok('Bold sets font-weight on the cells, and a second Bold takes it off', same(bold, ['font-weight:bold', 'font-weight:bold']) && (await d.cell('A15')).style === undefined, JSON.stringify(bold));
+    await d.menu('Outline');
+    const sides = [];
+    for (const id of ['A15', 'B15', 'A16', 'B16']) sides.push((await d.cell(id))?.border);
+    ok('Borders: Outline draws the edge of the selection', same(sides, ['tl', 'tr', 'bl', 'rb']), JSON.stringify(sides));
+    await d.menu('None');
+    ok('Borders: None takes them off', (await d.cell('A15')).border === undefined && (await d.cell('B16')).border === undefined);
+    await d.click('B16');
+    await d.click('.mb');
+    await page.eval(`(s => { s.value = '0.00%'; s.dispatchEvent(new Event('change')); return 1; })(document.querySelector('.menu select'))`);
+    await d.idle();
+    ok('Number format sets data-fmt', await d.text('B16') === '6.00%' && (await d.cell('B16')).fmt === '0.00%', await d.text('B16'));
+
+    await page.eval(`(['copy', 'cut'].forEach(t => addEventListener(t, e => { window.copied = e.clipboardData.getData('text/plain'); })), 1)`);
+    await d.drag('A4', 'B5');
+    await d.ctrl('c', 'copy');
+    await sleep(200);
+    ok('Ctrl+C copies the selection as tab-separated values', await page.eval('window.copied ?? null') === 'Desk\t1\nChair\t1', JSON.stringify(await page.eval('window.copied ?? null')));
+    await d.click('C14');
+    await d.ctrl('v', 'paste');
+    await sleep(200);
+    await d.idle();
+    const real = [];
+    for (const id of ['C14', 'D14', 'C15', 'D15']) real.push(await d.input(id));
+    ok('Ctrl+V pastes what Ctrl+C copied', same(real, ['Desk', '1', 'Chair', '1']), JSON.stringify(real));
+    const block = async () => { const v = []; for (const id of ['C14', 'D14', 'C15', 'D15']) v.push(await d.input(id)); return v; };
+    await browser.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+    await d.drag('C14', 'D15');
+    const board = () => page.eval('navigator.clipboard.readText()');
+    await page.eval(`navigator.clipboard.writeText('').then(() => 1)`);
+    await d.menu('Cut');
+    ok('Edit > Cut copies the selection and clears it', await board() === 'Desk\t1\nChair\t1' && same(await block(), [null, null, null, null]), `${JSON.stringify(await board())} ${JSON.stringify(await block())}`);
+    await d.menu('Paste');
+    await sleep(200);
+    await d.idle();
+    ok('Edit > Paste reads the clipboard and pastes it', same(await block(), ['Desk', '1', 'Chair', '1']), `${JSON.stringify(await block())} ${await page.eval(`document.querySelector('.st').textContent`)}`);
+    await page.eval(`navigator.clipboard.writeText('').then(() => 1)`);
+    await d.menu('Copy');
+    ok('Edit > Copy copies the selection', await board() === 'Desk\t1\nChair\t1', JSON.stringify(await board()));
+    ok('a paste selects what it pasted', same(await d.sel(), { r: 14, c: 2, r2: 15, c2: 3 }), JSON.stringify(await d.sel()));
+    await d.menu('Clear');
+    const cleared = await block();
+    await d.menu('Undo');
+    ok('Edit > Clear empties the selection, and Edit > Undo puts it back', same(cleared, [null, null, null, null]) && same(await block(), ['Desk', '1', 'Chair', '1']), JSON.stringify(cleared));
+    const keys = await page.eval(`[...document.querySelectorAll('.menu [data-key]')].map(b => b.textContent + ' ' + b.dataset.key).join(', ')`);
+    ok('the Edit items show their keys', keys === 'Undo Ctrl+Z, Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V, Clear Del', keys);
+    await d.click('A19');
+    await page.eval(`(() => { const t = new DataTransfer(); t.setData('text/plain', 'Name\\tValue\\tShare\\r\\n"Two\\tparts"\\t1,234.5\\t12.5%\\r\\n');
+      document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: t, bubbles: true })); return 1; })()`);
+    await d.idle();
+    const excel = [];
+    for (const id of ['A19', 'B19', 'C19', 'A20', 'B20', 'C20']) excel.push(await d.input(id));
+    ok('pasting Excel-style text (quoted tab, thousands separator, percent) fills cells, growing the sheet',
+       same(excel, ['Name', 'Value', 'Share', 'Two\tparts', '1234.5', '0.125']) && await d.text('C20') === '0.125', JSON.stringify(excel));
+
+    await d.menu('Export CSV');
+    const csvFile = path.join(downloads, 'live.csv');
+    ok('Export CSV downloads the values as shown', await waitFile(csvFile) && read(csvFile) === await page.eval('SvgSheet.csv()') &&
+       read(csvFile).startsWith('Home office budget,,,,\r\n'), fs.readdirSync(downloads).join(', '));
+    await d.menu('Download a copy');
+    const saved = path.join(downloads, 'live.svg');
+    if (await waitFile(saved)) {
+      const s = read(saved);
+      const r = cli('check', saved);
+      const ids = [...new Set(changed(original, s).map(l => /<text id="([A-Z]+\d+)"/.exec(l)?.[1] ?? `not a cell: ${l.slice(0, 70)}`))];
+      ok('Download a copy saves what the engine writes, and it passes check', s === await page.eval('SvgSheet.text()') && r.status === 0, r.out);
+      ok(`its diff touches only cell lines and the sheet's size (${ids.filter(x => /^[A-Z]+\d+$/.test(x)).length} cells)`, ids.every(x => /^[A-Z]+\d+$/.test(x) || /^not a cell: <svg xmlns|^not a cell: <path class="ss-line"|^not a cell: <text class="ss-hd"/.test(x)), ids.join('\n'));
+    } else ok('Download a copy saves the file', false, fs.readdirSync(downloads).join(', '));
+
+    // The real picker needs a person; this stands in for it with a handle that records what is written.
+    await page.eval(`(window.picks = 0, window.writes = [], window.showSaveFilePicker = async o => (window.picks++, window.suggested = o.suggestedName,
+      { name: 'picked.svg', createWritable: async () => ({ write: async s => { window.writes.push(s); }, close: async () => {} }) }), 1)`);
+    await d.menu('Save to file…');
+    await sleep(100);
+    await d.click('.save');
+    await sleep(200);
+    const fsa = await page.eval('({ picks, suggested, writes: writes.length, last: writes[writes.length - 1] === SvgSheet.text(), status: document.querySelector(".st").textContent })');
+    ok('Save to file… asks for a file once, then Save writes the sheet to it again', fsa.picks === 1 && fsa.suggested === 'live.svg' && fsa.writes === 2 && fsa.last && fsa.status === 'saved to picked.svg', JSON.stringify(fsa));
+  } finally {
+    await browser.close();
+  }
+}
+
+// ---- the sandbox, in Chrome: formulas cannot reach the network ------------------------------------------
+
+const canaryServer = async () => {
+  const hits = [];
+  const server = http.createServer((q, r) => { hits.push(q.url); r.writeHead(200, { 'Access-Control-Allow-Origin': '*' }); r.end('ok'); });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  return { hits, server, url: `http://127.0.0.1:${server.address().port}/` };
+};
+const q = JSON.stringify;
+const escapes = canary => [
+  ['A13', `=fetch(${q(canary + 'fetch')})`],
+  ['B13', `=(importScripts(${q(canary + 'import.js')}), 1)`],
+  ['C13', `=(() => { const x = new XMLHttpRequest(); x.open("GET", ${q(canary + 'xhr')}, false); x.send(); return x.status; })()`],
+  ['D13', `=(new WebSocket(${q(canary.replace('http', 'ws') + 'ws')}), 1)`],
+  ['E13', `=(new EventSource(${q(canary + 'events')}), 1)`],
+  ['A20', `=(location.href = ${q(canary + 'navigate')}, 1)`],
+  ['B20', '=[typeof document, typeof RTCPeerConnection, typeof navigator.sendBeacon].join(" ")'],
+];
+
+console.log('# formula sandbox in Chrome (network on, with a canary server)');
+{
+  const c = await canaryServer();
+  const browser = await launch({ network: true });
+  try {
+    const page = await browser.newPage();
+    await page.goto('file://' + copy('sandbox.svg'));
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const control = await page.eval(`fetch(${q(c.url + 'control')}).then(() => 'reached', e => String(e))`);
+    ok('control: the page itself reaches the canary', control === 'reached' && c.hits.includes('/control'), control);
+    await page.eval(`SvgSheet.commit(${q(escapes(c.url))}).then(() => 1)`);
+    await sleep(2000);
+    const vals = await page.eval('SvgSheet.values()');
+    ok('no formula reaches it: fetch, importScripts, XHR, WebSocket, EventSource, navigation', c.hits.length === 1, `canary saw ${c.hits.join(', ')}`);
+    ok('a formula sees no document, no WebRTC and no sendBeacon', vals.B20 === 'undefined undefined undefined', vals.B20);
+    const t0 = Date.now();
+    await page.eval(`SvgSheet.commit([['C20', '=(() => { for (;;) {} })()']]).then(() => 1)`);
+    const v = await page.eval('SvgSheet.values()');
+    ok(`an endless formula times out after ${((Date.now() - t0) / 1000).toFixed(1)} s`, v.C20?.e === '#TIMEOUT' && v.D12?.e === '#TIMEOUT');
+    await page.eval(`SvgSheet.commit([['C20', '']]).then(() => 1)`);
+    ok('and the sheet recovers once it is removed', await page.eval(`document.getElementById('D12').textContent`) === '1,214.38');
+  } finally {
+    await browser.close();
+    c.server.close();
+  }
+}
+
+// ---- Firefox: the static view, editing, the menu, copy and paste, and the sandbox ---------------------
+
+console.log('# Firefox');
+{
+  const c = await canaryServer();
+  const srv = http.createServer((qq, r) => {
+    const s = staticResponse(qq.url);
+    if (!s) { r.writeHead(404); r.end(); return; }
+    r.writeHead(200, { 'Content-Type': s.type, ...s.headers });
+    r.end(s.body);
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  let ff = null;
+  try { ff = await launchFirefox(); } catch (e) { ok('Firefox starts', false, e.message); }
+  if (!ff) console.log('skip  no Firefox');
+  try {
+    if (ff) {
+      for (const [mode, file] of [['static view on its own, behind the Raw page\'s CSP', 'fig.svg'], ['static view through <img>', 'img.html']]) {
+        await ff.goto(`http://127.0.0.1:${srv.address().port}/${file}`);
+        await sleep(300);
+        const m = misses(await ff.shot());
+        ok(`${mode}: fills, borders and grid where the file puts them`, !m.length, m.join('\n'));
+      }
+      const f = copy('live.svg', ff.base);
+      await ff.goto('file://' + f);
+      await ff.eval('SvgSheet.ready.then(() => 1)');
+      ok('the editing layer starts, with formulas in the sandbox', (await ff.eval(`document.querySelector('.st').textContent`)).includes('formulas sandboxed'));
+      ok('the first recalculation in the browser gives the file byte for byte', await ff.eval('SvgSheet.text()') === read(EXAMPLE));
+      const at = what => ff.eval(`${CENTRE}(${q(what)})`);
+      const click = async what => { const [x, y] = await at(what); await ff.pointer([{ type: 'pointerMove', x, y }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]); await sleep(50); };
+      const type = s => ff.keys([...s].flatMap(ch => [{ type: 'keyDown', value: ch }, { type: 'keyUp', value: ch }]));
+      const ctrl = k => ff.keys([{ type: 'keyDown', value: '' }, { type: 'keyDown', value: k }, { type: 'keyUp', value: k }, { type: 'keyUp', value: '' }]);
+      const idle = () => ff.eval('SvgSheet.idle().then(() => 1)');
+      const input = id => ff.eval(`SvgSheet.model.cells[${q(id)}]?.input ?? null`);
+      await click('B6');
+      await type('3');
+      await idle();
+      ok('typing 3 into B6 recalculates the totals', await ff.eval(`document.getElementById('D12').textContent`) === '1,428.71');
+      await click('row:7');
+      await click('.mb');
+      await click('menu:Insert rows above');
+      await idle();
+      ok('the menu inserts a row, moving the formulas', await input('D10') === '=SUM(D4_D9)' && await input('A8') === 'Desk lamp', await input('D10'));
+      await ctrl('z');
+      await idle();
+      ok('and Ctrl+Z takes it out again', await input('D9') === '=SUM(D4_D8)');
+      await ff.eval(`(['copy', 'cut'].forEach(t => addEventListener(t, e => { window.copied = e.clipboardData.getData('text/plain'); })), 1)`);
+      const [x1, y1] = await at('A4'), [x2, y2] = await at('B5');
+      await ff.pointer([{ type: 'pointerMove', x: x1, y: y1 }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', x: x2, y: y2 }, { type: 'pointerUp', button: 0 }]);
+      await ctrl('c');
+      await sleep(300);
+      ok('Ctrl+C copies the selection as tab-separated values', await ff.eval('window.copied ?? null') === 'Desk\t1\nChair\t1', JSON.stringify(await ff.eval('window.copied ?? null')));
+      await click('C14');
+      await ctrl('v');
+      await sleep(300);
+      await idle();
+      const pasted = [];
+      for (const id of ['C14', 'D14', 'C15', 'D15']) pasted.push(await input(id));
+      ok('Ctrl+V pastes what Ctrl+C copied', same(pasted, ['Desk', '1', 'Chair', '1']), JSON.stringify(pasted));
+      await ctrl('x');
+      await sleep(300);
+      await idle();
+      const cut = [];
+      for (const id of ['C14', 'D14', 'C15', 'D15']) cut.push(await input(id));
+      ok('Ctrl+X cuts the selection', await ff.eval('window.copied ?? null') === 'Desk\t1\nChair\t1' && same(cut, [null, null, null, null]), JSON.stringify(cut));
+      await click('.mb');
+      await click('menu:Paste');
+      await sleep(300);
+      await idle();
+      const back = [];
+      for (const id of ['C14', 'D14', 'C15', 'D15']) back.push(await input(id));
+      ok('Edit > Paste reads the clipboard and pastes it (with the test pref that skips Firefox\'s Paste prompt)', same(back, ['Desk', '1', 'Chair', '1']),
+         `${JSON.stringify(back)} ${await ff.eval(`document.querySelector('.st').textContent`)}`);
+      await ff.eval(`navigator.clipboard.writeText('').then(() => 1)`);
+      await click('.mb');
+      await click('menu:Copy');
+      await sleep(300);
+      const board = await ff.eval('navigator.clipboard.readText()');
+      ok('Edit > Copy copies the selection', board === 'Desk\t1\nChair\t1', JSON.stringify(board));
+      await click('.mb');
+      await click('menu:Save to file…');
+      await sleep(200);
+      const st = await ff.eval(`document.querySelector('.st').textContent`);
+      ok('Save to file… says it needs Chrome or Edge (Firefox has no File System Access API)', st.includes('needs Chrome or Edge'), st);
+      const control = await ff.eval(`fetch(${q(c.url + 'control')}).then(() => 'reached', e => String(e))`);
+      await ff.eval(`SvgSheet.commit(${q(escapes(c.url).slice(0, 5))}).then(() => 1)`);
+      await sleep(2000);
+      ok('no formula reaches the canary, though the page itself does', control === 'reached' && same(c.hits, ['/control']), `control ${control}; canary saw ${c.hits.join(', ')}`);
+    }
+  } finally {
+    if (ff) await ff.close();
+    c.server.close();
+    srv.close();
+  }
+}
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(failed ? `${failed} failed, ${passed} passed` : `all ${passed} passed`);
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,16 @@
+{
+  "name": "svg-sheet",
+  "version": "0.2.0",
+  "description": "A spreadsheet stored as one SVG file: static where scripts can't run, editable in a browser, with a command line that keeps the static view honest",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "acorn": "^8.14.0"
+  }
+}
