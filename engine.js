@@ -113,26 +113,50 @@
     return { e: '#VALUE' };
   }
 
-  // ---- moving references when rows or columns are inserted or deleted ---------------------------
-  // axis is 'r' (row numbers) or 'c' (column indexes from 0); n > 0 inserts n before index at,
-  // n < 0 deletes -n starting at at. A reference to a deleted cell becomes REF_ERROR, which shows
-  // #REF. Strings are skipped, and so are names after a dot (properties).
+  // ---- moving references ------------------------------------------------------------------------
+  // A reference is a name such as B3 or $B$3, and a range is two joined by _, such as B4_B8. Both
+  // are found by walking the formula's tokens: strings are skipped, and so are names after a dot
+  // (properties). A reference that has nowhere to go becomes REF_ERROR, which shows #REF.
 
+  const refParts = w => { const m = REF_WORD.exec(w); return m && { d1: m[1], c: colIndex(m[2]), d2: m[3], r: +m[4] }; };
+  const refName = p => p.r >= 1 && p.r <= 99999 && p.c >= 0 && p.c <= 701 ? p.d1 + colName(p.c) + p.d2 + p.r : null;
+  const rangeParts = w => { const k = w.indexOf('_'), a = k > 0 && refParts(w.slice(0, k)), b = a && refParts(w.slice(k + 1)); return b ? [a, b] : null; };
+
+  // Rows or columns inserted or deleted: axis is 'r' (row numbers) or 'c' (column indexes from 0);
+  // n > 0 inserts n before index at, n < 0 deletes -n starting at at. Every reference moves, with
+  // or without $, as in Excel. A range that loses some of its cells shrinks.
   function moveRefs(src, axis, at, n) {
     const shift = (i, end) => n > 0 ? (i >= at ? i + n : i) : i < at ? i : i >= at - n ? i + n : end === 0 ? at : end === 1 ? at - 1 : null;
-    const parts = w => { const m = REF_WORD.exec(w); return m && { d1: m[1], c: colIndex(m[2]), d2: m[3], r: +m[4] }; };
-    const name = p => p.r >= 1 && p.r <= 99999 && p.c >= 0 && p.c <= 701 ? p.d1 + colName(p.c) + p.d2 + p.r : null;
-    const word = w => {
-      const p = parts(w);
-      if (p) { const i = shift(p[axis]); return i === null ? 'REF_ERROR' : name({ ...p, [axis]: i }) || 'REF_ERROR'; }
-      const k = w.indexOf('_'), a = k > 0 && parts(w.slice(0, k)), b = a && parts(w.slice(k + 1));
-      if (!b) return w;
-      const lo = a[axis] <= b[axis] ? a : b, hi = lo === a ? b : a;
+    return mapNames(src, w => {
+      const p = refParts(w);
+      if (p) { const i = shift(p[axis]); return i === null ? 'REF_ERROR' : refName({ ...p, [axis]: i }) || 'REF_ERROR'; }
+      const ab = rangeParts(w);
+      if (!ab) return w;
+      const [a, b] = ab, lo = a[axis] <= b[axis] ? a : b, hi = lo === a ? b : a;
       const i = shift(lo[axis], 0), j = shift(hi[axis], 1);
-      const x = name({ ...lo, [axis]: i }), y = name({ ...hi, [axis]: j });
+      const x = refName({ ...lo, [axis]: i }), y = refName({ ...hi, [axis]: j });
       if (i > j || !x || !y) return 'REF_ERROR';
       return lo === a ? x + '_' + y : y + '_' + x;
-    };
+    });
+  }
+
+  // A formula copied dr rows down and dc columns right, as fill does: each reference moves with it,
+  // except that a $ before the column letter pins the column and a $ before the row number pins
+  // the row. Each end of a range moves on its own.
+  function shiftRefs(src, dr, dc) {
+    const move = p => refName({ ...p, r: p.d2 ? p.r : p.r + dr, c: p.d1 ? p.c : p.c + dc });
+    return mapNames(src, w => {
+      const p = refParts(w);
+      if (p) return move(p) || 'REF_ERROR';
+      const ab = rangeParts(w);
+      if (!ab) return w;
+      const x = move(ab[0]), y = move(ab[1]);
+      return x && y ? x + '_' + y : 'REF_ERROR';
+    });
+  }
+
+  // Calls word on each name in a formula that could be a reference, and puts back what it returns.
+  function mapNames(src, word) {
     let out = '', i = 0;
     const depth = [];
     while (i < src.length) {
@@ -390,7 +414,7 @@
     };
   }
 
-  const api = { version: VERSION, parse, serialize, table, display, moveRefs };
+  const api = { version: VERSION, parse, serialize, table, display, moveRefs, shiftRefs };
   window.SvgSheet = api;
 
   // ---- on the command line: an HTML page that only computes -------------------------------------
@@ -436,8 +460,12 @@
     '.menu{display:inline-block;box-sizing:border-box;margin:0 6px 6px;padding:4px 10px 10px;background:#fff;border:1px solid #d5d9de;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
     '.menu .h{margin:8px 0 4px;font-size:12px;font-weight:bold;color:#57606a}.menu .g{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:3px 0}' +
     '.menu .sw{width:22px;height:22px;padding:0}.menu input[type=color]{width:30px;height:24px;padding:0 2px;border:1px solid #d5d9de;border-radius:4px}' +
-    '.menu [data-key]::after{content:attr(data-key);margin-left:6px;color:#6e7781;font-size:11px}';
+    '.menu [data-key]::after{content:attr(data-key);margin-left:6px;color:#6e7781;font-size:11px}' +
+    '#ss-ui .fh{fill:#0969da;stroke:#fff;stroke-width:1;cursor:crosshair}#ss-ui .ft{fill:none;stroke:#0969da;stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}';
   const selRect = el('rect', { class: 'sel' }, ui);
+  // The fill handle at the selection's corner, and the outline of a fill being dragged.
+  const fillRect = el('rect', { class: 'ft', visibility: 'hidden' }, ui);
+  const handleRect = el('rect', { class: 'fh', width: 7, height: 7 }, ui);
   const barFo = el('foreignObject', { x: 0, y: -BAR, height: BAR }, ui);
   const bar = el('div', { class: 'bar' }, barFo, XH);
   const menuBtn = el('button', { type: 'button', title: 'Menu', class: 'mb' }, bar, XH);
@@ -469,14 +497,17 @@
     for (const k of ['r', 'r2']) sel[k] = Math.min(Math.max(sel[k], 1), g.rows);
     for (const k of ['c', 'c2']) sel[k] = Math.min(Math.max(sel[k], 0), g.cols - 1);
   };
+  // A block's place on the sheet. Columns past the last one count at the default width.
   const box = (r, c, r2, c2) => {
     const g = geom(), c0 = Math.min(c, c2), c1 = Math.max(c, c2), r0 = Math.min(r, r2);
-    return { x: g.lefts[c0], y: ROW * r0, w: g.lefts[c1] + g.widths[c1] - g.lefts[c0], h: ROW * (Math.abs(r2 - r) + 1) };
+    const left = i => i < g.cols ? g.lefts[i] : g.W + (i - g.cols) * WIDTH, right = i => left(i) + (i < g.cols ? g.widths[i] : WIDTH);
+    return { x: left(c0), y: ROW * r0, w: right(c1) - left(c0), h: ROW * (Math.abs(r2 - r) + 1) };
   };
 
   function layout() {
-    const g = geom(), W = Math.max(g.W, 480, menuOpen ? +menuFo.getAttribute('width') : 0);
-    const H = Math.max(g.H, menuOpen ? +menuFo.getAttribute('height') : 0);
+    // A margin of 4 keeps the whole fill handle on screen at the last row and column.
+    const g = geom(), W = Math.max(g.W + 4, 480, menuOpen ? +menuFo.getAttribute('width') : 0);
+    const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0);
     root.setAttribute('width', W);
     root.setAttribute('height', H + BAR);
     root.setAttribute('viewBox', `0 ${-BAR} ${W} ${H + BAR}`);
@@ -484,6 +515,8 @@
     clampSel();
     const b = box(sel.r, sel.c, sel.r2, sel.c2);
     for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.w, height: b.h })) selRect.setAttribute(k, v);
+    handleRect.setAttribute('x', b.x + b.w - 4);
+    handleRect.setAttribute('y', b.y + b.h - 4);
     const id = cellId(sel.r, sel.c);
     nameBox.textContent = id;
     if (!editing) formula.value = model.cells[id] ? model.cells[id].input : '';
@@ -507,9 +540,10 @@
     return pending;
   }
 
+  const snapshot = () => JSON.stringify({ rows: model.rows, widths: model.widths, cells: model.cells });
   // Every change goes through here, so Ctrl+Z can put back the model as it was.
   function change(fn) {
-    undo.push(JSON.stringify({ rows: model.rows, widths: model.widths, cells: model.cells }));
+    undo.push(snapshot());
     if (undo.length > 100) undo.shift();
     fn();
     for (const [id, c] of Object.entries(model.cells)) if (!c.input && ATTRS.every(([, k]) => c[k] === undefined)) delete model.cells[id];
@@ -551,6 +585,69 @@
     return restructure(axis, after ? b + 1 : a, n);
   }
   const remove = axis => { const [a, b] = span(axis); return restructure(axis, a, a - b - 1); };
+
+  // ---- column widths --------------------------------------------------------------------------------
+
+  const MIN_W = 16, MAX_W = 2000;
+  const clampW = w => Math.max(MIN_W, Math.min(MAX_W, Math.round(w)));
+  // A width change applies to every selected column when whole columns are selected and c is one
+  // of them, as in Excel; otherwise to column c alone.
+  function widthCols(c) {
+    const g = geom(), [c0, c1] = span('c'), [r0, r1] = span('r');
+    if (r0 === 1 && r1 === g.rows && c >= c0 && c <= c1) return Array.from({ length: c1 - c0 + 1 }, (x, i) => c0 + i);
+    return [c];
+  }
+  function setWidths(cols, w) {
+    model.widths = geom().widths;
+    for (const c of cols) model.widths[c] = clampW(w);
+  }
+  // Fit each column to its widest text, as drawn. Text that spills into empty neighbours counts.
+  function fitColumns(cols) {
+    return change(() => {
+      model.widths = geom().widths;
+      for (const c of cols) {
+        let w = 0;
+        for (const t of document.querySelectorAll(`#col-${colName(c)} text[id]`)) if (t.textContent) w = Math.max(w, t.getComputedTextLength());
+        if (w) model.widths[c] = clampW(Math.ceil(w) + 2 * PAD + 2);
+      }
+    });
+  }
+  const fitSelected = () => { const [c0, c1] = span('c'); return fitColumns(Array.from({ length: c1 - c0 + 1 }, (x, i) => c0 + i)); };
+
+  // ---- fill -----------------------------------------------------------------------------------------
+  // Copies the block src over the rest of dst, which contains it, repeating src as often as needed.
+  // A copied formula's references move as shiftRefs says, styles are copied, and an empty source
+  // cell empties its copies, as in Excel. Blocks are {r0, r1, c0, c1}.
+
+  const norm = s => ({ r0: Math.min(s.r, s.r2), r1: Math.max(s.r, s.r2), c0: Math.min(s.c, s.c2), c1: Math.max(s.c, s.c2) });
+  const wrap = (x, n) => (x % n + n) % n;
+  function fillCells(src, dst) {
+    return change(() => {
+      const h = src.r1 - src.r0 + 1, w = src.c1 - src.c0 + 1;
+      for (let r = dst.r0; r <= dst.r1; r++) {
+        for (let c = dst.c0; c <= dst.c1; c++) {
+          if (r >= src.r0 && r <= src.r1 && c >= src.c0 && c <= src.c1) continue;
+          const sr = src.r0 + wrap(r - src.r0, h), sc = src.c0 + wrap(c - src.c0, w), from = model.cells[cellId(sr, sc)];
+          if (!from) { delete model.cells[cellId(r, c)]; continue; }
+          const copy = { ...from };
+          if (copy.input[0] === '=') copy.input = '=' + shiftRefs(copy.input.slice(1), r - sr, c - sc);
+          model.cells[cellId(r, c)] = copy;
+        }
+      }
+    });
+  }
+  // Fill down copies the selection's top row into the rows below it; with one row selected, it
+  // copies the row above into it. Fill right does the same with the left column.
+  function fillDown() {
+    const d = norm(sel);
+    if (d.r0 === d.r1) { if (d.r0 === 1) return; d.r0--; }
+    return fillCells({ ...d, r1: d.r0 }, d);
+  }
+  function fillRight() {
+    const d = norm(sel);
+    if (d.c0 === d.c1) { if (d.c0 === 0) return; d.c0--; }
+    return fillCells({ ...d, c1: d.c0 }, d);
+  }
 
   // ---- cell styles --------------------------------------------------------------------------------
 
@@ -657,6 +754,8 @@
   item(g, 'Copy', () => copyNow(false), { 'data-key': MOD + 'C' });
   item(g, 'Paste', pasteNow, { 'data-key': MOD + 'V' });
   item(g, 'Clear', clear, { 'data-key': 'Del' });
+  item(g, 'Fill down', fillDown, { 'data-key': MOD + 'D' });
+  item(g, 'Fill right', fillRight, { 'data-key': MOD + 'R' });
   g = group('Rows and columns');
   item(g, 'Insert rows above', () => insert('r', false));
   item(g, 'Insert rows below', () => insert('r', true));
@@ -665,6 +764,7 @@
   item(g, 'Insert columns left', () => insert('c', false));
   item(g, 'Insert columns right', () => insert('c', true));
   item(g, 'Delete columns', () => remove('c'));
+  item(g, 'Fit column width', fitSelected);
   g = group('Cell style');
   item(g, 'Bold', toggleBold);
   label(g, 'Number format');
@@ -767,21 +867,51 @@
     else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); const c = model.cells[cellId(sel.r, sel.c)]; startEdit(c ? c.input : ''); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); clear(); }
     else if (mod && k === 'z') { e.preventDefault(); undoLast(); }
+    else if (mod && k === 'd') { e.preventDefault(); fillDown(); }
+    else if (mod && k === 'r') { e.preventDefault(); fillRight(); }
     else if (mod && (k === 'c' || k === 'x')) { clip.value = copyText(); clip.focus(); clip.select(); }
     else if (mod && k === 'v') { clip.value = ''; clip.focus(); }
     else if (e.key.length === 1 && !mod && !e.altKey) { e.preventDefault(); startEdit(e.key); }
   });
 
-  // Where a pointer is: r 0 is the column letters, gutter is the row numbers.
-  const hit = e => {
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(root.getScreenCTM().inverse());
-    const g = geom();
-    if (p.x < 0 || p.y < 0 || p.x >= g.W || p.y >= g.H) return null;
-    return { r: Math.floor(p.y / ROW), c: Math.max(0, g.lefts.findIndex((x, i) => p.x < x + g.widths[i])), gutter: p.x < GUTTER };
+  // Where a pointer is: r 0 is the column letters, gutter is the row numbers. cellOf keeps counting
+  // past the last row and column, since a fill may run off the edge; hit stops at the edge.
+  const point = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(root.getScreenCTM().inverse());
+  const cellOf = p => {
+    const g = geom(), k = g.lefts.findIndex((x, i) => p.x < x + g.widths[i]);
+    return { r: Math.floor(p.y / ROW), c: k >= 0 ? k : g.cols + Math.floor((p.x - g.W) / WIDTH), gutter: p.x < GUTTER };
   };
+  const hit = e => {
+    const p = point(e), g = geom();
+    return p.x < 0 || p.y < 0 || p.x >= g.W || p.y >= g.H ? null : cellOf(p);
+  };
+  // The column whose right edge is under the pointer, among the column letters; -1 if none.
+  const edgeAt = e => {
+    const p = point(e), g = geom();
+    return p.y < 0 || p.y >= ROW ? -1 : g.lefts.findIndex((x, i) => Math.abs(x + g.widths[i] - p.x) <= 3);
+  };
+  let sizing = null, filling = null;
+
   root.addEventListener('mousedown', e => {
     if (barFo.contains(e.target) || edFo.contains(e.target) || menuFo.contains(e.target)) return;
     if (menuOpen) showMenu(false);
+    if (e.target === handleRect) {
+      if (editing) endEdit(true, 0, 0);
+      e.preventDefault();
+      filling = { src: norm(sel), dst: norm(sel) };
+      drag = 'fill';
+      focusGrid();
+      return;
+    }
+    const edge = edgeAt(e);
+    if (edge >= 0) {
+      if (editing) endEdit(true, 0, 0);
+      e.preventDefault();
+      sizing = { cols: widthCols(edge), x: point(e).x, w: geom().widths[edge], before: snapshot(), moved: false };
+      drag = 'width';
+      focusGrid();
+      return;
+    }
     const h = hit(e);
     if (!h) return;
     if (editing) endEdit(true, 0, 0);
@@ -796,14 +926,42 @@
     layout();
   });
   root.addEventListener('mousemove', e => {
-    const h = drag && hit(e);
+    if (drag === 'width') {
+      sizing.moved = true;
+      setWidths(sizing.cols, sizing.w + point(e).x - sizing.x);
+      render();
+      return;
+    }
+    if (drag === 'fill') {
+      // The fill runs along whichever way the pointer has gone further past the selection.
+      const s = filling.src, h = cellOf(point(e)), d = { ...s };
+      const down = h.r - s.r1, up = s.r0 - h.r, right = h.c - s.c1, left = s.c0 - h.c;
+      if (Math.max(down, up) > 0 && Math.max(down, up) >= Math.max(right, left)) { if (down > 0) d.r1 = Math.min(h.r, 99999); else d.r0 = Math.max(1, h.r); }
+      else if (Math.max(right, left) > 0) { if (right > 0) d.c1 = Math.min(h.c, 701); else d.c0 = Math.max(0, h.c); }
+      filling.dst = d;
+      const b = box(d.r0, d.c0, d.r1, d.c1);
+      for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.w, height: b.h, visibility: 'visible' })) fillRect.setAttribute(k, v);
+      return;
+    }
+    if (!drag) { root.style.cursor = edgeAt(e) >= 0 ? 'col-resize' : ''; return; }
+    const h = hit(e);
     if (!h) return;
     if (drag === 'col' || drag === 'cell') sel.c2 = h.c;
     if (drag === 'row' || drag === 'cell') sel.r2 = Math.max(1, h.r);
     layout();
   });
-  addEventListener('mouseup', () => { drag = null; });
+  addEventListener('mouseup', () => {
+    if (drag === 'width' && sizing.moved) { undo.push(sizing.before); if (undo.length > 100) undo.shift(); }
+    if (drag === 'fill') {
+      fillRect.setAttribute('visibility', 'hidden');
+      const { src, dst } = filling;
+      if (JSON.stringify(src) !== JSON.stringify(dst)) { sel = { r: dst.r0, c: dst.c0, r2: dst.r1, c2: dst.c1 }; fillCells(src, dst); }
+    }
+    drag = sizing = filling = null;
+  });
   root.addEventListener('dblclick', e => {
+    const edge = edgeAt(e);
+    if (edge >= 0) { fitColumns(widthCols(edge)); return; }
     const h = hit(e);
     if (h && h.r > 0 && !h.gutter) { sel = { r: h.r, c: h.c, r2: h.r, c2: h.c }; const c = model.cells[cellId(h.r, h.c)]; startEdit(c ? c.input : ''); }
   });

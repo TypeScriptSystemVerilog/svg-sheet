@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Tests for svg-sheet: the command line; the static view in Chrome and Firefox, behind the CSP of
-// GitHub's Raw page and through <img>; editing, the menu, copy and paste and saving in headless
-// Chrome and Firefox from file://; and the formula sandbox against a canary server.
+// GitHub's Raw page and through <img>; editing, the menu, column widths, fill, copy and paste and
+// saving in headless Chrome and Firefox from file://; that the examples are what fill makes; and
+// the formula sandbox against a canary server.
 // Run: node test.mjs (needs Node 22+, Chrome, and Firefox for its part).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,10 +17,11 @@ import { sha256 } from './build.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXAMPLE = path.join(HERE, 'examples/home-office-budget.svg');
+const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.svg')).sort();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const read = f => fs.readFileSync(f, 'utf8');
-const copy = (name, dir = tmp) => { const f = path.join(dir, name); fs.copyFileSync(EXAMPLE, f); return f; };
+const copy = (name, dir = tmp, from = EXAMPLE) => { const f = path.join(dir, name); fs.copyFileSync(from, f); return f; };
 const edit = (f, from, to) => {
   const s = read(f), t = s.replace(from, to);
   if (s === t) throw new Error(`test setup: ${from} not found in ${f}`);
@@ -30,6 +32,7 @@ const cli = (...args) => {
   return { status: r.status, out: r.stdout + r.stderr, stdout: r.stdout };
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const q = JSON.stringify;
 let failed = 0, passed = 0;
 const ok = (name, cond, detail = '') => {
   console.log(`${cond ? 'ok  ' : 'FAIL'}  ${name}${cond || !detail ? '' : '\n      ' + String(detail).trim().replace(/\n/g, '\n      ')}`);
@@ -69,10 +72,10 @@ function pixels(png) {
 // grid 32 px down and most of these would miss.
 const POINTS = [
   ['header corner', 5, 5, '#f0f2f5'], ['column letters', 120, 5, '#f0f2f5'], ['grid line under the letters', 120, 21, '#d5d9de'],
-  ['grid line under row 1', 300, 43, '#d5d9de'], ['grid line right of column A', 231, 297, '#d5d9de'],
+  ['grid line under row 1', 300, 43, '#d5d9de'], ['grid line right of column A', 231, 150, '#d5d9de'],
   ['header fill in C3', 300, 68, '#ddebf7'], ['header bottom border', 300, 87, '#1f2328'], ['subtotal top border', 300, 197, '#1f2328'],
   ['total fill in C12', 300, 275, '#fff2cc'], ['total top border', 300, 263, '#1f2328'], ['total bottom border', 300, 285, '#1f2328'],
-  ['empty cell E15', 580, 330, '#ffffff'],
+  ['empty cell E11', 580, 250, '#ffffff'],
 ];
 const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
 function misses(png) {
@@ -82,7 +85,7 @@ function misses(png) {
 }
 const RAW_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";   // raw.githubusercontent.com's
 const svgBytes = fs.readFileSync(EXAMPLE);
-const IMG_HTML = '<!doctype html><body style="margin:0"><img src="fig.svg" width="616" height="440"></body>';
+const IMG_HTML = '<!doctype html><body style="margin:0"><img src="fig.svg" width="616" height="286"></body>';
 const staticResponse = url => url.endsWith('/fig.svg') ? { body: svgBytes, type: 'image/svg+xml', headers: { 'Content-Security-Policy': RAW_CSP, 'X-Content-Type-Options': 'nosniff' } }
   : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : null;
 
@@ -95,8 +98,13 @@ console.log('# command line');
   ok('recalc leaves an up-to-date sheet byte-identical', r.status === 0 && read(f) === before, r.out);
   r = cli('recalc', f);
   ok('and so does a second recalc', r.status === 0 && read(f) === before, r.out);
-  r = cli('check', f);
-  ok('check passes the example', r.status === 0 && /ok \(svg-sheet\/0\.2\)/.test(r.out), r.out);
+  for (const name of EXAMPLES) {
+    const g = copy(name, tmp, path.join(HERE, 'examples', name)), was = read(g);
+    r = cli('recalc', g);
+    const again = r.status === 0 && read(g) === was;
+    r = cli('check', g);
+    ok(`examples/${name}: recalc leaves it byte-identical, and check passes it`, again && r.status === 0 && /ok \(svg-sheet\/0\.2\)/.test(r.out), r.out);
+  }
   r = cli('csv', f);
   ok('csv prints the values as shown', r.status === 0 && r.stdout.startsWith('Home office budget,,,,\r\n') && r.stdout.includes('\r\nTotal,,,"1,214.38",\r\n'), r.out.slice(0, 300));
 }
@@ -199,6 +207,7 @@ const CENTRE = `(what => {
   let m;
   if ((m = /^([A-Z]+)(\\d+)$/.exec(what))) return at(mid(m[1]), 22 * m[2] + 11);
   if ((m = /^col:([A-Z]+)$/.exec(what))) return at(mid(m[1]), 11);
+  if ((m = /^edge:([A-Z]+)$/.exec(what))) return at(+col(m[1]).getAttribute('x') + +col(m[1]).getAttribute('width'), 11);
   if ((m = /^row:(\\d+)$/.exec(what))) return at(16, 22 * m[1] + 11);
   if (what === 'corner') return at(16, 11);
   const e = what.startsWith('menu:') ? [...document.querySelectorAll('.menu button')].find(b => b.textContent === what.slice(5) || b.title === what.slice(5)) : document.querySelector(what);
@@ -221,6 +230,10 @@ function chromeDriver(page) {
     sel: () => page.eval('SvgSheet.selection()'),
     click: async (what, o = {}) => { const p = await at(what); await mouse('mousePressed', p, o); await mouse('mouseReleased', p, o); await sleep(30); },
     drag: async (a, b) => { const p = await at(a), q = await at(b); await mouse('mousePressed', p); await mouse('mouseMoved', q, { buttons: 1 }); await mouse('mouseReleased', q); },
+    dragBy: async (a, dx) => { const p = await at(a), q = [p[0] + dx, p[1]]; await mouse('mousePressed', p); await mouse('mouseMoved', [p[0] + dx / 2, p[1]], { buttons: 1 }); await mouse('mouseMoved', q, { buttons: 1 }); await mouse('mouseReleased', q); },
+    dblclick: async what => { const p = await at(what); for (const n of [1, 2]) { await mouse('mousePressed', p, { clickCount: n }); await mouse('mouseReleased', p, { clickCount: n }); } await sleep(50); },
+    hover: async what => { await mouse('mouseMoved', await at(what)); },
+    pick: async (a, b) => { await d.click(a); await d.click(b, { modifiers: 8 }); },
     key,
     type: async s => { for (const ch of s) await key(ch, { text: ch }); },
     enter: () => key('Enter', { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }),
@@ -254,25 +267,25 @@ console.log('# editing in Chrome');
 
     const bar = () => page.eval(`document.querySelector('.f').value`);
     const focused = () => page.eval('document.activeElement.nodeName');
-    await d.click('D17');
-    ok('the formula bar shows the selected cell\'s formula', await bar() === '=D12 * (B16 / 12) / (1 - (1 + B16 / 12) ** -B15)', await bar());
+    await d.click('D11');
+    ok('the formula bar shows the selected cell\'s formula', await bar() === '=(D9 + D10) * B11', await bar());
     await d.click('.f');
     await d.ctrl('a', 'selectAll');
-    await d.type('=D12 / B15');
+    await d.type('=D9 * B11');
     await d.enter();
     await d.idle();
     ok('a formula typed into the formula bar commits on Enter, and the selection moves down',
-       await d.input('D17') === '=D12 / B15' && await d.text('D17') === '119.06' && same(await d.sel(), { r: 18, c: 3, r2: 18, c2: 3 }) && await focused() === 'textarea',
-       `${await d.input('D17')} ${await d.text('D17')} ${JSON.stringify(await d.sel())} ${await focused()}`);
-    await d.click('D17');
+       await d.input('D11') === '=D9 * B11' && await d.text('D11') === '120.98' && same(await d.sel(), { r: 12, c: 3, r2: 12, c2: 3 }) && await focused() === 'textarea',
+       `${await d.input('D11')} ${await d.text('D11')} ${JSON.stringify(await d.sel())} ${await focused()}`);
+    await d.click('D11');
     await d.click('.f');
     await d.key('End', { code: 'End', windowsVirtualKeyCode: 35 });
     await d.type(' + 1');
     await d.key('Escape', { code: 'Escape', windowsVirtualKeyCode: 27 });
     await d.idle();
-    ok('Escape in the formula bar drops the edit', await d.input('D17') === '=D12 / B15' && await bar() === '=D12 / B15' && same(await d.sel(), { r: 17, c: 3, r2: 17, c2: 3 }) && await focused() === 'textarea',
-       `${await d.input('D17')} ${await bar()} ${await focused()}`);
-    await d.click('A13');
+    ok('Escape in the formula bar drops the edit', await d.input('D11') === '=D9 * B11' && await bar() === '=D9 * B11' && same(await d.sel(), { r: 11, c: 3, r2: 11, c2: 3 }) && await focused() === 'textarea',
+       `${await d.input('D11')} ${await bar()} ${await focused()}`);
+    await d.click('E11');
     await d.type('ab');
     const mirrored = await bar();
     await d.click('.f');
@@ -280,23 +293,25 @@ console.log('# editing in Chrome');
     await d.type('c');
     await d.enter();
     await d.idle();
-    ok('the formula bar mirrors an edit in the cell, and a click on it carries the edit over', mirrored === 'ab' && await d.input('A13') === 'abc', `${mirrored} ${await d.input('A13')}`);
+    ok('the formula bar mirrors an edit in the cell, and a click on it carries the edit over', mirrored === 'ab' && await d.input('E11') === 'abc', `${mirrored} ${await d.input('E11')}`);
+    await d.ctrl('z');
     await d.ctrl('z');
     await d.idle();
+    ok('two Ctrl+Z take both edits back', await d.input('E11') === null && await d.text('D11') === '108.89', `${await d.input('E11')} ${await d.text('D11')}`);
 
     await d.click('col:C');
-    ok('clicking a column letter selects the column', same(await d.sel(), { r: 1, c: 2, r2: 19, c2: 2 }), JSON.stringify(await d.sel()));
+    ok('clicking a column letter selects the column', same(await d.sel(), { r: 1, c: 2, r2: 12, c2: 2 }), JSON.stringify(await d.sel()));
     await d.click('row:7');
     await d.click('row:8', { modifiers: 8 });
     ok('clicking row numbers, then shift-clicking, selects rows', same(await d.sel(), { r: 7, c: 0, r2: 8, c2: 4 }), JSON.stringify(await d.sel()));
     await d.click('corner');
-    ok('clicking the corner selects everything', same(await d.sel(), { r: 1, c: 0, r2: 19, c2: 4 }), JSON.stringify(await d.sel()));
+    ok('clicking the corner selects everything', same(await d.sel(), { r: 1, c: 0, r2: 12, c2: 4 }), JSON.stringify(await d.sel()));
 
     await d.click('row:7');
     await d.menu('Insert rows above');
     ok('Insert rows above moves the rows down and the formulas with them',
        await d.input('A8') === 'Desk lamp' && await d.input('D10') === '=SUM(D4_D9)' && await d.input('E4') === '=D4 / $D$10' &&
-       await d.text('D13') === '1,428.71' && await page.eval(`document.documentElement.getAttribute('data-rows')`) === '20',
+       await d.text('D13') === '1,428.71' && await page.eval(`document.documentElement.getAttribute('data-rows')`) === '13',
        `${await d.input('D10')} ${await d.input('E4')} ${await d.text('D13')}`);
     await d.entry('A7', 'Keyboard');
     await d.entry('B7', '1');
@@ -326,44 +341,42 @@ console.log('# editing in Chrome');
     await d.idle();
     ok('and Ctrl+Z puts the row back', await d.text('D12') === '1,428.71' && await d.input('A11') === 'Sales tax');
 
-    await d.drag('A15', 'B16');
+    await d.drag('A10', 'B11');
     await d.menu('Yellow');
     const bgs = [];
-    for (const id of ['A15', 'B15', 'A16', 'B16']) bgs.push((await d.cell(id))?.bg);
+    for (const id of ['A10', 'B10', 'A11', 'B11']) bgs.push((await d.cell(id))?.bg);
     ok('a background swatch fills the selected cells', same(bgs, Array(4).fill('#fff2cc')) &&
-       await page.eval(`document.getElementById('A15').previousElementSibling?.getAttribute('fill')`) === '#fff2cc', JSON.stringify(bgs));
+       await page.eval(`document.getElementById('A10').previousElementSibling?.getAttribute('fill')`) === '#fff2cc', JSON.stringify(bgs));
     await d.menu('Bold');
     const bold = [];
-    for (const id of ['A15', 'B16']) bold.push((await d.cell(id))?.style);
+    for (const id of ['A10', 'B11']) bold.push((await d.cell(id))?.style);
     await d.menu('Bold');
-    ok('Bold sets font-weight on the cells, and a second Bold takes it off', same(bold, ['font-weight:bold', 'font-weight:bold']) && (await d.cell('A15')).style === undefined, JSON.stringify(bold));
+    ok('Bold sets font-weight on the cells, and a second Bold takes it off', same(bold, ['font-weight:bold', 'font-weight:bold']) && (await d.cell('A10')).style === undefined, JSON.stringify(bold));
     await d.menu('Outline');
     const sides = [];
-    for (const id of ['A15', 'B15', 'A16', 'B16']) sides.push((await d.cell(id))?.border);
+    for (const id of ['A10', 'B10', 'A11', 'B11']) sides.push((await d.cell(id))?.border);
     ok('Borders: Outline draws the edge of the selection', same(sides, ['tl', 'tr', 'bl', 'rb']), JSON.stringify(sides));
     await d.menu('None');
-    ok('Borders: None takes them off', (await d.cell('A15')).border === undefined && (await d.cell('B16')).border === undefined);
-    await d.click('B16');
+    ok('Borders: None takes them off', (await d.cell('A10')).border === undefined && (await d.cell('B11')).border === undefined);
+    await d.click('B10');
     await d.click('.mb');
     await page.eval(`(s => { s.value = '0.00%'; s.dispatchEvent(new Event('change')); return 1; })(document.querySelector('.menu select'))`);
     await d.idle();
-    ok('Number format sets data-fmt', await d.text('B16') === '6.00%' && (await d.cell('B16')).fmt === '0.00%', await d.text('B16'));
+    ok('Number format sets data-fmt', await d.text('B10') === '10.00%' && (await d.cell('B10')).fmt === '0.00%', await d.text('B10'));
 
     await page.eval(`(['copy', 'cut'].forEach(t => addEventListener(t, e => { window.copied = e.clipboardData.getData('text/plain'); })), 1)`);
     await d.drag('A4', 'B5');
     await d.ctrl('c', 'copy');
     await sleep(200);
     ok('Ctrl+C copies the selection as tab-separated values', await page.eval('window.copied ?? null') === 'Desk\t1\nChair\t1', JSON.stringify(await page.eval('window.copied ?? null')));
-    await d.click('C14');
+    await d.click('E10');
     await d.ctrl('v', 'paste');
     await sleep(200);
     await d.idle();
-    const real = [];
-    for (const id of ['C14', 'D14', 'C15', 'D15']) real.push(await d.input(id));
-    ok('Ctrl+V pastes what Ctrl+C copied', same(real, ['Desk', '1', 'Chair', '1']), JSON.stringify(real));
-    const block = async () => { const v = []; for (const id of ['C14', 'D14', 'C15', 'D15']) v.push(await d.input(id)); return v; };
+    const block = async () => { const v = []; for (const id of ['E10', 'F10', 'E11', 'F11']) v.push(await d.input(id)); return v; };
+    ok('Ctrl+V pastes what Ctrl+C copied, adding a column', same(await block(), ['Desk', '1', 'Chair', '1']), JSON.stringify(await block()));
+    ok('a paste selects what it pasted', same(await d.sel(), { r: 10, c: 4, r2: 11, c2: 5 }), JSON.stringify(await d.sel()));
     await browser.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
-    await d.drag('C14', 'D15');
     const board = () => page.eval('navigator.clipboard.readText()');
     await page.eval(`navigator.clipboard.writeText('').then(() => 1)`);
     await d.menu('Cut');
@@ -375,26 +388,25 @@ console.log('# editing in Chrome');
     await page.eval(`navigator.clipboard.writeText('').then(() => 1)`);
     await d.menu('Copy');
     ok('Edit > Copy copies the selection', await board() === 'Desk\t1\nChair\t1', JSON.stringify(await board()));
-    ok('a paste selects what it pasted', same(await d.sel(), { r: 14, c: 2, r2: 15, c2: 3 }), JSON.stringify(await d.sel()));
     await d.menu('Clear');
     const cleared = await block();
     await d.menu('Undo');
     ok('Edit > Clear empties the selection, and Edit > Undo puts it back', same(cleared, [null, null, null, null]) && same(await block(), ['Desk', '1', 'Chair', '1']), JSON.stringify(cleared));
     const keys = await page.eval(`[...document.querySelectorAll('.menu [data-key]')].map(b => b.textContent + ' ' + b.dataset.key).join(', ')`);
-    ok('the Edit items show their keys', keys === 'Undo Ctrl+Z, Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V, Clear Del', keys);
-    await d.click('A19');
+    ok('the Edit items show their keys', keys === 'Undo Ctrl+Z, Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V, Clear Del, Fill down Ctrl+D, Fill right Ctrl+R', keys);
+    await d.click('E12');
     await page.eval(`(() => { const t = new DataTransfer(); t.setData('text/plain', 'Name\\tValue\\tShare\\r\\n"Two\\tparts"\\t1,234.5\\t12.5%\\r\\n');
       document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: t, bubbles: true })); return 1; })()`);
     await d.idle();
     const excel = [];
-    for (const id of ['A19', 'B19', 'C19', 'A20', 'B20', 'C20']) excel.push(await d.input(id));
+    for (const id of ['E12', 'F12', 'G12', 'E13', 'F13', 'G13']) excel.push(await d.input(id));
     ok('pasting Excel-style text (quoted tab, thousands separator, percent) fills cells, growing the sheet',
-       same(excel, ['Name', 'Value', 'Share', 'Two\tparts', '1234.5', '0.125']) && await d.text('C20') === '0.125', JSON.stringify(excel));
+       same(excel, ['Name', 'Value', 'Share', 'Two\tparts', '1234.5', '0.125']) && await d.text('G13') === '0.125', JSON.stringify(excel));
 
     await d.menu('Export CSV');
     const csvFile = path.join(downloads, 'live.csv');
     ok('Export CSV downloads the values as shown', await waitFile(csvFile) && read(csvFile) === await page.eval('SvgSheet.csv()') &&
-       read(csvFile).startsWith('Home office budget,,,,\r\n'), fs.readdirSync(downloads).join(', '));
+       read(csvFile).startsWith('Home office budget,'), fs.readdirSync(downloads).join(', '));
     await d.menu('Download a copy');
     const saved = path.join(downloads, 'live.svg');
     if (await waitFile(saved)) {
@@ -402,7 +414,8 @@ console.log('# editing in Chrome');
       const r = cli('check', saved);
       const ids = [...new Set(changed(original, s).map(l => /<text id="([A-Z]+\d+)"/.exec(l)?.[1] ?? `not a cell: ${l.slice(0, 70)}`))];
       ok('Download a copy saves what the engine writes, and it passes check', s === await page.eval('SvgSheet.text()') && r.status === 0, r.out);
-      ok(`its diff touches only cell lines and the sheet's size (${ids.filter(x => /^[A-Z]+\d+$/.test(x)).length} cells)`, ids.every(x => /^[A-Z]+\d+$/.test(x) || /^not a cell: <svg xmlns|^not a cell: <path class="ss-line"|^not a cell: <text class="ss-hd"/.test(x)), ids.join('\n'));
+      ok(`its diff touches only cell lines and the lines that size the sheet (${ids.filter(x => /^[A-Z]+\d+$/.test(x)).length} cells)`,
+         ids.every(x => /^[A-Z]+\d+$/.test(x) || /^not a cell: (<svg xmlns|<path class="ss-line"|<text class="ss-hd"|<svg class="ss-col")/.test(x)), ids.join('\n'));
     } else ok('Download a copy saves the file', false, fs.readdirSync(downloads).join(', '));
 
     // The real picker needs a person; this stands in for it with a handle that records what is written.
@@ -419,6 +432,132 @@ console.log('# editing in Chrome');
   }
 }
 
+// ---- column widths and fill, in Chrome ----------------------------------------------------------
+
+console.log('# column widths and fill in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 1000, height: 700 });
+    const f = copy('widths.svg'), original = read(f);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page);
+    const widths = () => page.eval('SvgSheet.model.widths.slice()');
+    const text = () => page.eval('SvgSheet.text()');
+
+    const cases = [
+      ['B3 + $B$3 + B$3 + $B3', 2, 1, 'C5 + $B$3 + C$3 + $B5'],
+      ['SUM(B4_B8)', 1, 0, 'SUM(B5_B9)'],
+      ['SUM($B$4_B8)', 1, 0, 'SUM($B$4_B9)'],
+      ['"A1" + A1 + `A1 ${A1}`', 1, 0, '"A1" + A2 + `A1 ${A2}`'],
+      ['D4_H4.length + Math.max(...D4_H4)', 0, 1, 'E4_I4.length + Math.max(...E4_I4)'],
+      ['A1 + B2', -1, 0, 'REF_ERROR + B1'],
+      ['A1_B2', 0, -1, 'REF_ERROR'],
+    ];
+    const got = await page.eval(`${q(cases)}.map(([s, dr, dc]) => SvgSheet.shiftRefs(s, dr, dc))`);
+    const wrong = cases.filter((x, i) => got[i] !== x[3]).map((x, i) => `${x[0]} by ${x[1]},${x[2]}: ${got[cases.indexOf(x)]}, want ${x[3]}`);
+    ok('a filled formula\'s references move, except where $ pins a column or row; strings and properties stay', !wrong.length, wrong.join('\n'));
+
+    await d.hover('edge:C');
+    ok('the pointer turns into a resize cursor on the edge between two column letters', await page.eval('document.documentElement.style.cursor') === 'col-resize');
+    await d.click('B4');
+    await d.dragBy('edge:C', 40);
+    await d.idle();
+    ok('dragging the edge after C widens C by as much, and leaves the selection alone',
+       (await widths())[2] === 152 && await page.eval(`document.getElementById('col-D').getAttribute('x')`) === '448' && same(await d.sel(), { r: 4, c: 1, r2: 4, c2: 1 }),
+       `${JSON.stringify(await widths())} ${JSON.stringify(await d.sel())}`);
+    await d.ctrl('z');
+    await d.idle();
+    ok('Ctrl+Z puts the width back', await text() === original);
+    await d.pick('col:B', 'col:C');
+    await d.dragBy('edge:B', 16);
+    await d.idle();
+    ok('with columns B and C selected, dragging B\'s edge sets both to the same width', same((await widths()).slice(1, 3), [80, 80]), JSON.stringify(await widths()));
+    await d.ctrl('z');
+    await d.idle();
+    const fits = async c => page.eval(`(() => { const w = SvgSheet.model.widths[${c}], m = Math.max(...[...document.querySelectorAll('#col-' + 'ABCDE'[${c}] + ' text[id]')].map(t => t.getComputedTextLength()));
+      return w >= m + 8 && w <= m + 11 ? 'fits' : 'width ' + w + ' for text ' + m; })()`);
+    await d.dblclick('edge:A');
+    await d.idle();
+    ok('double-clicking the edge after A fits A to its widest text, the note in A2', await fits(0) === 'fits', await fits(0));
+    await d.ctrl('z');
+    await d.idle();
+    await d.click('col:D');
+    await d.menu('Fit column width');
+    ok('Fit column width fits the selected column', await fits(3) === 'fits' && (await widths())[3] < 116, await fits(3));
+    await d.ctrl('z');
+    await d.idle();
+    ok('and Ctrl+Z gives back the file byte for byte', await text() === original);
+
+    await d.pick('E5', 'E8');
+    await d.key('Delete', { code: 'Delete', windowsVirtualKeyCode: 46 });
+    await d.idle();
+    const gone = await d.input('E6');
+    await d.pick('E4', 'E8');
+    await d.ctrl('d');
+    await d.idle();
+    ok('Ctrl+D fills E4 down over E5:E8, moving D4 and keeping $D$9: the file comes back byte for byte', gone === '' || gone === null ? await text() === original : false, `${gone} ${await d.input('E6')}`);
+    await d.pick('E5', 'E8');
+    await d.key('Delete', { code: 'Delete', windowsVirtualKeyCode: 46 });
+    await d.idle();
+    await d.click('E4');
+    const h = await page.eval(`(r => [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)])(document.querySelector('.fh').getBoundingClientRect())`);
+    const e8 = await page.eval(`${CENTRE}('E8')`);
+    for (const [type, p] of [['mousePressed', h], ['mouseMoved', [h[0], h[1] + 30]], ['mouseMoved', e8], ['mouseReleased', e8]]) {
+      await page.send('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button: 'left', clickCount: 1, ...(type === 'mouseMoved' ? { buttons: 1 } : {}) });
+    }
+    await d.idle();
+    ok('dragging the fill handle from E4 to E8 does the same, and selects E4:E8', await text() === original && same(await d.sel(), { r: 4, c: 4, r2: 8, c2: 4 }), JSON.stringify(await d.sel()));
+    await d.click('D5');
+    await d.key('Delete', { code: 'Delete', windowsVirtualKeyCode: 46 });
+    await d.ctrl('d');
+    await d.idle();
+    ok('Ctrl+D with one cell selected copies the cell above into it', await d.input('D5') === '=B5 * C5' && await text() === original, await d.input('D5'));
+    await d.pick('D9', 'E9');
+    await d.menu('Fill right');
+    ok('Fill right copies D9 into E9 with its reference moved and its format', await d.input('E9') === '=SUM(E4_E8)' && await d.text('E9') === '1.00', `${await d.input('E9')} ${await d.text('E9')}`);
+    await d.ctrl('z');
+    await d.idle();
+    ok('and Ctrl+Z gives back the file byte for byte', await text() === original);
+  } finally {
+    await browser.close();
+  }
+}
+
+// ---- the examples' filled rows and columns are what fill makes ------------------------------------
+
+console.log('# examples, in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 1000, height: 700 });
+    const d = chromeDriver(page);
+    const del = async () => { await d.key('Delete', { code: 'Delete', windowsVirtualKeyCode: 46 }); await d.idle(); };
+    const open = async name => { const f = copy(name, tmp, path.join(HERE, 'examples', name)); await page.goto('file://' + f); await page.eval('SvgSheet.ready.then(() => 1)'); return read(f); };
+    let original = await open('loan-schedule.svg');
+    await d.pick('A10', 'E20');
+    await del();
+    await d.pick('A9', 'E20');
+    await d.ctrl('d');
+    await d.idle();
+    ok('loan-schedule.svg: emptying rows 10 to 20 and filling row 9 down gives back the file', await page.eval('SvgSheet.text()') === original);
+    original = await open('test-scores.svg');
+    await d.pick('E5', 'F11');
+    await del();
+    await d.pick('E4', 'F11');
+    await d.ctrl('d');
+    await d.pick('C13', 'E16');
+    await del();
+    await d.pick('B13', 'E16');
+    await d.ctrl('r');
+    await d.idle();
+    ok('test-scores.svg: filling row 4 down and column B right over their emptied copies gives back the file', await page.eval('SvgSheet.text()') === original);
+  } finally {
+    await browser.close();
+  }
+}
+
 // ---- the sandbox, in Chrome: formulas cannot reach the network ------------------------------------------
 
 const canaryServer = async () => {
@@ -427,7 +566,6 @@ const canaryServer = async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   return { hits, server, url: `http://127.0.0.1:${server.address().port}/` };
 };
-const q = JSON.stringify;
 const escapes = canary => [
   ['A13', `=fetch(${q(canary + 'fetch')})`],
   ['B13', `=(importScripts(${q(canary + 'import.js')}), 1)`],
@@ -511,38 +649,63 @@ console.log('# Firefox');
       await ctrl('z');
       await idle();
       ok('and Ctrl+Z takes it out again', await input('D9') === '=SUM(D4_D8)');
-      await click('D17');
+      await click('D11');
       await click('.f');
       await ctrl('a');
-      await type('=D12 / B15\uE007');
+      await type('=D9 * B11\uE007');
       await idle();
-      ok('a formula typed into the formula bar commits on Enter', await input('D17') === '=D12 / B15' && await ff.eval(`document.getElementById('D17').textContent`) === '119.06',
-         `${await input('D17')} ${await ff.eval(`document.getElementById('D17').textContent`)}`);
+      ok('a formula typed into the formula bar commits on Enter', await input('D11') === '=D9 * B11' && await ff.eval(`document.getElementById('D11').textContent`) === '120.98',
+         `${await input('D11')} ${await ff.eval(`document.getElementById('D11').textContent`)}`);
+      const [ex, ey] = await at('edge:C');
+      await ff.pointer([{ type: 'pointerMove', x: ex, y: ey }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', x: ex + 20, y: ey }, { type: 'pointerMove', x: ex + 40, y: ey }, { type: 'pointerUp', button: 0 }]);
+      await idle();
+      ok('dragging the edge after column C widens it', await ff.eval('SvgSheet.model.widths[2]') === 152, await ff.eval('SvgSheet.model.widths[2]'));
+      await ctrl('z');
+      await idle();
+      const [a5x, a5y] = await at('E5'), [a8x, a8y] = await at('E8');
+      await ff.pointer([{ type: 'pointerMove', x: a5x, y: a5y }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', x: a8x, y: a8y }, { type: 'pointerUp', button: 0 }]);
+      await ff.keys([{ type: 'keyDown', value: '\uE017' }, { type: 'keyUp', value: '\uE017' }]);
+      await idle();
+      await click('E4');
+      const [hx, hy] = await at('.fh');
+      await ff.pointer([{ type: 'pointerMove', x: hx, y: hy }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', x: hx, y: hy + 30 }, { type: 'pointerMove', x: a8x, y: a8y }, { type: 'pointerUp', button: 0 }]);
+      await idle();
+      const filled = [];
+      for (const id of ['E5', 'E6', 'E7', 'E8']) filled.push(await input(id));
+      ok('dragging the fill handle from E4 to E8 refills E5:E8', same(filled, ['=D5 / $D$9', '=D6 / $D$9', '=D7 / $D$9', '=D8 / $D$9']), JSON.stringify(filled));
+      await ff.pointer([{ type: 'pointerMove', x: a5x, y: a5y }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', x: a8x, y: a8y }, { type: 'pointerUp', button: 0 }]);
+      await ff.keys([{ type: 'keyDown', value: '\uE017' }, { type: 'keyUp', value: '\uE017' }]);
+      await idle();
+      const [a4x, a4y] = await at('E4');
+      await ff.pointer([{ type: 'pointerMove', x: a4x, y: a4y }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', x: a8x, y: a8y }, { type: 'pointerUp', button: 0 }]);
+      await ctrl('d');
+      await idle();
+      ok('and so does Ctrl+D over E4:E8', await input('E7') === '=D7 / $D$9', await input('E7'));
       await ff.eval(`(['copy', 'cut'].forEach(t => addEventListener(t, e => { window.copied = e.clipboardData.getData('text/plain'); })), 1)`);
       const [x1, y1] = await at('A4'), [x2, y2] = await at('B5');
       await ff.pointer([{ type: 'pointerMove', x: x1, y: y1 }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', x: x2, y: y2 }, { type: 'pointerUp', button: 0 }]);
       await ctrl('c');
       await sleep(300);
       ok('Ctrl+C copies the selection as tab-separated values', await ff.eval('window.copied ?? null') === 'Desk\t1\nChair\t1', JSON.stringify(await ff.eval('window.copied ?? null')));
-      await click('C14');
+      await click('E10');
       await ctrl('v');
       await sleep(300);
       await idle();
       const pasted = [];
-      for (const id of ['C14', 'D14', 'C15', 'D15']) pasted.push(await input(id));
+      for (const id of ['E10', 'F10', 'E11', 'F11']) pasted.push(await input(id));
       ok('Ctrl+V pastes what Ctrl+C copied', same(pasted, ['Desk', '1', 'Chair', '1']), JSON.stringify(pasted));
       await ctrl('x');
       await sleep(300);
       await idle();
       const cut = [];
-      for (const id of ['C14', 'D14', 'C15', 'D15']) cut.push(await input(id));
+      for (const id of ['E10', 'F10', 'E11', 'F11']) cut.push(await input(id));
       ok('Ctrl+X cuts the selection', await ff.eval('window.copied ?? null') === 'Desk\t1\nChair\t1' && same(cut, [null, null, null, null]), JSON.stringify(cut));
       await click('.mb');
       await click('menu:Paste');
       await sleep(300);
       await idle();
       const back = [];
-      for (const id of ['C14', 'D14', 'C15', 'D15']) back.push(await input(id));
+      for (const id of ['E10', 'F10', 'E11', 'F11']) back.push(await input(id));
       ok('Edit > Paste reads the clipboard and pastes it (with the test pref that skips Firefox\'s Paste prompt)', same(back, ['Desk', '1', 'Chair', '1']),
          `${JSON.stringify(back)} ${await ff.eval(`document.querySelector('.st').textContent`)}`);
       await ff.eval(`navigator.clipboard.writeText('').then(() => 1)`);

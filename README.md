@@ -4,21 +4,23 @@ An svg-sheet is a small spreadsheet, one sheet per file, stored as an SVG. Where
 the file is a plain picture of the fully calculated table: in a repository's file view, in a
 markdown `<img>`, behind a strict content security policy, and in converters such as librsvg. When
 you open the file from disk in Chrome, Edge or Firefox, an engine embedded in the file recalculates
-it and lets you edit it. You can type into cells, insert and delete rows and columns, set
-backgrounds, bold, number formats and borders, copy and paste with Excel, save, and export CSV.
+it and lets you edit it. You can type into cells, insert and delete rows and columns, resize
+columns, fill formulas down and across, set backgrounds, bold, number formats and borders, copy and
+paste with Excel, save, and export CSV.
 Formulas are plain JavaScript expressions. The file keeps one cell per line, so a diff shows the
 cells that changed, and tools and AI agents can read and edit a sheet as text.
 
-[![A home office budget. Rows 3 to 12 list five items with quantity, unit price, line total and share of the subtotal, then a subtotal of 1,246.48, a 10% discount, 8.25% sales tax and a total of 1,214.38. Rows 14 to 19 spread the total over 12 months at 6.0%: 104.52 a month, 1,254.21 in all, 39.83 of it interest.](examples/home-office-budget.svg)](examples/home-office-budget.svg)
+[![A home office budget. Rows 3 to 12 list five items with quantity, unit price, line total and share of the subtotal, then a subtotal of 1,246.48, a 10% discount, 8.25% sales tax and a total of 1,214.38.](examples/home-office-budget.svg)](examples/home-office-budget.svg)
 
-Blue numbers are inputs, and every other number is a formula. To edit the example, download
-[examples/home-office-budget.svg](examples/home-office-budget.svg) and open it from disk in a
-browser.
+Blue numbers are inputs, and every other number is a formula. To edit a sheet, download it and open
+it from disk in a browser. The [examples](#examples) below show the rest of what a sheet can do.
 
 This is version 0.2. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 ## Contents
+
+[Examples](#examples) come first, then:
 
 1. [Files](#1-files)
 2. [The file format](#2-the-file-format)
@@ -28,6 +30,23 @@ version's engine stays pinned in this repository, and `upgrade` moves a sheet to
 6. [How formulas run, and what opening a sheet can do](#6-how-formulas-run-and-what-opening-a-sheet-can-do)
 7. [What was verified](#7-what-was-verified)
 8. [Open items](#8-open-items)
+
+## Examples
+
+Each example shows a few things, so none has to show everything.
+
+| Example | What it shows |
+| --- | --- |
+| [home-office-budget.svg](examples/home-office-budget.svg) | Inputs and formulas, `SUM` over a range, a share of a total with `$D$9`, a discount written with `? :`, number formats, a header fill, a total row with a fill and borders. |
+| [loan-schedule.svg](examples/loan-schedule.svg) | A monthly payment with `**`, and a schedule whose rows 10 to 20 are row 9 filled down: references to the row above move, and `$B$4` and `$B$6` stay put. |
+| [test-scores.svg](examples/test-scores.svg) | A row filled down and a column filled right, `AVERAGE`, `MAX` and `MIN`, a grade picked with a chain of `? :`, a range used as a JavaScript array (`.filter`, `.indexOf`, `.map`), and a text result that spills into empty cells. |
+| [formula-tour.svg](examples/formula-tour.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, and each error value. |
+
+[![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.svg)](examples/loan-schedule.svg)
+
+[![Eight students' marks in three tests, with each student's average and grade, then the class average, highest, lowest and number of passes for each test, the top student, Ada, and the count of each grade.](examples/test-scores.svg)](examples/test-scores.svg)
+
+[![A tour of formulas: column A says what each row shows, column B shows the formula as text and column C its result, from =SUM(D4_H4) giving 14 to the error values #ERR, #CYCLE, #NUM, #VALUE and #REF.](examples/formula-tour.svg)](examples/formula-tour.svg)
 
 ## 1. Files
 
@@ -40,7 +59,7 @@ version's engine stays pinned in this repository, and `upgrade` moves a sheet to
 | `chrome.mjs` | A small driver for headless Chrome over the DevTools protocol, with no dependencies. The command line and the tests use it. |
 | `firefox.mjs` | A small driver for headless Firefox over WebDriver BiDi, with no dependencies. The tests use it. |
 | `test.mjs` | The tests ([§7](#7-what-was-verified)). |
-| `examples/` | Example sheets. |
+| `examples/` | The example sheets ([Examples](#examples)). |
 | `tools/render-librsvg.py` | Renders a sheet to PNG and PDF with librsvg, to check the static view outside a browser. |
 
 The command line needs Node 22 or later and Chrome or Chromium. The tests also use Firefox if it is
@@ -53,18 +72,20 @@ A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.2"` and `data-
 one `<text>` element on its own line:
 
 ```xml
-<text id="D17" x="100%" dx="-4" y="389" text-anchor="end" style="font-weight:bold" data-fmt="#,##0.00" data-f="=D12 * (B16 / 12) / (1 - (1 + B16 / 12) ** -B15)">104.52</text>
+<text id="B6" x="100%" dx="-4" y="147" text-anchor="end" style="font-weight:bold" data-fmt="#,##0.00" data-f="=B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)">432.40</text>
 ```
 
-- **`id`** is the cell's coordinate, `D17`, in A1 notation.
+This is the monthly payment in the loan example.
+
+- **`id`** is the cell's coordinate, `B6`, in A1 notation.
 - **The content** is the calculated value, formatted.
 - **`data-f`** is the cell's input: a formula starting with `=`, a number, or text. It is left out
-  when it equals the content, as for the label `Desk` or the input `12`. Text that would otherwise
+  when it equals the content, as for the label `Months` or the input `12`. Text that would otherwise
   read as a number or a formula starts with `'`.
 - **`data-fmt`** is the number format: `0`, `0.00`, `#,##0.00`, `0%`, `0.0%` and the like. Without
   one, a number shows up to 10 significant digits.
 - **`class` and `style`** are ordinary SVG styling. The file's `<style class="ss-user">` block holds
-  the sheet's own classes, such as `.in` for inputs in the example.
+  the sheet's own classes, such as `.in` for inputs in the examples.
 - **`data-align`** (`l`, `c` or `r`) overrides the alignment: numbers align right and text left.
 - **`data-bg`** is the cell's background, a `#rgb` or `#rrggbb` colour.
 - **`data-border`** lists the cell's borders, from `t`, `r`, `b` and `l` (top, right, bottom, left).
@@ -97,13 +118,13 @@ A diff then reads like this:
 the sha256 of its code:
 
 ```xml
-<script data-engine="svg-sheet/0.2" data-sha256="3e59…0598"><![CDATA[(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.2" data-sha256="6c5d…f691"><![CDATA[(function(){…})();]]></script>
 ```
 
 **Canonical form.** The engine writes the whole file from what it read: the title, the
 description, the user styles, the column widths and the cells. Anything else is dropped. The reader
 is lenient, so a tool can add a line such as `<text id="D7" data-f="=B7 * C7"/>` anywhere in the
-file, or widen a column by editing its `width`, and `recalc` puts the file in canonical form.
+file, or change a column's `width`, and `recalc` puts the file in canonical form.
 
 **Older versions.** The engine reads a version 0.1 sheet too, whose column widths left out a 4 px
 inset on each side, and `upgrade` rewrites it as version 0.2 at the same widths.
@@ -113,23 +134,29 @@ inset on each side, and `upgrade` rewrites it as version 0.2 at the same widths.
 A formula is `=` followed by one JavaScript expression.
 
 - **References.** `B3` is the value of cell B3, and `$B$3` means the same. An empty cell is `null`,
-  which counts as 0 in arithmetic. The `$` matters only to your reading for now; inserting and
-  deleting rows and columns moves every reference alike.
+  which counts as 0 in arithmetic. A `$` matters when a formula is filled ([§4](#4-editing-in-a-browser)):
+  `$B` keeps the column B and `$3` keeps the row 3, as in Excel.
 - **Ranges.** `D4_D8` is the array of D4 to D8, row by row. A range can't be written `D4:D8`,
   because that isn't JavaScript; `D4_D8` is an identifier, so no rewriting is needed.
 - **Functions.** `SUM`, `MIN`, `MAX`, `COUNT`, `AVERAGE`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`,
   `CEILING`, `FLOOR`, `ABS`, `SQRT`, `IF`, `AND`, `OR` and `NOT` work as in Excel. Everything else
-  in JavaScript is there as well, such as the `? :` in the example's discount,
-  `=D9 > 1000 ? -B10 * D9 : 0`, and the `**` in its monthly payment.
+  in JavaScript is there as well, such as the `? :` in the budget's discount,
+  `=D9 > 1000 ? -B10 * D9 : 0`, and the `**` in the loan's monthly payment.
+  [formula-tour.svg](examples/formula-tour.svg) shows more.
 - **Errors.** A cell shows `#ERR` when its formula throws, `#CYCLE` on a circular reference, `#NUM`
   for an infinite or not-a-number result, `#VALUE` for a result that is not a number, text or
   true/false, `#REF` for a reference to a deleted row or column, and `#TIMEOUT`
   ([§6](#6-how-formulas-run-and-what-opening-a-sheet-can-do)). An error flows on to the cells that
   use it.
 
-When you delete a row or column, a formula that referred to a cell in it gets `REF_ERROR` in that
-reference's place, so it shows `#REF` until you fix it. A range that loses some of its cells
-shrinks; a range that loses all of them becomes `REF_ERROR`.
+**When references move.** Inserting or deleting rows and columns moves every reference to the
+cells that moved, with or without `$`, as in Excel. When you delete a row or column, a formula that
+referred to a cell in it gets `REF_ERROR` in that reference's place, so it shows `#REF` until you fix
+it. A range that loses some of its cells shrinks; a range that loses all of them becomes
+`REF_ERROR`. Filling a formula moves its references by as many rows and columns as the copy is from
+the original, except where a `$` pins them. Each end of a range moves on its own, so
+`=SUM($B$4_B4)` filled down gives a running total. A reference that a fill would move off the sheet
+becomes `REF_ERROR`.
 
 ## 4. Editing in a browser
 
@@ -147,19 +174,36 @@ save the edit and move down or right, Shift+Enter and Shift+Tab move up or left,
 edit, and Ctrl+S saves it and then the file. An edit started in the cell shows in the formula bar
 as you type, and a click on the bar carries it on there.
 
+**Column widths.** Drag the edge between two column letters to change the width of the column to
+its left. If whole columns are selected and the column is one of them, they all take the new
+width. Double-click the edge to fit the column to its widest text, as drawn; Fit column width in
+the menu does the same for the selected columns. Row heights are fixed.
+
+**Fill.** Fill copies cells, with their styles, and moves the references in their formulas
+([§3](#3-formulas)):
+
+- **Fill down** (Ctrl+D) copies the top row of the selection into the rows below it. With one row
+  selected, it copies the row above into it.
+- **Fill right** (Ctrl+R) does the same with the left column.
+- **The fill handle,** the small square at the selection's bottom-right corner, copies the
+  selection over the cells you drag it across, down, up, left or right, repeating it as often as
+  it fits.
+
+Fill copies; it doesn't continue a series such as 1, 2, 3.
+
 **The menu** acts on the selection:
 
 | Group | Items |
 | --- | --- |
-| Edit | Undo (Ctrl+Z), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Clear (Delete). |
-| Rows and columns | Insert rows above or below, Delete rows, Insert columns left or right, Delete columns. Each inserts or deletes as many rows or columns as are selected, and moves the references in every formula to match. |
+| Edit | Undo (Ctrl+Z), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Clear (Delete), Fill down (Ctrl+D), Fill right (Ctrl+R). |
+| Rows and columns | Insert rows above or below, Delete rows, Insert columns left or right, Delete columns, Fit column width. Inserting or deleting acts on as many rows or columns as are selected, and moves the references in every formula to match. |
 | Cell style | Bold, which toggles; Number format; Background, from six swatches, no fill or a colour picker; Borders: All, Outline, Top, Bottom, Left, Right or None. |
 | File | Save to file…, Download a copy, Export CSV. |
 
 On a Mac, the keys use ⌘ in place of Ctrl.
 
 **Copy and paste.** Copy puts the selection's values on the clipboard as tab-separated text, which
-is what Excel puts there. Paste reads tab-separated text into the sheet from the selected cell
+is what Excel puts there, so a formula is copied as its value; use Fill to copy formulas. Paste reads tab-separated text into the sheet from the selected cell
 onwards, grows the sheet if needed, and selects what it pasted. Values such as `1,234.5` and `12.5%`
 become numbers again. The keys always work. The menu's Paste uses the browser's Clipboard API, so
 the browser may ask you first; Firefox shows a small Paste button to click.
@@ -256,19 +300,19 @@ formulas don't give, for example by replacing a built-in function inside the wor
 
 ## 7. What was verified
 
-This was checked on 2026-12-04, with Chrome 158, Firefox 161, librsvg 2.61.3 and Node 24.
+This was checked on 2026-12-08, with Chrome 158, Firefox 161, librsvg 2.61.3 and Node 24.
 
-**The static view.** In each browser, `test.mjs` opens the example on its own, behind the policy
+**The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads twelve
 pixels from a screenshot: the header band, grid lines, the header and total fills, four borders and
-an empty cell. The grid would sit 32 px lower if the script had run. librsvg rendered the example
+an empty cell. The grid would sit 32 px lower if the script had run. librsvg rendered every example
 correctly to PNG and, through cairo, to a PDF whose text can be selected. The screenshots and the
 renders were also inspected by eye.
 
-**`test.mjs`** passes all 77 of its checks:
+**`test.mjs`** passes all 99 of its checks:
 
-- **The command line.** `recalc` leaves the example byte-identical, twice. `check` passes it, and
-  `csv` prints its values. `check` names the cell when a static value is stale or a formula was
+- **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
+  each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
   edited without `recalc`. It fails a changed engine line (and one whose `data-sha256` was changed
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
@@ -289,12 +333,23 @@ renders were also inspected by eye.
   - pasting Excel-style text (a quoted tab, `1,234.5`, `12.5%`) fills cells and grows the sheet;
   - Export CSV downloads what `csv` prints;
   - Download a copy saves what the engine writes, the copy passes `check`, and its diff touches
-    only cell lines and the sheet's size;
+    only cell lines and the lines that size the sheet;
   - Save to file… asks for a file once, and Save then writes to it again. A stand-in for the file
     picker recorded what was written, because the real picker needs a person.
+- **Column widths and fill in Chrome:**
+  - moving references for a fill: `$` on a column, a row or both, ranges with one end pinned,
+    strings, template literals and properties left alone, and references moved off the sheet;
+  - the resize cursor on a column edge; dragging an edge, alone and with two columns selected;
+    double-clicking an edge and Fit column width, each fitting the widest text; Ctrl+Z after each;
+  - Ctrl+D, the fill handle and Ctrl+D on one cell each refill cells emptied from the budget, giving
+    the file back byte for byte; Fill right copies a formula and its format across.
+- **The examples are what fill makes.** In the loan schedule, emptying rows 10 to 20 and filling
+  row 9 down gives the file back byte for byte. In the test scores, the same holds for row 4 filled
+  down and column B filled right.
 - **Editing in Firefox,** over WebDriver BiDi, with real events. The first recalculation gives the
   file byte for byte, and an edit recalculates. A formula typed into the formula bar commits on
-  Enter. The menu inserts a row, and Ctrl+Z takes it out.
+  Enter. Dragging a column edge resizes it, and the fill handle and Ctrl+D refill emptied cells. The
+  menu inserts a row, and Ctrl+Z takes it out.
   Ctrl+C, Ctrl+V and Ctrl+X work, and so do the menu's Copy and Paste. Save to file… says it needs
   Chrome or Edge.
 - **The sandbox, in Chrome and Firefox,** with the network on and a canary server. The page itself
@@ -305,14 +360,17 @@ renders were also inspected by eye.
 
 **Not verified:** how a code host such as GitHub shows the file, Edge and Safari, Excel itself
 (only the text format Excel uses), the real file picker, Firefox's Paste prompt (the tests turn it
-off with a testing preference), and a real desktop clipboard (the tests used each headless
+off with a testing preference), the fill handle dragged up or to the left (only down is tested),
+and a real desktop clipboard (the tests used each headless
 browser's own).
 
 ## 8. Open items
 
-- **Open:** Resizing columns from the browser. Today you edit a column's `width` and run `recalc`.
-- **Open:** Filling a formula down or across with its references shifted, and `$` that pins a
-  reference when you do.
+- **Open:** Continuing a series when filling, such as 1, 2, 3 or Jan, Feb, Mar. Today fill copies.
+- **Open:** Copying and pasting formulas inside a sheet, with their references moved. Today Copy
+  puts values on the clipboard, as Excel's text format does, and Fill copies formulas.
+- **Open:** Text that runs past its column covers the cell to its right even when that cell isn't
+  empty. Excel cuts it off there.
 - **Open:** Named cells. Version 0.2 has only A1 references.
 - **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
   clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
@@ -321,7 +379,7 @@ browser's own).
 - **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
 - **Open:** Whether the static view should show the column letters and row numbers. They help
   when talking about cells, but a table in a document may read better without them.
-- **Open:** The engine adds 31.8 KB to every file; the example is 42 KB in all. A minifier that
+- **Open:** The engine adds 36.2 KB to every file; each example is 45 to 49 KB in all. A minifier that
   renames identifiers would roughly halve that.
 - **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
   exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
