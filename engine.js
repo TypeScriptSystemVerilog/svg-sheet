@@ -32,13 +32,16 @@
   const sides = s => [...'trbl'].filter(k => s && s.includes(k)).join('') || undefined;
 
   // ---- the model ---------------------------------------------------------------------------------
-  // {title, desc, css, rows, widths: [px per column], cells: {A1: {input, cls, style, fmt, align, bg, border}}}
+  // {title, desc, css, rows, widths: [px per column], headings, grid, cells: {A1: {input, cls, style, fmt, align, bg, border}}}
   // A cell's input is what was typed: "=expression", a number, or text ("'" forces text).
+  // headings and grid are how the file looks as a picture: the column letters and row numbers
+  // (off unless data-headings="on") and the grid lines (on unless data-grid="off").
 
   const ATTRS = [['class', 'cls'], ['style', 'style'], ['data-fmt', 'fmt'], ['data-align', 'align'], ['data-bg', 'bg'], ['data-border', 'border']];
 
   function parseDoc(root) {
-    const m = { title: '', desc: '', css: '', rows: +root.getAttribute('data-rows') || 0, widths: [], cells: {} };
+    const m = { title: '', desc: '', css: '', rows: +root.getAttribute('data-rows') || 0, widths: [],
+      headings: root.getAttribute('data-headings') === 'on', grid: root.getAttribute('data-grid') !== 'off', cells: {} };
     // Version 0.1 inset each column's <svg> by PAD on both sides.
     const inset = root.getAttribute('data-sheet') === 'svg-sheet/0.1' ? 2 * PAD : 0;
     for (const el of root.children) {
@@ -192,23 +195,28 @@
   // draws every vertical grid line, and no cell. A cell holds only its row's y; its x is 4, 50% or
   // 100% of its column. A cell's background and borders are drawn from its data-bg and data-border
   // on the cell's own line. The grid is drawn before any cell, so text that spills over stays on top.
+  // Without headings, the picture starts 1 px above and left of A1, where the lines under the
+  // letters and beside the numbers frame the table; the letters and numbers stay in the file, out
+  // of view, so that turning headings on or off changes only the root line and the shapes around it.
 
   function serialize(m, vals, engineLine) {
-    const g = extent(m), out = [];
+    const g = extent(m), out = [], heads = !!m.headings, grid = m.grid !== false;
     const ids = Object.keys(m.cells).sort((a, b) => { const p = where(a), q = where(b); return p.c - q.c || p.r - q.r; });
+    const x0 = heads ? 0 : GUTTER - 1, y0 = heads ? 0 : ROW - 1, w = g.W - x0, h = g.H - y0, at = heads ? '' : ` x="${x0}" y="${y0}"`;
     out.push('<?xml version="1.0" encoding="UTF-8"?>');
-    out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-rows="${g.rows}" width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}">`);
+    out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-rows="${g.rows}"${heads ? ' data-headings="on"' : ''}${grid ? '' : ' data-grid="off"'} width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">`);
     if (m.title) out.push(`<title>${escText(m.title)}</title>`);
     if (m.desc) out.push(`<desc>${escText(m.desc)}</desc>`);
     out.push(`<style class="ss-base">${BASE_CSS}</style>`);
     if (m.css) out.push(`<style class="ss-user">`, escText(m.css).replace(/&#10;/g, '\n'), '</style>');
-    out.push(`<defs><pattern id="ss-rows" width="8" height="${ROW}" patternUnits="userSpaceOnUse"><path class="ss-line" d="M0 ${ROW - 0.5}H8"/></pattern></defs>`);
-    out.push('<rect class="ss-bg" width="100%" height="100%"/>');
-    out.push(`<rect class="ss-head" width="100%" height="${ROW}"/>`);
-    out.push(`<rect class="ss-head" width="${GUTTER}" height="100%"/>`);
-    out.push('<rect width="100%" height="100%" fill="url(#ss-rows)"/>');
-    const lines = [GUTTER, ...g.lefts.map((x, c) => x + g.widths[c])].map(x => 'M' + (x - 0.5) + ' 0V' + g.H);
-    out.push(`<path class="ss-line" d="${lines.join('')}"/>`);
+    if (grid) out.push(`<defs><pattern id="ss-rows" width="8" height="${ROW}" patternUnits="userSpaceOnUse"><path class="ss-line" d="M0 ${ROW - 0.5}H8"/></pattern></defs>`);
+    out.push(`<rect class="ss-bg"${at} width="100%" height="100%"/>`);
+    if (heads) out.push(`<rect class="ss-head" width="100%" height="${ROW}"/>`, `<rect class="ss-head" width="${GUTTER}" height="100%"/>`);
+    if (grid) {
+      out.push(`<rect${at} width="100%" height="100%" fill="url(#ss-rows)"/>`);
+      const lines = [GUTTER, ...g.lefts.map((x, c) => x + g.widths[c])].map(x => 'M' + (x - 0.5) + ' 0V' + g.H);
+      out.push(`<path class="ss-line" d="${lines.join('')}"/>`);
+    }
     out.push(`<svg class="ss-gutter" width="${GUTTER}">`);
     for (let r = 1; r <= g.rows; r++) out.push(`<text class="ss-hd" x="50%" y="${ROW * r + BASELINE}">${r}</text>`);
     out.push('</svg>');
@@ -460,7 +468,7 @@
     '.menu{display:inline-block;box-sizing:border-box;margin:0 6px 6px;padding:4px 10px 10px;background:#fff;border:1px solid #d5d9de;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
     '.menu .h{margin:8px 0 4px;font-size:12px;font-weight:bold;color:#57606a}.menu .g{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:3px 0}' +
     '.menu .sw{width:22px;height:22px;padding:0}.menu input[type=color]{width:30px;height:24px;padding:0 2px;border:1px solid #d5d9de;border-radius:4px}' +
-    '.menu [data-key]::after{content:attr(data-key);margin-left:6px;color:#6e7781;font-size:11px}' +
+    '.menu [data-key]::after{content:attr(data-key);margin-left:6px;color:#6e7781;font-size:11px}.menu label{display:flex;align-items:center;gap:4px;margin-right:10px;cursor:pointer}' +
     '#ss-ui .fh{fill:#0969da;stroke:#fff;stroke-width:1;cursor:crosshair}#ss-ui .ft{fill:none;stroke:#0969da;stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}';
   const selRect = el('rect', { class: 'sel' }, ui);
   // The fill handle at the selection's corner, and the outline of a fill being dragged.
@@ -474,8 +482,6 @@
   // The formula bar edits the selected cell, as in other spreadsheets.
   const formula = el('input', { type: 'text', spellcheck: 'false', class: 'f', title: 'The selected cell\'s input: click to edit it' }, bar, XH);
   const status = el('span', { class: 'st' }, bar, XH);
-  const saveBtn = el('button', { type: 'button', class: 'save' }, bar, XH);
-  saveBtn.textContent = 'Save';
   const edFo = el('foreignObject', { visibility: 'hidden' }, ui);
   const input = el('input', { type: 'text', spellcheck: 'false', class: 'ed' }, edFo, XH);
   const menuFo = el('foreignObject', { x: 0, y: 0, width: 1, height: 1, visibility: 'hidden' }, ui);
@@ -522,12 +528,15 @@
     if (!editing) formula.value = model.cells[id] ? model.cells[id].input : '';
   }
 
-  // Draw the sheet from its canonical text, so what is shown is what Save writes.
+  // Draw the sheet from its canonical text, so what is shown is what Save writes, except that the
+  // headings and the grid always show here: editing needs them, whatever the picture shows.
   function render() {
-    const fresh = new DOMParser().parseFromString(serialize(model, vals, ''), 'image/svg+xml').documentElement;
+    const fresh = new DOMParser().parseFromString(serialize({ ...model, headings: true, grid: true }, vals, ''), 'image/svg+xml').documentElement;
     for (const n of [...root.childNodes]) if (n !== me && n !== ui) n.remove();
     for (const n of [...fresh.childNodes]) root.insertBefore(document.importNode(n, true), me);
     root.setAttribute('data-rows', fresh.getAttribute('data-rows'));
+    headBox.checked = model.headings;
+    gridBox.checked = model.grid;
     layout();
   }
 
@@ -540,7 +549,7 @@
     return pending;
   }
 
-  const snapshot = () => JSON.stringify({ rows: model.rows, widths: model.widths, cells: model.cells });
+  const snapshot = () => JSON.stringify({ rows: model.rows, widths: model.widths, headings: model.headings, grid: model.grid, cells: model.cells });
   // Every change goes through here, so Ctrl+Z can put back the model as it was.
   function change(fn) {
     undo.push(snapshot());
@@ -730,7 +739,6 @@
     try { await pasteText(await navigator.clipboard.readText()); }
     catch (x) { say(`the browser did not allow reading the clipboard; use ${MOD}V`); }
   }
-  saveBtn.addEventListener('click', save);
 
   // ---- the menu -----------------------------------------------------------------------------------
 
@@ -781,8 +789,20 @@
   g = group('');
   label(g, 'Borders');
   for (const [k, name] of [['all', 'All'], ['outline', 'Outline'], ['t', 'Top'], ['b', 'Bottom'], ['l', 'Left'], ['r', 'Right'], ['none', 'None']]) item(g, name, () => borders(k));
+  // How the file looks where no script runs: in a document, an <img> or a converter.
+  g = group('Image view');
+  const option = (name, key) => {
+    const l = el('label', { title: 'How the saved file looks as a picture. While you edit, the headings and the grid always show.' }, g, XH);
+    const box = el('input', { type: 'checkbox', 'data-opt': key }, l, XH);
+    el('span', {}, l, XH).textContent = name;
+    box.addEventListener('change', () => change(() => { model[key] = box.checked; }));
+    return box;
+  };
+  const headBox = option('Show cell row/column headings', 'headings');
+  const gridBox = option('Show cell grid', 'grid');
   g = group('File');
-  item(g, 'Save to file…', () => saveTo(true));
+  item(g, 'Save', save, { 'data-key': MOD + 'S' });
+  item(g, 'Save as…', () => saveTo(true));
   item(g, 'Download a copy', downloadCopy);
   item(g, 'Export CSV', exportCsv);
 

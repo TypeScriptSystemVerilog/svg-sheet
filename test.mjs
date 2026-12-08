@@ -32,6 +32,8 @@ const cli = (...args) => {
   return { status: r.status, out: r.stdout + r.stderr, stdout: r.stdout };
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// A sheet's text without its base style and its engine, whose code names every class the engine writes.
+const sheetPart = t => t.split('\n').filter(l => !l.startsWith('<script') && !l.startsWith('<style class="ss-base">')).join('\n');
 const q = JSON.stringify;
 let failed = 0, passed = 0;
 const ok = (name, cond, detail = '') => {
@@ -68,26 +70,36 @@ function pixels(png) {
   }
   return (x, y) => [0, 1, 2].map(k => out[y * stride + x * bpp + k]);
 }
-// Points of the example's static view. If the script had run, the toolbar would push the whole
-// grid 32 px down and most of these would miss.
+// Points of the budget's static view, which has the default image view: no headings, so the
+// picture starts 1 px above and left of A1, and the grid. If the script had run, the toolbar would
+// push the whole grid 32 px down and most of these would miss.
 const POINTS = [
-  ['header corner', 5, 5, '#f0f2f5'], ['column letters', 120, 5, '#f0f2f5'], ['grid line under the letters', 120, 21, '#d5d9de'],
-  ['grid line under row 1', 300, 43, '#d5d9de'], ['grid line right of column A', 231, 150, '#d5d9de'],
-  ['header fill in C3', 300, 68, '#ddebf7'], ['header bottom border', 300, 87, '#1f2328'], ['subtotal top border', 300, 197, '#1f2328'],
-  ['total fill in C12', 300, 275, '#fff2cc'], ['total top border', 300, 263, '#1f2328'], ['total bottom border', 300, 285, '#1f2328'],
-  ['empty cell E11', 580, 250, '#ffffff'],
+  ['frame line above row 1', 269, 0, '#d5d9de'], ['frame line left of column A', 0, 100, '#d5d9de'],
+  ['grid line under row 1', 269, 22, '#d5d9de'], ['grid line right of column A', 200, 129, '#d5d9de'],
+  ['header fill in C3', 269, 47, '#ddebf7'], ['header bottom border', 269, 66, '#1f2328'], ['subtotal top border', 269, 176, '#1f2328'],
+  ['total fill in C12', 269, 254, '#fff2cc'], ['total top border', 269, 242, '#1f2328'], ['total bottom border', 269, 264, '#1f2328'],
+  ['empty cell E11', 549, 229, '#ffffff'],
+];
+// The loan's static view shows the headings and no grid.
+const LOAN_POINTS = [
+  ['header corner', 5, 5, '#f0f2f5'], ['column letter band', 250, 3, '#f0f2f5'], ['row number band', 4, 300, '#f0f2f5'],
+  ['header fill in C7', 300, 165, '#ddebf7'], ['header bottom border', 300, 175, '#1f2328'], ['total top border', 300, 461, '#1f2328'],
+  ['no row line under row 9', 300, 219, '#ffffff'], ['no column line left of C8', 293, 187, '#ffffff'],
 ];
 const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
-function misses(png) {
+function misses(png, points = POINTS) {
   const px = pixels(png);
-  return POINTS.filter(([, x, y, want]) => px(x, y).some((v, k) => Math.abs(v - parseInt(want.slice(1 + 2 * k, 3 + 2 * k), 16)) > 24))
+  return points.filter(([, x, y, want]) => px(x, y).some((v, k) => Math.abs(v - parseInt(want.slice(1 + 2 * k, 3 + 2 * k), 16)) > 24))
     .map(([name, x, y, want]) => `${name} (${x},${y}) is ${hex(px(x, y))}, want ${want}`);
 }
 const RAW_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";   // raw.githubusercontent.com's
-const svgBytes = fs.readFileSync(EXAMPLE);
-const IMG_HTML = '<!doctype html><body style="margin:0"><img src="fig.svg" width="616" height="286"></body>';
-const staticResponse = url => url.endsWith('/fig.svg') ? { body: svgBytes, type: 'image/svg+xml', headers: { 'Content-Security-Policy': RAW_CSP, 'X-Content-Type-Options': 'nosniff' } }
+const svgBytes = fs.readFileSync(EXAMPLE), loanBytes = fs.readFileSync(path.join(HERE, 'examples/loan-schedule.svg'));
+const IMG_HTML = '<!doctype html><body style="margin:0"><img src="fig.svg" width="585" height="265"></body>';
+const rawSvg = body => ({ body, type: 'image/svg+xml', headers: { 'Content-Security-Policy': RAW_CSP, 'X-Content-Type-Options': 'nosniff' } });
+const staticResponse = url => url.endsWith('/fig.svg') ? rawSvg(svgBytes) : url.endsWith('/loan.svg') ? rawSvg(loanBytes)
   : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : null;
+const STATIC = [['budget on its own, behind the Raw page\'s CSP', 'fig.svg', POINTS], ['budget through <img>', 'img.html', POINTS],
+  ['loan, with headings and no grid, on its own', 'loan.svg', LOAN_POINTS]];
 
 // ---- the command line ---------------------------------------------------------------------------
 
@@ -185,11 +197,11 @@ console.log('# static view in Chrome');
 {
   const browser = await launch();
   try {
-    for (const [mode, url] of [['on its own, behind the Raw page\'s CSP', 'https://raw.invalid/fig.svg'], ['through <img>', 'https://raw.invalid/img.html']]) {
-      const page = await browser.newPage({ width: 640, height: 460, intercept: staticResponse });
-      await page.goto(url);
+    for (const [mode, file, points] of STATIC) {
+      const page = await browser.newPage({ width: 640, height: 500, intercept: staticResponse });
+      await page.goto('https://raw.invalid/' + file);
       await sleep(300);
-      const m = misses(Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+      const m = misses(Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'), points);
       const ran = await page.eval('typeof SvgSheet');
       ok(`${mode}: fills, borders and grid where the file puts them, and no script ran`, !m.length && ran === 'undefined', [...m, `SvgSheet is ${ran}`].join('\n'));
       await page.close();
@@ -393,7 +405,7 @@ console.log('# editing in Chrome');
     await d.menu('Undo');
     ok('Edit > Clear empties the selection, and Edit > Undo puts it back', same(cleared, [null, null, null, null]) && same(await block(), ['Desk', '1', 'Chair', '1']), JSON.stringify(cleared));
     const keys = await page.eval(`[...document.querySelectorAll('.menu [data-key]')].map(b => b.textContent + ' ' + b.dataset.key).join(', ')`);
-    ok('the Edit items show their keys', keys === 'Undo Ctrl+Z, Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V, Clear Del, Fill down Ctrl+D, Fill right Ctrl+R', keys);
+    ok('the Edit items and Save show their keys', keys === 'Undo Ctrl+Z, Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V, Clear Del, Fill down Ctrl+D, Fill right Ctrl+R, Save Ctrl+S', keys);
     await d.click('E12');
     await page.eval(`(() => { const t = new DataTransfer(); t.setData('text/plain', 'Name\\tValue\\tShare\\r\\n"Two\\tparts"\\t1,234.5\\t12.5%\\r\\n');
       document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: t, bubbles: true })); return 1; })()`);
@@ -421,12 +433,65 @@ console.log('# editing in Chrome');
     // The real picker needs a person; this stands in for it with a handle that records what is written.
     await page.eval(`(window.picks = 0, window.writes = [], window.showSaveFilePicker = async o => (window.picks++, window.suggested = o.suggestedName,
       { name: 'picked.svg', createWritable: async () => ({ write: async s => { window.writes.push(s); }, close: async () => {} }) }), 1)`);
-    await d.menu('Save to file…');
+    ok('the toolbar has no Save button: Save is in the menu', await page.eval(`[...document.querySelectorAll('.bar button')].map(b => b.title).join()`) === 'Menu');
+    await d.menu('Save as…');
     await sleep(100);
-    await d.click('.save');
+    await d.menu('Save');
+    await sleep(100);
+    await d.ctrl('s');
     await sleep(200);
     const fsa = await page.eval('({ picks, suggested, writes: writes.length, last: writes[writes.length - 1] === SvgSheet.text(), status: document.querySelector(".st").textContent })');
-    ok('Save to file… asks for a file once, then Save writes the sheet to it again', fsa.picks === 1 && fsa.suggested === 'live.svg' && fsa.writes === 2 && fsa.last && fsa.status === 'saved to picked.svg', JSON.stringify(fsa));
+    ok('Save as… asks for a file once, then the menu\'s Save and Ctrl+S write the sheet to it again', fsa.picks === 1 && fsa.suggested === 'live.svg' && fsa.writes === 3 && fsa.last && fsa.status === 'saved to picked.svg', JSON.stringify(fsa));
+  } finally {
+    await browser.close();
+  }
+}
+
+// ---- the image view, in Chrome ------------------------------------------------------------------
+
+console.log('# image view in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 1000, height: 700 });
+    const f = copy('view.svg'), original = read(f);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page);
+    const boxes = () => page.eval(`[...document.querySelectorAll('input[data-opt]')].map(b => b.dataset.opt + '=' + b.checked).join()`);
+    const shown = () => page.eval(`document.querySelectorAll('.ss-head').length + ',' + document.querySelectorAll('path.ss-line').length`);
+    const rootLine = () => page.eval('SvgSheet.text().split("\\n")[1]');
+    await d.click('.mb');
+    ok('the menu\'s Image view shows the budget\'s settings: headings off, grid on', await boxes() === 'headings=false,grid=true', await boxes());
+    ok('the editor shows the headings and the grid although the picture has no headings', await shown() === '2,2', await shown());
+    await d.click('input[data-opt=headings]');
+    await d.idle();
+    ok('Show cell row/column headings writes data-headings="on" and shows the whole sheet, letters and numbers included',
+       /data-headings="on" width="616" height="286" viewBox="0 0 616 286"/.test(await rootLine()), await rootLine());
+    const withHeads = await page.eval('SvgSheet.text()');
+    const diff = changed(original, withHeads);
+    ok('turning headings on changes only the root line and the shapes behind the cells (3 lines out, 5 in, two of them the heading bands)',
+       diff.length === 8 && diff.every(l => /^(<svg xmlns|<rect )/.test(l)) && diff.filter(l => l.startsWith('<rect class="ss-head"')).length === 2, diff.join('\n'));
+    await d.click('input[data-opt=grid]');
+    await d.idle();
+    const noGrid = await page.eval('SvgSheet.text()');
+    ok('clearing Show cell grid writes data-grid="off" and drops the grid lines from the file', noGrid.includes(' data-grid="off" ') && !/ss-line|ss-rows/.test(sheetPart(noGrid)));
+    ok('the menu stays open while you set them, and still shows both', await page.eval(`document.querySelector('.menu').parentNode.getAttribute('visibility')`) === 'visible' && await boxes() === 'headings=true,grid=false', await boxes());
+    ok('and the editor still shows the headings and the grid', await shown() === '2,2', await shown());
+    const g = path.join(tmp, 'view-saved.svg');
+    fs.writeFileSync(g, noGrid);
+    let r = cli('check', g);
+    ok('a sheet with both settings changed passes check', r.status === 0, r.out);
+    r = cli('recalc', g);
+    ok('and recalc keeps them', r.status === 0 && read(g) === noGrid, r.out);
+    await d.key('Escape');
+    await d.ctrl('z');
+    await d.idle();
+    ok('Ctrl+Z puts the grid back', (await page.eval('SvgSheet.text()')) === withHeads);
+    await d.ctrl('z');
+    await d.idle();
+    await d.click('.mb');
+    ok('and a second Ctrl+Z the headings, with the menu showing it', (await page.eval('SvgSheet.text()')) === original && await boxes() === 'headings=false,grid=true', await boxes());
   } finally {
     await browser.close();
   }
@@ -620,11 +685,11 @@ console.log('# Firefox');
   if (!ff) console.log('skip  no Firefox');
   try {
     if (ff) {
-      for (const [mode, file] of [['static view on its own, behind the Raw page\'s CSP', 'fig.svg'], ['static view through <img>', 'img.html']]) {
+      for (const [mode, file, points] of STATIC) {
         await ff.goto(`http://127.0.0.1:${srv.address().port}/${file}`);
         await sleep(300);
-        const m = misses(await ff.shot());
-        ok(`${mode}: fills, borders and grid where the file puts them`, !m.length, m.join('\n'));
+        const m = misses(await ff.shot(), points);
+        ok(`static view, ${mode}: fills, borders and grid where the file puts them`, !m.length, m.join('\n'));
       }
       const f = copy('live.svg', ff.base);
       await ff.goto('file://' + f);
@@ -715,10 +780,19 @@ console.log('# Firefox');
       const board = await ff.eval('navigator.clipboard.readText()');
       ok('Edit > Copy copies the selection', board === 'Desk\t1\nChair\t1', JSON.stringify(board));
       await click('.mb');
-      await click('menu:Save to file…');
+      await click('menu:Save as…');
       await sleep(200);
       const st = await ff.eval(`document.querySelector('.st').textContent`);
-      ok('Save to file… says it needs Chrome or Edge (Firefox has no File System Access API)', st.includes('needs Chrome or Edge'), st);
+      ok('Save as… says it needs Chrome or Edge (Firefox has no File System Access API)', st.includes('needs Chrome or Edge'), st);
+      await click('.mb');
+      await click('input[data-opt=headings]');
+      await click('input[data-opt=grid]');
+      await idle();
+      const pic = await ff.eval('SvgSheet.text()');
+      ok('the Image view boxes turn headings on and the grid off in the file, and the editor still shows both',
+         pic.includes(' data-headings="on" data-grid="off" ') && !/ss-line|ss-rows/.test(sheetPart(pic)) &&
+         await ff.eval(`document.querySelectorAll('.ss-head').length + ',' + document.querySelectorAll('path.ss-line').length`) === '2,2');
+      await ff.keys([{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }]);
       const control = await ff.eval(`fetch(${q(c.url + 'control')}).then(() => 'reached', e => String(e))`);
       await ff.eval(`SvgSheet.commit(${q(escapes(c.url).slice(0, 5))}).then(() => 1)`);
       await sleep(2000);

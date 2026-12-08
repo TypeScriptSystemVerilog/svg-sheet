@@ -37,10 +37,10 @@ Each example shows a few things, so none has to show everything.
 
 | Example | What it shows |
 | --- | --- |
-| [home-office-budget.svg](examples/home-office-budget.svg) | Inputs and formulas, `SUM` over a range, a share of a total with `$D$9`, a discount written with `? :`, number formats, a header fill, a total row with a fill and borders. |
-| [loan-schedule.svg](examples/loan-schedule.svg) | A monthly payment with `**`, and a schedule whose rows 10 to 20 are row 9 filled down: references to the row above move, and `$B$4` and `$B$6` stay put. |
+| [home-office-budget.svg](examples/home-office-budget.svg) | Inputs and formulas, `SUM` over a range, a share of a total with `$D$9`, a discount written with `? :`, number formats, a header fill, a total row with a fill and borders. Its picture has the default image view: the grid, and no headings. |
+| [loan-schedule.svg](examples/loan-schedule.svg) | A monthly payment with `**`, and a schedule whose rows 10 to 20 are row 9 filled down: references to the row above move, and `$B$4` and `$B$6` stay put. Its picture shows the headings and no grid. |
 | [test-scores.svg](examples/test-scores.svg) | A row filled down and a column filled right, `AVERAGE`, `MAX` and `MIN`, a grade picked with a chain of `? :`, a range used as a JavaScript array (`.filter`, `.indexOf`, `.map`), and a text result that spills into empty cells. |
-| [formula-tour.svg](examples/formula-tour.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, and each error value. |
+| [formula-tour.svg](examples/formula-tour.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, and each error value. Its picture shows the headings, so you can find the cells its formulas name. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.svg)](examples/loan-schedule.svg)
 
@@ -68,8 +68,9 @@ is present, `build.mjs` checks that minifying left the token stream unchanged.
 
 ## 2. The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.2"` and `data-rows`. Each cell is
-one `<text>` element on its own line:
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.2"` and `data-rows`, and the image
+view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults. Each
+cell is one `<text>` element on its own line:
 
 ```xml
 <text id="B6" x="100%" dx="-4" y="147" text-anchor="end" style="font-weight:bold" data-fmt="#,##0.00" data-f="=B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)">432.40</text>
@@ -103,6 +104,18 @@ that column's cells. A cell carries only its row's `y`. Its `x` is `4` (aligned 
 width. All the vertical grid lines are one `<path>`, the row lines are one pattern fill, and both
 are drawn before the cells, so a long label spills over them into empty neighbours, as in Excel.
 
+**The image view.** Where no script runs, the file shows what its root's `width`, `height` and
+`viewBox` frame, with or without the column letters, row numbers and grid lines:
+
+- **Headings** are off unless the root has `data-headings="on"`. Without them, the `viewBox`
+  starts at (31, 21), 1 px above and left of A1, so the line under the letters and the line beside
+  the numbers frame the table. The letters and numbers stay in the file, outside the picture, and
+  the two grey heading bands are left out.
+- **The grid** is on unless the root has `data-grid="off"`. Without it, the pattern that draws the
+  row lines and the path that draws the column lines are left out. Borders still show.
+
+The editor always shows the headings and the grid ([§4](#4-editing-in-a-browser)).
+
 A diff then reads like this:
 
 | Change | Lines that change |
@@ -111,6 +124,7 @@ A diff then reads like this:
 | A cell's style changes | The cell. |
 | A column is widened | The root line, the grid path, and the `<svg>` line of that column and of each column to its right. No cell changes. |
 | A row is added at the end | The root line, the grid path, and one row number. |
+| An image view setting changes | The root line, and the heading bands or the grid lines, added or removed. No cell changes. |
 | A row is inserted in the middle | Also every cell below it, whose `y` changes, and every formula whose references move. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
@@ -118,16 +132,18 @@ A diff then reads like this:
 the sha256 of its code:
 
 ```xml
-<script data-engine="svg-sheet/0.2" data-sha256="6c5d…f691"><![CDATA[(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.2" data-sha256="aebe…7bb8"><![CDATA[(function(){…})();]]></script>
 ```
 
 **Canonical form.** The engine writes the whole file from what it read: the title, the
-description, the user styles, the column widths and the cells. Anything else is dropped. The reader
+description, the user styles, the image view settings, the column widths and the cells. Anything else is dropped. The reader
 is lenient, so a tool can add a line such as `<text id="D7" data-f="=B7 * C7"/>` anywhere in the
 file, or change a column's `width`, and `recalc` puts the file in canonical form.
 
 **Older versions.** The engine reads a version 0.1 sheet too, whose column widths left out a 4 px
-inset on each side, and `upgrade` rewrites it as version 0.2 at the same widths.
+inset on each side, and `upgrade` rewrites it as version 0.2 at the same widths. A 0.1 sheet has
+no image view settings, so it gets the defaults, and its picture loses the headings. To keep them,
+turn them on in the menu, or add `data-headings="on"` to the root and run `recalc`.
 
 ## 3. Formulas
 
@@ -161,7 +177,7 @@ becomes `REF_ERROR`.
 ## 4. Editing in a browser
 
 Open the file from disk in Chrome, Edge or Firefox. A toolbar above the grid holds the menu button
-(☰), the selected cell's name, the formula bar, a status line and a Save button.
+(☰), the selected cell's name, the formula bar and a status line. Save is in the menu.
 
 **Selecting.** Click a cell to select it, and drag or shift-click to select a range. Click a column
 letter or a row number to select the whole column or row, and drag or shift-click across letters or
@@ -198,7 +214,8 @@ Fill copies; it doesn't continue a series such as 1, 2, 3.
 | Edit | Undo (Ctrl+Z), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Clear (Delete), Fill down (Ctrl+D), Fill right (Ctrl+R). |
 | Rows and columns | Insert rows above or below, Delete rows, Insert columns left or right, Delete columns, Fit column width. Inserting or deleting acts on as many rows or columns as are selected, and moves the references in every formula to match. |
 | Cell style | Bold, which toggles; Number format; Background, from six swatches, no fill or a colour picker; Borders: All, Outline, Top, Bottom, Left, Right or None. |
-| File | Save to file…, Download a copy, Export CSV. |
+| Image view | Show cell row/column headings, Show cell grid. They set how the saved file looks as a picture (below). |
+| File | Save (Ctrl+S), Save as…, Download a copy, Export CSV. |
 
 On a Mac, the keys use ⌘ in place of Ctrl.
 
@@ -210,13 +227,24 @@ the browser may ask you first; Firefox shows a small Paste button to click.
 
 **Undo** keeps the last 100 changes.
 
-**Saving.** A page opened from disk can't write its own file, so there are three ways out:
+**Image view.** Two settings in the menu decide how the saved file looks where no script runs: in
+a document, through `<img>`, or in a converter ([§2](#2-the-file-format)).
 
-- **Save to file…** (Chrome and Edge) asks where to save, using the File System Access API. After
-  that, Save and Ctrl+S write to the same file without asking. Pick the file you opened to save in
-  place.
-- **Download a copy** downloads the updated sheet under its own name. In Firefox, which has no File
-  System Access API, Save and Ctrl+S do this.
+- **Show cell row/column headings** shows the column letters and row numbers. It is off in a new
+  sheet.
+- **Show cell grid** shows the lines between cells. It is on in a new sheet.
+
+While you edit, the headings and the grid always show, because selecting and resizing need them.
+The settings are saved in the file, and Ctrl+Z undoes a change to them.
+
+**Saving.** A page opened from disk can't write its own file, so every save goes through the
+browser:
+
+- **Save** (Ctrl+S), in Chrome and Edge, asks where to save the first time, using the File System
+  Access API. After that, it writes to the same file without asking. Pick the file you opened to
+  save in place. In Firefox, which has no File System Access API, Save downloads a copy.
+- **Save as…** (Chrome and Edge) asks where to save again.
+- **Download a copy** downloads the updated sheet under its own name.
 - **Export CSV** downloads the values as shown, with standard CSV quoting.
 
 Run `check` ([§5](#5-commands)) on a saved sheet before you commit it.
@@ -303,13 +331,15 @@ formulas don't give, for example by replacing a built-in function inside the wor
 This was checked on 2026-12-08, with Chrome 158, Firefox 161, librsvg 2.61.3 and Node 24.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
-`default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads twelve
-pixels from a screenshot: the header band, grid lines, the header and total fills, four borders and
-an empty cell. The grid would sit 32 px lower if the script had run. librsvg rendered every example
-correctly to PNG and, through cairo, to a PDF whose text can be selected. The screenshots and the
-renders were also inspected by eye.
+`default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
+pixels from a screenshot: the frame lines above and left of the table, grid lines, the header and
+total fills, four borders and an empty cell. The grid would sit 32 px lower if the script had run.
+It also opens the loan example, which shows the headings and no grid. There it reads eight pixels:
+the heading bands, a fill, two borders, and two places where a grid line would be. librsvg
+rendered every example correctly to PNG and, through cairo, to a PDF whose text can be selected.
+The screenshots and the renders were also inspected by eye.
 
-**`test.mjs`** passes all 99 of its checks:
+**`test.mjs`** passes all 114 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -334,8 +364,14 @@ renders were also inspected by eye.
   - Export CSV downloads what `csv` prints;
   - Download a copy saves what the engine writes, the copy passes `check`, and its diff touches
     only cell lines and the lines that size the sheet;
-  - Save to file… asks for a file once, and Save then writes to it again. A stand-in for the file
-    picker recorded what was written, because the real picker needs a person.
+  - the toolbar has no Save button; Save as… asks for a file once, and the menu's Save and Ctrl+S
+    then write to it again. A stand-in for the file picker recorded what was written, because the
+    real picker needs a person.
+- **The image view in Chrome.** The menu shows the budget's settings. Turning headings on writes
+  `data-headings="on"` and the full `viewBox`, and changes only the root line and the shapes
+  behind the cells. Turning the grid off removes the grid lines from the file. The menu stays open
+  while you set them, and the editor still shows the headings and the grid. The result passes
+  `check`, `recalc` keeps it, and two Ctrl+Z give back the file byte for byte.
 - **Column widths and fill in Chrome:**
   - moving references for a fill: `$` on a column, a row or both, ranges with one end pinned,
     strings, template literals and properties left alone, and references moved off the sheet;
@@ -350,8 +386,9 @@ renders were also inspected by eye.
   file byte for byte, and an edit recalculates. A formula typed into the formula bar commits on
   Enter. Dragging a column edge resizes it, and the fill handle and Ctrl+D refill emptied cells. The
   menu inserts a row, and Ctrl+Z takes it out.
-  Ctrl+C, Ctrl+V and Ctrl+X work, and so do the menu's Copy and Paste. Save to file… says it needs
-  Chrome or Edge.
+  Ctrl+C, Ctrl+V and Ctrl+X work, and so do the menu's Copy and Paste. Save as… says it needs
+  Chrome or Edge. The Image view boxes change the file, and the editor still shows the headings
+  and the grid.
 - **The sandbox, in Chrome and Firefox,** with the network on and a canary server. The page itself
   reaches the canary. No formula does, whether by fetch, `importScripts`, XHR, WebSocket,
   EventSource or (in Chrome) setting `location`. A formula sees no `document`, no
@@ -371,15 +408,15 @@ browser's own).
   puts values on the clipboard, as Excel's text format does, and Fill copies formulas.
 - **Open:** Text that runs past its column covers the cell to its right even when that cell isn't
   empty. Excel cuts it off there.
+- **Open:** A preview of the image view while editing. The editor always shows the headings and
+  the grid, so to see the picture, open the saved file through `<img>` or render it.
 - **Open:** Named cells. Version 0.2 has only A1 references.
 - **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
   clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
 - **Open:** Italic, font size, text colour and alignment from the menu. Today they are a `style` or
   `data-align` edited as text.
 - **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-- **Open:** Whether the static view should show the column letters and row numbers. They help
-  when talking about cells, but a table in a document may read better without them.
-- **Open:** The engine adds 36.2 KB to every file; each example is 45 to 49 KB in all. A minifier that
+- **Open:** The engine adds 37.1 KB to every file; each example is 46 to 50 KB in all. A minifier that
   renames identifiers would roughly halve that.
 - **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
   exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
