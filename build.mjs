@@ -16,7 +16,8 @@ upgrades the sheets named, if any. A version already pinned to other bytes is re
 VERSION in engine.js. --repin overwrites the pin, only for a version not yet pushed.`;
 
 // A whitespace and comment stripper that knows strings, template literals and regex literals.
-// It relies on engine.js ending every statement with a semicolon.
+// It keeps a /*! comment, the licence notice, as written. It relies on engine.js ending every
+// statement with a semicolon.
 export function minify(src) {
   const isId = c => /[\w$\u0080-￿]/.test(c);
   const beforeRegex = new Set(['', 'return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'instanceof']);
@@ -32,7 +33,13 @@ export function minify(src) {
     const c = src[i];
     if (/\s/.test(c)) { space = true; i++; continue; }
     if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; space = true; continue; }
-    if (c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i + 2) + 2; space = true; continue; }
+    if (c === '/' && src[i + 1] === '*') {
+      const end = src.indexOf('*/', i + 2) + 2;
+      if (src[i + 2] === '!') out += src.slice(i, end);
+      i = end;
+      space = true;
+      continue;
+    }
     let j = i + 1;
     if (c === '"' || c === "'") {
       while (src[j] !== c) { if (src[j] === '\\') j++; if (src[j] === '\n' || j >= src.length) throw new Error(`unterminated string at ${i}`); j++; }
@@ -81,6 +88,8 @@ async function main() {
   const src = fs.readFileSync(path.join(HERE, 'engine.js'), 'utf8');
   const version = 'svg-sheet/' + /const VERSION = '([0-9.]+)';/.exec(src)[1];
   const code = minify(src);
+  const notice = `/*! ${version.replace('/', ' engine ')} | `;
+  if (!code.startsWith(notice)) throw new Error(`the engine must start with its licence notice, "${notice}…*/"`);
   for (const bad of ['\n', ']]>', '</script', '<!--']) {
     if (code.toLowerCase().includes(bad)) throw new Error(`the minified engine contains ${JSON.stringify(bad)}`);
   }
