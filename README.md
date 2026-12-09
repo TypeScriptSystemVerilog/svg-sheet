@@ -120,19 +120,23 @@ are what the engine reads back; the shapes only draw them.
 
 **Line breaks.** A value can have line breaks, typed with Alt+Enter ([§4](#4-editing-in-a-browser))
 or made by a formula such as `="Sum " + C5 + "\n" + "Mean " + C6`. The cell still takes one line of
-the file. Each break is `&#10;` in a hidden `<tspan>`, and the next line is a `<tspan>` one line
-lower, at the cell's own `x`. This is C17 in the formula tour:
+the file. Each line after the first is a `<tspan>` one line lower, at the cell's own `x`, and
+there is a line break before each `<tspan>` in a cell. This is C17 in the formula tour, whose value
+is `Sum 14`, a line break and `Mean 2.8`:
 
 ```xml
-<text id="C17" x="4" y="389">Sum 14<tspan display="none">&#10;</tspan><tspan x="4" dy="15">Mean 2.8</tspan></text>
+<text id="C17" x="4" y="389">Sum 14<tspan x="4" dy="15">Mean 2.8</tspan></text>
 ```
 
-The cell's text content, read without the markup, is still its value, `Sum 14`, a line break and
-`Mean 2.8`. The `<tspan>`s are needed because SVG text has no line break of its own. With
-`white-space: pre`, Firefox draws `&#10;` as a new line, but Chrome draws it as a space and librsvg
-doesn't draw it at all. The `&#10;` is hidden, so that no renderer draws it as a space at the end of
-a line: that space would move right-aligned and centred lines out of line with the rest. A run of
-breaks, as in a blank line, is one hidden `<tspan>`, and the next line's `dy` counts them.
+A blank line is an empty `<tspan/>`. An empty `<tspan>` can't move anything, since it has no
+characters, so the next line's `dy` covers the blank line as well: `a`, a blank line and `b` is
+`a<tspan/><tspan x="4" dy="30">b</tspan>`. A line break at the end of a value is an empty
+`<tspan/>` at the end.
+
+The `<tspan>`s are needed because SVG text has no line break of its own. With `white-space: pre`,
+Firefox draws `&#10;` as a new line, but Chrome draws it as a space and librsvg doesn't draw it at
+all. A reader that takes a cell's text without its markup gets the lines run together, as in
+`Sum 14Mean 2.8`.
 
 Attributes always come in the same order, and numbers are formatted by rules that give the same
 text every time. Recalculating an unchanged sheet gives a byte-identical file.
@@ -178,7 +182,7 @@ A diff then reads like this:
 the sha256 of its code:
 
 ```xml
-<script data-engine="svg-sheet/0.2" data-sha256="bf16…da2b"><![CDATA[(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.2" data-sha256="c579…23a7"><![CDATA[(function(){…})();]]></script>
 ```
 
 **Canonical form.** The engine writes the whole file from what it read: the title, the
@@ -396,7 +400,7 @@ rendered every example correctly to PNG and, through cairo, to a PDF whose text 
 It also rendered the tests' sheet of line breaks, below, with every line in place. The
 screenshots and the renders were also inspected by eye.
 
-**`test.mjs`** passes all 141 of its checks:
+**`test.mjs`** passes all 142 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -439,8 +443,8 @@ screenshots and the renders were also inspected by eye.
 - **Line breaks.** A sheet holds two-line cells aligned left, right and centred, and a formula
   whose value has a blank line. `recalc` makes each row 15 px taller for each line break in its
   tallest value, moves the rows below, and sizes the fills, borders, grid path and picture to
-  match. It writes each break as `&#10;` in a hidden `<tspan>` and the next line as a `<tspan>`
-  that many lines lower. The inputs block keeps only the formula, since typed text with line
+  match. It writes each line after the first as a `<tspan>` one line lower, and a blank line as
+  an empty `<tspan/>`. The inputs block keeps only the formula, since typed text with line
   breaks reads back from its cell. `check` passes the file, a second `recalc` leaves it
   byte-identical, and `show` prints each line of a cell on its own line. In the static view in
   Chrome, and in the editor in Chrome and Firefox, every line starts where the same text does on
@@ -450,7 +454,9 @@ screenshots and the renders were also inspected by eye.
     the row;
   - F2 then Enter leaves a cell with a line break as it was;
   - Alt+Enter works in the formula bar too;
-  - fitting a column measures a cell's longest line, not its lines end to end.
+  - fitting a column measures a cell's longest line, not its lines end to end;
+  - a line break at the start or end of a value, a value that is only a line break, and a run of
+    blank lines all read back from the cell exactly.
 
   In Firefox, Alt+Enter starts a new line in the cell.
 - **Column widths and fill in Chrome:**
@@ -499,7 +505,7 @@ browser's own).
 - **Open:** Italic, font size, text colour and alignment from the menu. Today they are a `style` or
   `data-align` edited as text.
 - **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-- **Open:** The engine adds 39.1 KB to every file; each example is 48 to 52 KB in all. A minifier that
+- **Open:** The engine adds 39.2 KB to every file; each example is 48 to 52 KB in all. A minifier that
   renames identifiers would roughly halve that.
 - **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
   exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.

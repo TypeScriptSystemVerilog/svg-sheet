@@ -58,7 +58,7 @@
     for (const el of root.querySelectorAll('text[id]')) {
       if (!CELL.test(el.id)) continue;
       // Before the inputs block, a cell's input was its data-f attribute.
-      const c = { input: el.id in inputs ? inputs[el.id] : el.hasAttribute('data-f') ? el.getAttribute('data-f') : el.textContent };
+      const c = { input: el.id in inputs ? inputs[el.id] : el.hasAttribute('data-f') ? el.getAttribute('data-f') : shown(el) };
       for (const [a, k] of ATTRS) if (el.hasAttribute(a)) c[k] = el.getAttribute(a);
       if (c.bg !== undefined) c.bg = COLOR.test(c.bg.toLowerCase()) ? c.bg.toLowerCase() : undefined;
       if (c.border !== undefined) c.border = sides(c.border);
@@ -67,6 +67,10 @@
     for (const [id, input] of Object.entries(inputs)) if (!m.cells[id] && input) m.cells[id] = { input };
     return m;
   }
+
+  // What a cell shows: its text, with a line break before each <tspan>, since each line after the
+  // first is a <tspan> (cellLine).
+  const shown = el => [...el.childNodes].map(n => n.nodeType === 1 ? '\n' + n.textContent : n.nodeType === 3 || n.nodeType === 4 ? n.data : '').join('');
 
   // ---- the inputs block -------------------------------------------------------------------------
   // What was typed into each cell whose input differs from what it shows: every formula, and a
@@ -234,10 +238,10 @@
   // draws the grid, and no cell. A cell holds only its row's y; its x is 4, 50% or 100% of its
   // column. A cell's background and borders are drawn from its data-bg and data-border on the
   // cell's own line. The grid is drawn before any cell, so text that spills over stays on top.
-  // A line break in a value is &#10; in a hidden <tspan>, and the next line is a <tspan> placed
-  // LINE lower: browsers draw &#10; in SVG text as a space, or not at all, and the hidden tspan keeps
-  // that space out of the line, so right-aligned and centred lines stay exact. The cell's
-  // textContent is still its value. A row taller than ROW moves every row below it.
+  // Each line of a value after the first is a <tspan> placed LINE lower, at the cell's x; SVG text
+  // has no line break of its own (browsers draw &#10; as a space, or not at all). A blank line is an
+  // empty <tspan/>, whose dy would do nothing, so the next line's dy covers it. A reader takes a
+  // line break before each <tspan>. A row taller than ROW moves every row below it.
   // Without headings, the picture starts 1 px above and left of A1, where the lines under the
   // letters and beside the numbers frame the table; the letters and numbers stay in the file, out
   // of view, so that turning headings on or off changes only the root line and the shapes around it.
@@ -297,12 +301,14 @@
     if (align === 'r') s += ' text-anchor="end"';
     if (align === 'c') s += ' text-anchor="middle"';
     for (const [a, k] of ATTRS) if (c[k] !== undefined) s += ` ${a}="${esc(c[k])}"`;
-    // Lines split at each run of line breaks: [line, breaks, line, breaks, line, ...].
-    const parts = text.split(/(\n+)/);
-    s += '>' + escText(parts[0]);
-    for (let i = 1; i < parts.length; i += 2) {
-      s += `<tspan display="none">${escText(parts[i])}</tspan>`;
-      if (parts[i + 1]) s += `<tspan${x} dy="${LINE * parts[i].length}">${escText(parts[i + 1])}</tspan>`;
+    const lines = text.split('\n');
+    let down = 0;
+    s += '>' + escText(lines[0]);
+    for (const line of lines.slice(1)) {
+      down += LINE;
+      if (!line) { s += '<tspan/>'; continue; }
+      s += `<tspan${x} dy="${down}">${escText(line)}</tspan>`;
+      down = 0;
     }
     return s + '</text>';
   }

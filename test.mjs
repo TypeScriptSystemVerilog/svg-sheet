@@ -564,11 +564,11 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
   const t = read(breaksFile), line = id => t.split('\n').find(l => l.includes(`<text id="${id}"`)) ?? '';
   ok('a row is one line (15 px) taller for each line break in its tallest value: rows 2 and 3 are 37 and 52 px, so row 4 starts at 133',
      r.status === 0 && [37, 59, 96, 148].every(y => t.includes(`<text class="ss-hd" x="50%" y="${y}">`)) && line('A4').includes(' y="148"'), r.out);
-  ok('a line break is &#10; in a hidden tspan, and the next line a tspan one line lower, placed as its cell is aligned',
-     line('A2').endsWith('>one<tspan display="none">&#10;</tspan><tspan x="4" dy="15">two</tspan></text>') &&
-     line('C2').endsWith('>right<tspan display="none">&#10;</tspan><tspan x="100%" dx="-4" dy="15">side</tspan></text>') &&
-     line('D3').endsWith('>mid<tspan display="none">&#10;</tspan><tspan x="50%" dy="15">dle</tspan></text>') &&
-     line('B3').endsWith('>a<tspan display="none">&#10;&#10;</tspan><tspan x="4" dy="30">b</tspan></text>'), [line('A2'), line('C2'), line('D3'), line('B3')].join('\n'));
+  ok('each line after the first is a tspan one line lower, placed as its cell is aligned; a blank line is an empty tspan',
+     line('A2').endsWith('>one<tspan x="4" dy="15">two</tspan></text>') &&
+     line('C2').endsWith('>right<tspan x="100%" dx="-4" dy="15">side</tspan></text>') &&
+     line('D3').endsWith('>mid<tspan x="50%" dy="15">dle</tspan></text>') &&
+     line('B3').endsWith('>a<tspan/><tspan x="4" dy="30">b</tspan></text>'), [line('A2'), line('C2'), line('D3'), line('B3')].join('\n'));
   ok('fills, borders, grid lines and the picture\'s size follow the row heights',
      line('C2').startsWith('<rect y="44" width="100%" height="37" fill="#fff2cc"/><line class="ss-bd" x1="-1" x2="100%" y1="80.5" y2="80.5"/>') &&
      t.includes('<path class="ss-line" d="M0 21.5H352M0 43.5H352M0 80.5H352M0 132.5H352M0 154.5H352M0 176.5H352M31.5 0V177') && t.includes(' width="321" height="156" viewBox="31 21 321 156"'),
@@ -631,6 +631,15 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
     await d.idle();
     ok('Fit column width fits the longest line of a cell, not its lines end to end', await page.eval('SvgSheet.model.widths[0]') === Math.ceil(one) + 10,
        `${await page.eval('SvgSheet.model.widths[0]')} for a longest line of ${one}`);
+    const EDGES = [['E1', '\nlead'], ['E2', 'trail\n'], ['E3', '\n'], ['E4', 'a\n\n\nb']];
+    await page.eval(`SvgSheet.commit(${q(EDGES)}).then(() => 1)`);
+    const t = await page.eval('SvgSheet.text()'), cellOf = id => t.split('\n').find(l => l.includes(`<text id="${id}"`)) ?? '';
+    const back = await page.eval(`(c => ${q(EDGES.map(([id]) => id))}.map(id => c[id] && c[id].input))(SvgSheet.parse(SvgSheet.text()).cells)`);
+    ok('a leading, trailing or lone line break, and a run of blank lines, read back from the cell exactly, with nothing in the inputs block',
+       same(back, EDGES.map(([, v]) => v)) && !/\nE\d/.test(/<metadata[\s\S]*?<\/metadata>/.exec(t)[0]) &&
+       cellOf('E1').endsWith('><tspan x="4" dy="15">lead</tspan></text>') && cellOf('E2').endsWith('>trail<tspan/></text>') &&
+       cellOf('E3').endsWith('><tspan/></text>') && cellOf('E4').endsWith('>a<tspan/><tspan/><tspan x="4" dy="45">b</tspan></text>'),
+       JSON.stringify(back) + '\n' + ['E1', 'E2', 'E3', 'E4'].map(cellOf).join('\n'));
     await page.close();
   } finally {
     await browser.close();
