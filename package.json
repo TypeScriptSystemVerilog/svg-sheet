@@ -2,7 +2,7 @@
   "name": "svg-sheet",
   "version": "0.2.0",
   "description": "A spreadsheet stored as one SVG file: static where scripts can't run, editable in a browser, with a command line that keeps the static view honest",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/TypeScriptSystemVerilog/svg-sheet.git" },
   "homepage": "https://github.com/TypeScriptSystemVerilog/svg-sheet#readme",
   "bugs": { "url": "https://github.com/TypeScriptSystemVerilog/svg-sheet/issues" },
@@ -11,6 +11,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "node build.mjs",
+    "check:dco": "bash scripts/check-dco.sh",
     "test": "node test.mjs"
   },
   "devDependencies": {
