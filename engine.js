@@ -8,7 +8,7 @@
   const VERSION = '0.2';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
-  const ROW = 22, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, LIMIT_MS = 3000;
+  const ROW = 22, LINE = 15, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, LIMIT_MS = 3000;
   const CELL = /^([A-Z]{1,2})([1-9][0-9]{0,4})$/;
   const REF_WORD = /^(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,4})$/;
   const NUM = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
@@ -105,18 +105,27 @@
   // The value of a constant input; formulas are only ever evaluated in the sandbox.
   const constant = s => !s ? null : NUM.test(s) ? Number(s) : s[0] === "'" ? s.slice(1) : s;
 
-  function extent(m) {
+  // The sheet's size and where its rows and columns are. A row is ROW tall, plus LINE for each line
+  // break in the tallest value it shows, so rows fit their values without being set by hand.
+  // tops[r] is the top of row r: tops[0] is the column letters, and tops[rows + 1] the bottom.
+  function extent(m, vals) {
     let rows = m.rows, cols = m.widths.length;
-    for (const id of Object.keys(m.cells)) {
-      const p = where(id);
+    const breaks = {};
+    for (const [id, cell] of Object.entries(m.cells)) {
+      const p = where(id), n = vals ? display(vals[id], cell.fmt).split('\n').length - 1 : 0;
       rows = Math.max(rows, p.r);
       cols = Math.max(cols, p.c + 1);
+      if (n > (breaks[p.r] || 0)) breaks[p.r] = n;
     }
     const widths = [];
     for (let c = 0; c < cols; c++) widths.push(m.widths[c] || WIDTH);
     const lefts = widths.map((w, c) => GUTTER + widths.slice(0, c).reduce((a, b) => a + b, 0));
-    return { rows, cols, widths, lefts, W: GUTTER + widths.reduce((a, b) => a + b, 0), H: ROW * (rows + 1) };
+    const tops = [0, ROW];
+    for (let r = 1; r <= rows; r++) tops.push(tops[r] + ROW + LINE * (breaks[r] || 0));
+    return { rows, cols, widths, lefts, tops, W: GUTTER + widths.reduce((a, b) => a + b, 0), H: tops[rows + 1] };
   }
+  // The top of row r, and of rows past the last one at the default height.
+  const topOf = (g, r) => r <= g.rows + 1 ? g.tops[r] : g.H + (r - g.rows - 1) * ROW;
 
   // ---- values and number formats ----------------------------------------------------------------
 
@@ -222,15 +231,19 @@
   // ---- the canonical file -----------------------------------------------------------------------
   // Every column is a nested <svg> whose x and width are the only things that depend on column
   // widths, so widening a column changes one line per column to its right, plus the one path that
-  // draws every vertical grid line, and no cell. A cell holds only its row's y; its x is 4, 50% or
-  // 100% of its column. A cell's background and borders are drawn from its data-bg and data-border
-  // on the cell's own line. The grid is drawn before any cell, so text that spills over stays on top.
+  // draws the grid, and no cell. A cell holds only its row's y; its x is 4, 50% or 100% of its
+  // column. A cell's background and borders are drawn from its data-bg and data-border on the
+  // cell's own line. The grid is drawn before any cell, so text that spills over stays on top.
+  // A line break in a value is &#10; in a hidden <tspan>, and the next line is a <tspan> placed
+  // LINE lower: browsers draw &#10; in SVG text as a space, or not at all, and the hidden tspan keeps
+  // that space out of the line, so right-aligned and centred lines stay exact. The cell's
+  // textContent is still its value. A row taller than ROW moves every row below it.
   // Without headings, the picture starts 1 px above and left of A1, where the lines under the
   // letters and beside the numbers frame the table; the letters and numbers stay in the file, out
   // of view, so that turning headings on or off changes only the root line and the shapes around it.
 
   function serialize(m, vals, engineLine) {
-    const g = extent(m), out = [], heads = !!m.headings, grid = m.grid !== false;
+    const g = extent(m, vals), out = [], heads = !!m.headings, grid = m.grid !== false;
     const ids = Object.keys(m.cells).sort((a, b) => { const p = where(a), q = where(b); return p.c - q.c || p.r - q.r; });
     const x0 = heads ? 0 : GUTTER - 1, y0 = heads ? 0 : ROW - 1, w = g.W - x0, h = g.H - y0, at = heads ? '' : ` x="${x0}" y="${y0}"`;
     out.push('<?xml version="1.0" encoding="UTF-8"?>');
@@ -240,22 +253,25 @@
     out.push(`<style class="ss-base">${BASE_CSS}</style>`);
     if (m.css) out.push(`<style class="ss-user">`, escText(m.css).replace(/&#10;/g, '\n'), '</style>');
     out.push(...inputsBlock(ids.map(id => [id, m.cells[id].input]).filter(([id, s]) => s !== display(vals[id], m.cells[id].fmt))));
-    if (grid) out.push(`<defs><pattern id="ss-rows" width="8" height="${ROW}" patternUnits="userSpaceOnUse"><path class="ss-line" d="M0 ${ROW - 0.5}H8"/></pattern></defs>`);
     out.push(`<rect class="ss-bg"${at} width="100%" height="100%"/>`);
     if (heads) out.push(`<rect class="ss-head" width="100%" height="${ROW}"/>`, `<rect class="ss-head" width="${GUTTER}" height="100%"/>`);
     if (grid) {
-      out.push(`<rect${at} width="100%" height="100%" fill="url(#ss-rows)"/>`);
-      const lines = [GUTTER, ...g.lefts.map((x, c) => x + g.widths[c])].map(x => 'M' + (x - 0.5) + ' 0V' + g.H);
-      out.push(`<path class="ss-line" d="${lines.join('')}"/>`);
+      // One path: the line under each row, then the line right of the row numbers and of each column.
+      const across = g.tops.slice(1).map(y => 'M0 ' + (y - 0.5) + 'H' + g.W);
+      const down = [GUTTER, ...g.lefts.map((x, c) => x + g.widths[c])].map(x => 'M' + (x - 0.5) + ' 0V' + g.H);
+      out.push(`<path class="ss-line" d="${across.join('') + down.join('')}"/>`);
     }
     out.push(`<svg class="ss-gutter" width="${GUTTER}">`);
-    for (let r = 1; r <= g.rows; r++) out.push(`<text class="ss-hd" x="50%" y="${ROW * r + BASELINE}">${r}</text>`);
+    for (let r = 1; r <= g.rows; r++) out.push(`<text class="ss-hd" x="50%" y="${g.tops[r] + BASELINE}">${r}</text>`);
     out.push('</svg>');
     let i = 0;
     for (let c = 0; c < g.cols; c++) {
       out.push(`<svg class="ss-col" id="col-${colName(c)}" x="${g.lefts[c]}" width="${g.widths[c]}">`);
       out.push(`<text class="ss-hd" x="50%" y="${BASELINE}">${colName(c)}</text>`);
-      for (; i < ids.length && where(ids[i]).c === c; i++) out.push(cellLine(ids[i], m.cells[ids[i]], vals[ids[i]]));
+      for (; i < ids.length && where(ids[i]).c === c; i++) {
+        const r = where(ids[i]).r;
+        out.push(cellLine(ids[i], m.cells[ids[i]], vals[ids[i]], g.tops[r], g.tops[r + 1] - g.tops[r]));
+      }
       out.push('</svg>');
     }
     if (engineLine) out.push(engineLine);
@@ -264,24 +280,31 @@
   }
 
   const BORDER = {
-    t: y => `<line class="ss-bd" x1="-1" x2="100%" y1="${y - 0.5}" y2="${y - 0.5}"/>`,
-    r: y => `<line class="ss-bd" x1="100%" x2="100%" y1="${y - 1}" y2="${y + ROW}" transform="translate(-0.5)"/>`,
-    b: y => `<line class="ss-bd" x1="-1" x2="100%" y1="${y + ROW - 0.5}" y2="${y + ROW - 0.5}"/>`,
-    l: y => `<line class="ss-bd" x1="-0.5" x2="-0.5" y1="${y - 1}" y2="${y + ROW}"/>`,
+    t: (y, h) => `<line class="ss-bd" x1="-1" x2="100%" y1="${y - 0.5}" y2="${y - 0.5}"/>`,
+    r: (y, h) => `<line class="ss-bd" x1="100%" x2="100%" y1="${y - 1}" y2="${y + h}" transform="translate(-0.5)"/>`,
+    b: (y, h) => `<line class="ss-bd" x1="-1" x2="100%" y1="${y + h - 0.5}" y2="${y + h - 0.5}"/>`,
+    l: (y, h) => `<line class="ss-bd" x1="-0.5" x2="-0.5" y1="${y - 1}" y2="${y + h}"/>`,
   };
 
-  function cellLine(id, c, v) {
-    const text = display(v, c.fmt), y = ROW * where(id).r;
+  // A cell's line: y is the top of its row and h the row's height.
+  function cellLine(id, c, v, y, h) {
+    const text = display(v, c.fmt);
     const align = c.align || (typeof v === 'number' ? 'r' : v && typeof v === 'object' || typeof v === 'boolean' ? 'c' : 'l');
-    let s = c.bg ? `<rect y="${y}" width="100%" height="${ROW}" fill="${c.bg}"/>` : '';
-    for (const k of c.border || '') s += BORDER[k](y);
-    s += `<text id="${id}"`;
-    s += align === 'r' ? ` x="100%" dx="-${PAD}"` : align === 'c' ? ' x="50%"' : ` x="${PAD}"`;
-    s += ` y="${y + BASELINE}"`;
+    const x = align === 'r' ? ` x="100%" dx="-${PAD}"` : align === 'c' ? ' x="50%"' : ` x="${PAD}"`;
+    let s = c.bg ? `<rect y="${y}" width="100%" height="${h}" fill="${c.bg}"/>` : '';
+    for (const k of c.border || '') s += BORDER[k](y, h);
+    s += `<text id="${id}"${x} y="${y + BASELINE}"`;
     if (align === 'r') s += ' text-anchor="end"';
     if (align === 'c') s += ' text-anchor="middle"';
     for (const [a, k] of ATTRS) if (c[k] !== undefined) s += ` ${a}="${esc(c[k])}"`;
-    return `${s}>${escText(text)}</text>`;
+    // Lines split at each run of line breaks: [line, breaks, line, breaks, line, ...].
+    const parts = text.split(/(\n+)/);
+    s += '>' + escText(parts[0]);
+    for (let i = 1; i < parts.length; i += 2) {
+      s += `<tspan display="none">${escText(parts[i])}</tspan>`;
+      if (parts[i + 1]) s += `<tspan${x} dy="${LINE * parts[i].length}">${escText(parts[i + 1])}</tspan>`;
+    }
+    return s + '</text>';
   }
 
   // A grid of display values, or of inputs, for the command line's show.
@@ -492,9 +515,9 @@
   const ui = el('g', { id: 'ss-ui' });
   el('style', {}, ui).textContent = 'svg{user-select:none;-webkit-user-select:none}#ss-ui .sel{fill:rgba(9,105,218,.08);stroke:#0969da;stroke-width:2;pointer-events:none}' +
     '.bar{display:flex;align-items:center;gap:8px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
-    '.name{min-width:44px;font-weight:bold}.f{flex:1;min-width:0;box-sizing:border-box;height:24px;margin:0;padding:0 6px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;font:13px monospace;outline:none}.f:focus{border:2px solid #0969da;padding:0 5px}.st{color:#6e7781;white-space:nowrap}' +
+    '.name{min-width:44px;font-weight:bold}.f{flex:1;min-width:0;box-sizing:border-box;height:24px;margin:0;padding:1px 6px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;font:13px/20px monospace;outline:none;resize:none;overflow:hidden;white-space:pre}.f:focus{border:2px solid #0969da;padding:0 5px}.st{color:#6e7781;white-space:nowrap}' +
     'button,select{font:inherit;padding:2px 8px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;cursor:pointer}button:hover{background:#eaeef2}' +
-    '.ed{box-sizing:border-box;width:100%;height:100%;margin:0;border:2px solid #0969da;font:13px Arial,Helvetica,sans-serif;padding:0 3px;outline:none}' +
+    '.ed{display:block;box-sizing:border-box;width:100%;height:100%;margin:0;border:2px solid #0969da;font:13px/15px Arial,Helvetica,sans-serif;padding:1px 3px 0;outline:none;resize:none;overflow:hidden;white-space:pre}' +
     '.menu{display:inline-block;box-sizing:border-box;margin:0 6px 6px;padding:4px 10px 10px;background:#fff;border:1px solid #d5d9de;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
     '.menu .h{margin:8px 0 4px;font-size:12px;font-weight:bold;color:#57606a}.menu .g{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:3px 0}' +
     '.menu .sw{width:22px;height:22px;padding:0}.menu input[type=color]{width:30px;height:24px;padding:0 2px;border:1px solid #d5d9de;border-radius:4px}' +
@@ -509,11 +532,12 @@
   const menuBtn = el('button', { type: 'button', title: 'Menu', class: 'mb' }, bar, XH);
   menuBtn.textContent = '☰';
   const nameBox = el('span', { class: 'name' }, bar, XH);
-  // The formula bar edits the selected cell, as in other spreadsheets.
-  const formula = el('input', { type: 'text', spellcheck: 'false', class: 'f', title: 'The selected cell\'s input: click to edit it' }, bar, XH);
+  // The formula bar edits the selected cell, as in other spreadsheets. Both editors are textareas,
+  // since an <input> drops line breaks; the bar shows one line at a time.
+  const formula = el('textarea', { rows: 1, wrap: 'off', spellcheck: 'false', class: 'f', title: 'The selected cell\'s input: click to edit it' }, bar, XH);
   const status = el('span', { class: 'st' }, bar, XH);
   const edFo = el('foreignObject', { visibility: 'hidden' }, ui);
-  const input = el('input', { type: 'text', spellcheck: 'false', class: 'ed' }, edFo, XH);
+  const input = el('textarea', { rows: 1, wrap: 'off', spellcheck: 'false', class: 'ed' }, edFo, XH);
   const menuFo = el('foreignObject', { x: 0, y: 0, width: 1, height: 1, visibility: 'hidden' }, ui);
   const menu = el('div', { class: 'menu' }, menuFo, XH);
   const boxFo = el('foreignObject', { x: 0, y: -BAR, width: 1, height: 1 }, ui);
@@ -526,7 +550,7 @@
   const calc = sandbox(boxFo);
   const say = s => { status.textContent = s; };
 
-  const geom = () => extent(model);
+  const geom = () => extent(model, vals);
   const span = axis => axis === 'r' ? [Math.min(sel.r, sel.r2), Math.max(sel.r, sel.r2)] : [Math.min(sel.c, sel.c2), Math.max(sel.c, sel.c2)];
   const clampSel = () => {
     const g = geom();
@@ -535,9 +559,9 @@
   };
   // A block's place on the sheet. Columns past the last one count at the default width.
   const box = (r, c, r2, c2) => {
-    const g = geom(), c0 = Math.min(c, c2), c1 = Math.max(c, c2), r0 = Math.min(r, r2);
+    const g = geom(), c0 = Math.min(c, c2), c1 = Math.max(c, c2), r0 = Math.min(r, r2), r1 = Math.max(r, r2);
     const left = i => i < g.cols ? g.lefts[i] : g.W + (i - g.cols) * WIDTH, right = i => left(i) + (i < g.cols ? g.widths[i] : WIDTH);
-    return { x: left(c0), y: ROW * r0, w: right(c1) - left(c0), h: ROW * (Math.abs(r2 - r) + 1) };
+    return { x: left(c0), y: topOf(g, r0), w: right(c1) - left(c0), h: topOf(g, r1 + 1) - topOf(g, r0) };
   };
 
   function layout() {
@@ -646,10 +670,15 @@
       model.widths = geom().widths;
       for (const c of cols) {
         let w = 0;
-        for (const t of document.querySelectorAll(`#col-${colName(c)} text[id]`)) if (t.textContent) w = Math.max(w, t.getComputedTextLength());
+        for (const t of document.querySelectorAll(`#col-${colName(c)} text[id]`)) if (t.textContent) w = Math.max(w, ...lineLengths(t));
         if (w) model.widths[c] = clampW(Math.ceil(w) + 2 * PAD + 2);
       }
     });
+  }
+  // The length of each line of a cell, as drawn: the first line is what the other lines leave.
+  function lineLengths(t) {
+    const rest = [...t.querySelectorAll('tspan[dy]')].map(s => s.getComputedTextLength());
+    return [t.getComputedTextLength() - rest.reduce((a, b) => a + b, 0), ...rest];
   }
   const fitSelected = () => { const [c0, c1] = span('c'); return fitColumns(Array.from({ length: c1 - c0 + 1 }, (x, i) => c0 + i)); };
 
@@ -856,13 +885,18 @@
   // A cell is edited in one of two places: a box over the cell, or the formula bar. active is the
   // one in use. The box mirrors what is typed into the bar, and a click on the bar carries an edit
   // over from the box.
+  let edH = ROW;
+  // The box covers the cell, and grows downwards when what is typed has more lines than the row.
+  const fitBox = () => edFo.setAttribute('height', Math.max(edH, ROW + LINE * (input.value.split('\n').length - 1)));
   function startEdit(s) {
     const b = box(sel.r, sel.c, sel.r, sel.c);
-    for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: Math.max(b.w, 160), height: b.h })) edFo.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: Math.max(b.w, 160) })) edFo.setAttribute(k, v);
+    edH = b.h;
     edFo.setAttribute('visibility', 'visible');
     editing = cellId(sel.r, sel.c);
     active = input;
     input.value = formula.value = s;
+    fitBox();
     input.focus();
     input.setSelectionRange(s.length, s.length);
   }
@@ -889,11 +923,14 @@
   };
   formula.addEventListener('focus', claim);
   formula.addEventListener('input', claim);
-  input.addEventListener('input', () => { formula.value = input.value; });
+  const typed = () => { formula.value = input.value; fitBox(); };
+  input.addEventListener('input', typed);
   for (const ed of [input, formula]) {
     ed.addEventListener('keydown', e => {
       if (ed === formula) claim();
-      if (e.key === 'Enter') { e.preventDefault(); endEdit(true, e.shiftKey ? -1 : 1, 0); }
+      // Alt+Enter (Option+Enter on a Mac) starts a new line in the cell, as in Excel.
+      if (e.key === 'Enter' && e.altKey) { e.preventDefault(); ed.setRangeText('\n', ed.selectionStart, ed.selectionEnd, 'end'); if (ed === input) typed(); }
+      else if (e.key === 'Enter') { e.preventDefault(); endEdit(true, e.shiftKey ? -1 : 1, 0); }
       else if (e.key === 'Tab') { e.preventDefault(); endEdit(true, 0, e.shiftKey ? -1 : 1); }
       else if (e.key === 'Escape') { e.preventDefault(); endEdit(false, 0, 0); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); endEdit(true, 0, 0); save(); }
@@ -929,7 +966,8 @@
   const point = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(root.getScreenCTM().inverse());
   const cellOf = p => {
     const g = geom(), k = g.lefts.findIndex((x, i) => p.x < x + g.widths[i]);
-    return { r: Math.floor(p.y / ROW), c: k >= 0 ? k : g.cols + Math.floor((p.x - g.W) / WIDTH), gutter: p.x < GUTTER };
+    const r = p.y < 0 ? Math.floor(p.y / ROW) : p.y < g.H ? g.tops.findIndex(y => y > p.y) - 1 : g.rows + 1 + Math.floor((p.y - g.H) / ROW);
+    return { r, c: k >= 0 ? k : g.cols + Math.floor((p.x - g.W) / WIDTH), gutter: p.x < GUTTER };
   };
   const hit = e => {
     const p = point(e), g = geom();

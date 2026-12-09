@@ -185,9 +185,12 @@ async function show(file, inputs) {
   if (eng.problems.length) throw new Error(`${file}: ${eng.problems.join('; ')}`);
   const grid = await withEngine(e => e.table(text, eng.version, inputs));
   const cols = grid[0]?.length ?? 0, head = ['', ...Array.from({ length: cols }, (_, c) => c < 26 ? String.fromCharCode(65 + c) : String.fromCharCode(64 + Math.floor(c / 26), 65 + c % 26))];
-  const rows = [head, ...grid.map((r, i) => [String(i + 1), ...r])];
-  const w = head.map((_, c) => Math.max(...rows.map(r => r[c].length)));
-  for (const r of rows) console.log(r.map((s, c) => s.padEnd(w[c])).join('  ').trimEnd());
+  // A cell with line breaks takes as many lines as it has, as its row does in the sheet.
+  const rows = [head, ...grid.map((r, i) => [String(i + 1), ...r])].map(r => r.map(s => s.split('\n')));
+  const w = head.map((_, c) => Math.max(...rows.flatMap(r => r[c].map(s => s.length))));
+  for (const r of rows) {
+    for (let k = 0; k < Math.max(...r.map(ls => ls.length)); k++) console.log(r.map((ls, c) => (ls[k] ?? '').padEnd(w[c])).join('  ').trimEnd());
+  }
 }
 
 async function csv(file) {

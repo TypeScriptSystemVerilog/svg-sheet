@@ -236,11 +236,15 @@ console.log('# static view in Chrome');
 const CENTRE = `(what => {
   const svg = document.documentElement, at = (x, y) => { const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()); return [Math.round(p.x), Math.round(p.y)]; };
   const col = l => document.getElementById('col-' + l), mid = l => +col(l).getAttribute('x') + col(l).getAttribute('width') / 2;
+  // The top of row r, from its row number, which sits 15 below it. Rows past the last are 22 px.
+  const nums = document.querySelectorAll('.ss-gutter text'), n = nums.length;
+  const top = r => r <= n ? nums[r - 1].getAttribute('y') - 15 : (n ? nums[n - 1].getAttribute('y') - 15 : 0) + 22 * (r - n);
   let m;
-  if ((m = /^([A-Z]+)(\\d+)$/.exec(what))) return at(mid(m[1]), 22 * m[2] + 11);
+  // A cell, 11 below its top, or as far below it as B3+45 says.
+  if ((m = /^([A-Z]+)(\\d+)(?:\\+(\\d+))?$/.exec(what))) return at(mid(m[1]), top(+m[2]) + (m[3] ? +m[3] : 11));
   if ((m = /^col:([A-Z]+)$/.exec(what))) return at(mid(m[1]), 11);
   if ((m = /^edge:([A-Z]+)$/.exec(what))) return at(+col(m[1]).getAttribute('x') + +col(m[1]).getAttribute('width'), 11);
-  if ((m = /^row:(\\d+)$/.exec(what))) return at(16, 22 * m[1] + 11);
+  if ((m = /^row:(\\d+)$/.exec(what))) return at(16, top(+m[1]) + 11);
   if (what === 'corner') return at(16, 11);
   const e = what.startsWith('menu:') ? [...document.querySelectorAll('.menu button')].find(b => b.textContent === what.slice(5) || b.title === what.slice(5)) : document.querySelector(what);
   const r = e.getBoundingClientRect();
@@ -483,21 +487,21 @@ console.log('# image view in Chrome');
     const rootLine = () => page.eval('SvgSheet.text().split("\\n")[1]');
     await d.click('.mb');
     ok('the menu\'s Image view shows the budget\'s settings: headings off, grid on', await boxes() === 'headings=false,grid=true', await boxes());
-    ok('the editor shows the headings and the grid although the picture has no headings', await shown() === '2,2', await shown());
+    ok('the editor shows the headings and the grid although the picture has no headings', await shown() === '2,1', await shown());
     await d.click('input[data-opt=headings]');
     await d.idle();
     ok('Show cell row/column headings writes data-headings="on" and shows the whole sheet, letters and numbers included',
        /data-headings="on" width="616" height="286" viewBox="0 0 616 286"/.test(await rootLine()), await rootLine());
     const withHeads = await page.eval('SvgSheet.text()');
     const diff = changed(original, withHeads);
-    ok('turning headings on changes only the root line and the shapes behind the cells (3 lines out, 5 in, two of them the heading bands)',
-       diff.length === 8 && diff.every(l => /^(<svg xmlns|<rect )/.test(l)) && diff.filter(l => l.startsWith('<rect class="ss-head"')).length === 2, diff.join('\n'));
+    ok('turning headings on changes only the root line and the shapes behind the cells (2 lines out, 4 in, two of them the heading bands)',
+       diff.length === 6 && diff.every(l => /^(<svg xmlns|<rect )/.test(l)) && diff.filter(l => l.startsWith('<rect class="ss-head"')).length === 2, diff.join('\n'));
     await d.click('input[data-opt=grid]');
     await d.idle();
     const noGrid = await page.eval('SvgSheet.text()');
     ok('clearing Show cell grid writes data-grid="off" and drops the grid lines from the file', noGrid.includes(' data-grid="off" ') && !/ss-line|ss-rows/.test(sheetPart(noGrid)));
     ok('the menu stays open while you set them, and still shows both', await page.eval(`document.querySelector('.menu').parentNode.getAttribute('visibility')`) === 'visible' && await boxes() === 'headings=true,grid=false', await boxes());
-    ok('and the editor still shows the headings and the grid', await shown() === '2,2', await shown());
+    ok('and the editor still shows the headings and the grid', await shown() === '2,1', await shown());
     const g = path.join(tmp, 'view-saved.svg');
     fs.writeFileSync(g, noGrid);
     let r = cli('check', g);
@@ -527,6 +531,107 @@ console.log('# image view in Chrome');
     ok('check passes them: <script> inside the block is text', r2.status === 0, r2.out);
     r2 = cli('recalc', h);
     ok('and recalc leaves the file byte-identical', r2.status === 0 && read(h) === t, r2.out);
+  } finally {
+    await browser.close();
+  }
+}
+
+// ---- line breaks ----------------------------------------------------------------------------------
+
+console.log('# line breaks');
+// Column A is left-aligned, C right-aligned and D centred. Each two-line cell has a cell holding its
+// first line above it and one holding its second line below it, and its lines must start where
+// theirs do. B3's value has a blank line in it, so row 3 is two lines taller.
+const BREAKS = [['A1', 'one'], ['A2', 'one\ntwo'], ['A4', 'two'], ['B3', '="a\\n\\nb"'], ['C1', 'right'], ['C2', 'right\nside'], ['C4', 'side'],
+                ['D1', 'mid'], ['D3', 'mid\ndle'], ['D4', 'dle']];
+const breaksFile = path.join(tmp, 'breaks.svg');
+// Where each line starts, in the column's own units: [two-line cell, the cell above or below].
+const LINE_STARTS = `(() => {
+  const $ = id => document.getElementById(id), next = id => $(id).querySelector('tspan[dy]');
+  const x = e => Math.round(e.getStartPositionOfChar(0).x * 100) / 100, y = e => e.getStartPositionOfChar(0).y;
+  return { first: [['A2', 'A1'], ['C2', 'C1'], ['D3', 'D1']].map(([a, b]) => [x($(a)), x($(b))]),
+           second: [['A2', 'A4'], ['C2', 'C4'], ['D3', 'D4']].map(([a, b]) => [x(next(a)), x($(b))]),
+           drops: [y(next('A2')) - y($('A2')), y(next('B3')) - y($('B3'))] };
+})()`;
+const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([a, b]) => a === b) && same(s.drops, [15, 30]);
+{
+  let r = cli('new', breaksFile, '--cols', '4', '--rows', '5');
+  const block = ['<metadata class="ss-inputs"><![CDATA[', ...BREAKS.map(([id, s]) => id + ' ' + s.replace(/\n/g, '\n\t')), ']]></metadata>'];
+  const styled = ['<text id="C1" data-align="r"/>', '<text id="C2" data-align="r" data-bg="#fff2cc" data-border="b"/>', '<text id="C4" data-align="r"/>',
+                  '<text id="D1" data-align="c"/>', '<text id="D3" data-align="c"/>', '<text id="D4" data-align="c"/>'];
+  edit(breaksFile, /(<style class="ss-base">[^\n]*\n)/, '$1' + [...block, ...styled].join('\n') + '\n');
+  r = cli('recalc', breaksFile);
+  const t = read(breaksFile), line = id => t.split('\n').find(l => l.includes(`<text id="${id}"`)) ?? '';
+  ok('a row is one line (15 px) taller for each line break in its tallest value: rows 2 and 3 are 37 and 52 px, so row 4 starts at 133',
+     r.status === 0 && [37, 59, 96, 148].every(y => t.includes(`<text class="ss-hd" x="50%" y="${y}">`)) && line('A4').includes(' y="148"'), r.out);
+  ok('a line break is &#10; in a hidden tspan, and the next line a tspan one line lower, placed as its cell is aligned',
+     line('A2').endsWith('>one<tspan display="none">&#10;</tspan><tspan x="4" dy="15">two</tspan></text>') &&
+     line('C2').endsWith('>right<tspan display="none">&#10;</tspan><tspan x="100%" dx="-4" dy="15">side</tspan></text>') &&
+     line('D3').endsWith('>mid<tspan display="none">&#10;</tspan><tspan x="50%" dy="15">dle</tspan></text>') &&
+     line('B3').endsWith('>a<tspan display="none">&#10;&#10;</tspan><tspan x="4" dy="30">b</tspan></text>'), [line('A2'), line('C2'), line('D3'), line('B3')].join('\n'));
+  ok('fills, borders, grid lines and the picture\'s size follow the row heights',
+     line('C2').startsWith('<rect y="44" width="100%" height="37" fill="#fff2cc"/><line class="ss-bd" x1="-1" x2="100%" y1="80.5" y2="80.5"/>') &&
+     t.includes('<path class="ss-line" d="M0 21.5H352M0 43.5H352M0 80.5H352M0 132.5H352M0 154.5H352M0 176.5H352M31.5 0V177') && t.includes(' width="321" height="156" viewBox="31 21 321 156"'),
+     line('C2') + '\n' + t.split('\n').find(l => l.startsWith('<path')));
+  ok('the inputs block keeps only the formula: typed text with line breaks is read back from its cell',
+     /<metadata class="ss-inputs"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>/.exec(t)?.[1] === 'B3 ="a\\n\\nb"', /<metadata[\s\S]*?<\/metadata>/.exec(t)?.[0]);
+  r = cli('check', breaksFile);
+  const again = cli('recalc', breaksFile).status === 0 && read(breaksFile) === t;
+  ok('check passes it, and a second recalc leaves it byte-identical', r.status === 0 && again, r.out);
+  r = cli('show', breaksFile);
+  ok('show prints each line of a cell on a line of its own', r.status === 0 && /\n2 +one +right\n +two +side\n3 +a +mid\n +dle\n +b\n4 /.test(r.stdout), r.out);
+}
+{
+  const browser = await launch();
+  try {
+    let page = await browser.newPage({ width: 640, height: 400, intercept: url => url.endsWith('/breaks.svg') ? rawSvg(read(breaksFile)) : null });
+    await page.goto('https://raw.invalid/breaks.svg');
+    let s = await page.eval(LINE_STARTS);
+    ok('in the static view each line starts where the same text does alone in its column, left, right or centred, one line lower for each break',
+       linesLineUp(s) && await page.eval('typeof SvgSheet') === 'undefined', JSON.stringify(s));
+    await page.close();
+    page = await browser.newPage({ width: 1000, height: 700 });
+    const f = copy('breaks-live.svg', tmp, breaksFile);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page);
+    ok('the editor draws the lines the same way', linesLineUp(await page.eval(LINE_STARTS)), JSON.stringify(await page.eval(LINE_STARTS)));
+    await d.click('B3+45');
+    ok('a click low in a tall row selects that row', same(await d.sel(), { r: 3, c: 1, r2: 3, c2: 1 }), JSON.stringify(await d.sel()));
+    await d.click('A4');
+    ok('and a click in the row below it selects the row below', same(await d.sel(), { r: 4, c: 0, r2: 4, c2: 0 }), JSON.stringify(await d.sel()));
+    const altEnter = () => d.key('Enter', { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', modifiers: 1 });
+    const boxH = () => page.eval(`document.querySelector('textarea.ed').parentNode.getAttribute('height')`);
+    await d.type('x');
+    const before = await boxH();
+    await altEnter();
+    await d.type('y');
+    const grown = await boxH();
+    await d.enter();
+    await d.idle();
+    ok('Alt+Enter starts a new line in the cell, the edit box grows a line, and Enter commits both lines',
+       await d.input('A4') === 'x\ny' && before === '22' && grown === '37' && same(await d.sel(), { r: 5, c: 0, r2: 5, c2: 0 }), `${JSON.stringify(await d.input('A4'))} ${before} ${grown}`);
+    ok('and row 4 grows to fit it', (await page.eval('SvgSheet.text()')).includes('<text class="ss-hd" x="50%" y="185">5</text>'));
+    await d.click('C2');
+    await d.key('F2');
+    await d.enter();
+    await d.idle();
+    ok('F2 and Enter on a cell with a line break leave its input as it was (an <input> would drop the break)', await d.input('C2') === 'right\nside', JSON.stringify(await d.input('C2')));
+    await d.click('D4');
+    await d.click('.f');
+    await d.ctrl('a', 'selectAll');
+    await d.type('p');
+    await altEnter();
+    await d.type('q');
+    await d.enter();
+    await d.idle();
+    ok('Alt+Enter works in the formula bar too', await d.input('D4') === 'p\nq', JSON.stringify(await d.input('D4')));
+    const one = await page.eval(`document.getElementById('A1').getComputedTextLength()`);
+    await d.dblclick('edge:A');
+    await d.idle();
+    ok('Fit column width fits the longest line of a cell, not its lines end to end', await page.eval('SvgSheet.model.widths[0]') === Math.ceil(one) + 10,
+       `${await page.eval('SvgSheet.model.widths[0]')} for a longest line of ${one}`);
+    await page.close();
   } finally {
     await browser.close();
   }
@@ -826,7 +931,7 @@ console.log('# Firefox');
       const pic = await ff.eval('SvgSheet.text()');
       ok('the Image view boxes turn headings on and the grid off in the file, and the editor still shows both',
          pic.includes(' data-headings="on" data-grid="off" ') && !/ss-line|ss-rows/.test(sheetPart(pic)) &&
-         await ff.eval(`document.querySelectorAll('.ss-head').length + ',' + document.querySelectorAll('path.ss-line').length`) === '2,2');
+         await ff.eval(`document.querySelectorAll('.ss-head').length + ',' + document.querySelectorAll('path.ss-line').length`) === '2,1');
       await ff.keys([{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }]);
       await ff.eval(`SvgSheet.commit(${JSON.stringify(TRICKY)}).then(() => 1)`);
       const ids = JSON.stringify(TRICKY.map(([id]) => id));
@@ -834,6 +939,19 @@ console.log('# Firefox');
       const gave = await ff.eval(`(v => ${ids}.map(id => v[id]))(SvgSheet.values())`);
       ok('inputs with ]]>, <script>, &&, quotes, tabs and line breaks come back from the block as typed, with their values, and no script element is added',
          same(typed, TRICKY.map(([, x]) => x)) && same(gave, TRICKY_VALUES) && await ff.eval(`document.getElementsByTagNameNS('*', 'script').length`) === 1, JSON.stringify([typed, gave]));
+      const b = copy('breaks.svg', ff.base, breaksFile);
+      await ff.goto('file://' + b);
+      await ff.eval('SvgSheet.ready.then(() => 1)');
+      const s = await ff.eval(LINE_STARTS);
+      ok('line breaks: each line starts where the same text does alone in its column, left, right or centred', linesLineUp(s), JSON.stringify(s));
+      await click('A4');
+      await type('x');
+      await ff.keys([{ type: 'keyDown', value: '\uE00A' }, { type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }, { type: 'keyUp', value: '\uE00A' }]);
+      await type('y\uE007');
+      await idle();
+      ok('Alt+Enter starts a new line in the cell', await input('A4') === 'x\ny', JSON.stringify(await input('A4')));
+      await ff.goto('file://' + f);
+      await ff.eval('SvgSheet.ready.then(() => 1)');
       const control = await ff.eval(`fetch(${q(c.url + 'control')}).then(() => 'reached', e => String(e))`);
       await ff.eval(`SvgSheet.commit(${q(escapes(c.url).slice(0, 5))}).then(() => 1)`);
       await sleep(2000);

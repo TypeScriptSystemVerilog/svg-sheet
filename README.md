@@ -40,13 +40,13 @@ Each example shows a few things, so none has to show everything.
 | [home-office-budget.svg](examples/home-office-budget.svg) | Inputs and formulas, `SUM` over a range, a share of a total with `$D$9`, a discount written with `? :`, number formats, a header fill, a total row with a fill and borders. Its picture has the default image view: the grid, and no headings. |
 | [loan-schedule.svg](examples/loan-schedule.svg) | A monthly payment with `**`, and a schedule whose rows 10 to 20 are row 9 filled down: references to the row above move, and `$B$4` and `$B$6` stay put. Its picture shows the headings and no grid. |
 | [test-scores.svg](examples/test-scores.svg) | A row filled down and a column filled right, `AVERAGE`, `MAX` and `MIN`, a grade picked with a chain of `? :`, a range used as a JavaScript array (`.filter`, `.indexOf`, `.map`), and a text result that spills into empty cells. |
-| [formula-tour.svg](examples/formula-tour.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, and each error value. Its picture shows the headings, so you can find the cells its formulas name. |
+| [formula-tour.svg](examples/formula-tour.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, line breaks in text and in a formula's value, and each error value. Its picture shows the headings, so you can find the cells its formulas name. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.svg)](examples/loan-schedule.svg)
 
 [![Eight students' marks in three tests, with each student's average and grade, then the class average, highest, lowest and number of passes for each test, the top student, Ada, and the count of each grade.](examples/test-scores.svg)](examples/test-scores.svg)
 
-[![A tour of formulas: column A says what each row shows, column B shows the formula as text and column C its result, from =SUM(D4_H4) giving 14 to the error values #ERR, #CYCLE, #NUM, #VALUE and #REF.](examples/formula-tour.svg)](examples/formula-tour.svg)
+[![A tour of formulas: column A says what each row shows, column B shows the formula as text and column C its result, from =SUM(D4_H4) giving 14, through a two-line row, to the error values #ERR, #CYCLE, #NUM, #VALUE and #REF.](examples/formula-tour.svg)](examples/formula-tour.svg)
 
 ## 1. Files
 
@@ -118,14 +118,35 @@ A `<text>` can't draw a background or a border, so the engine writes them as a `
 `<line>` elements at the start of the cell's own line, before its `<text>`. The `data-` attributes
 are what the engine reads back; the shapes only draw them.
 
+**Line breaks.** A value can have line breaks, typed with Alt+Enter ([§4](#4-editing-in-a-browser))
+or made by a formula such as `="Sum " + C5 + "\n" + "Mean " + C6`. The cell still takes one line of
+the file. Each break is `&#10;` in a hidden `<tspan>`, and the next line is a `<tspan>` one line
+lower, at the cell's own `x`. This is C17 in the formula tour:
+
+```xml
+<text id="C17" x="4" y="389">Sum 14<tspan display="none">&#10;</tspan><tspan x="4" dy="15">Mean 2.8</tspan></text>
+```
+
+The cell's text content, read without the markup, is still its value, `Sum 14`, a line break and
+`Mean 2.8`. The `<tspan>`s are needed because SVG text has no line break of its own. With
+`white-space: pre`, Firefox draws `&#10;` as a new line, but Chrome draws it as a space and librsvg
+doesn't draw it at all. The `&#10;` is hidden, so that no renderer draws it as a space at the end of
+a line: that space would move right-aligned and centred lines out of line with the rest. A run of
+breaks, as in a blank line, is one hidden `<tspan>`, and the next line's `dy` counts them.
+
 Attributes always come in the same order, and numbers are formatted by rules that give the same
 text every time. Recalculating an unchanged sheet gives a byte-identical file.
 
 **Layout.** Each column is a nested `<svg class="ss-col" id="col-D" x="…" width="…">` that holds
 that column's cells. A cell carries only its row's `y`. Its `x` is `4` (aligned left), `50%`
 (centred) or `100%` with `dx="-4"` (aligned right), so a cell's line never depends on any column's
-width. All the vertical grid lines are one `<path>`, the row lines are one pattern fill, and both
-are drawn before the cells, so a long label spills over them into empty neighbours, as in Excel.
+width. All the grid lines are one `<path>`, the line under each row and then the line right of
+each column, drawn before the cells, so a long label spills over them into empty neighbours, as in
+Excel.
+
+**Row heights** follow the values. A row is 22 px tall, plus 15 px for each line break in the value
+with the most of them in that row. There is no row height in the file to keep in step: the engine
+works the heights out each time it writes the file, from the values it shows.
 
 **The image view.** Where no script runs, the file shows what its root's `width`, `height` and
 `viewBox` frame, with or without the column letters, row numbers and grid lines:
@@ -134,8 +155,8 @@ are drawn before the cells, so a long label spills over them into empty neighbou
   starts at (31, 21), 1 px above and left of A1, so the line under the letters and the line beside
   the numbers frame the table. The letters and numbers stay in the file, outside the picture, and
   the two grey heading bands are left out.
-- **The grid** is on unless the root has `data-grid="off"`. Without it, the pattern that draws the
-  row lines and the path that draws the column lines are left out. Borders still show.
+- **The grid** is on unless the root has `data-grid="off"`. Without it, the grid path is left out.
+  Borders still show.
 
 The editor always shows the headings and the grid ([§4](#4-editing-in-a-browser)).
 
@@ -148,7 +169,8 @@ A diff then reads like this:
 | A cell's style changes | The cell. |
 | A column is widened | The root line, the grid path, and the `<svg>` line of that column and of each column to its right. No cell changes. |
 | A row is added at the end | The root line, the grid path, and one row number. |
-| An image view setting changes | The root line, and the heading bands or the grid lines, added or removed. No cell changes. |
+| An image view setting changes | The root line, and the shapes behind the cells: the background, and the heading bands or the grid path, added or removed. No cell changes. |
+| A row gets taller or shorter, because a value gains or loses a line break | The cell, the root line, the grid path, and every row number and cell below it, whose `y` changes. |
 | A row is inserted in the middle | Also every cell below it, whose `y` changes, the inputs block's lines for those cells, whose coordinates change, and every formula whose references move. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
@@ -156,7 +178,7 @@ A diff then reads like this:
 the sha256 of its code:
 
 ```xml
-<script data-engine="svg-sheet/0.2" data-sha256="ecda…b8e7"><![CDATA[(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.2" data-sha256="bf16…da2b"><![CDATA[(function(){…})();]]></script>
 ```
 
 **Canonical form.** The engine writes the whole file from what it read: the title, the
@@ -217,10 +239,16 @@ save the edit and move down or right, Shift+Enter and Shift+Tab move up or left,
 edit, and Ctrl+S saves it and then the file. An edit started in the cell shows in the formula bar
 as you type, and a click on the bar carries it on there.
 
+**Line breaks.** Alt+Enter (Option+Enter on a Mac) starts a new line in the cell, as in Excel, in
+the edit box or in the formula bar. The edit box grows a line at a time as you type, and the row
+grows to fit when you save the edit. The formula bar shows one line at a time; the arrow keys move
+between its lines.
+
 **Column widths.** Drag the edge between two column letters to change the width of the column to
 its left. If whole columns are selected and the column is one of them, they all take the new
-width. Double-click the edge to fit the column to its widest text, as drawn; Fit column width in
-the menu does the same for the selected columns. Row heights are fixed.
+width. Double-click the edge to fit the column to its widest line of text, as drawn; Fit column
+width in the menu does the same for the selected columns. Row heights follow the values
+([§2](#2-the-file-format)); they can't be set by hand.
 
 **Fill.** Fill copies cells, with their styles, and moves the references in their formulas
 ([§3](#3-formulas)):
@@ -285,7 +313,7 @@ node sheet.mjs recalc sheet.svg       # recompute every cell and rewrite the sta
 node sheet.mjs check sheet.svg        # exit 1 if anything is stale or not allowed
 node sheet.mjs new sheet.svg --title "Title" --cols 8 --rows 20
 node sheet.mjs upgrade sheet.svg      # replace the engine with the latest pinned release
-node sheet.mjs show sheet.svg [--inputs]   # print the values, or the inputs, as a grid
+node sheet.mjs show sheet.svg [--inputs]   # print the values, or the inputs, as a grid; a cell with line breaks takes several lines
 node sheet.mjs csv sheet.svg          # print the values as shown, as CSV
 node build.mjs [sheet.svg ...]        # rebuild and pin the engine, then upgrade the sheets
 node test.mjs                         # the tests
@@ -356,7 +384,7 @@ inputs block of a sheet from outside as you would read code.
 
 ## 7. What was verified
 
-This was checked on 2026-12-08, with Chrome 158, Firefox 161, librsvg 2.61.3 and Node 24.
+This was checked on 2026-12-09, with Chrome 158, Firefox 161, librsvg 2.61.3 and Node 24.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -365,9 +393,10 @@ total fills, four borders and an empty cell. The grid would sit 32 px lower if t
 It also opens the loan example, which shows the headings and no grid. There it reads eight pixels:
 the heading bands, a fill, two borders, and two places where a grid line would be. librsvg
 rendered every example correctly to PNG and, through cairo, to a PDF whose text can be selected.
-The screenshots and the renders were also inspected by eye.
+It also rendered the tests' sheet of line breaks, below, with every line in place. The
+screenshots and the renders were also inspected by eye.
 
-**`test.mjs`** passes all 124 of its checks:
+**`test.mjs`** passes all 141 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -407,6 +436,23 @@ The screenshots and the renders were also inspected by eye.
   behind the cells. Turning the grid off removes the grid lines from the file. The menu stays open
   while you set them, and the editor still shows the headings and the grid. The result passes
   `check`, `recalc` keeps it, and two Ctrl+Z give back the file byte for byte.
+- **Line breaks.** A sheet holds two-line cells aligned left, right and centred, and a formula
+  whose value has a blank line. `recalc` makes each row 15 px taller for each line break in its
+  tallest value, moves the rows below, and sizes the fills, borders, grid path and picture to
+  match. It writes each break as `&#10;` in a hidden `<tspan>` and the next line as a `<tspan>`
+  that many lines lower. The inputs block keeps only the formula, since typed text with line
+  breaks reads back from its cell. `check` passes the file, a second `recalc` leaves it
+  byte-identical, and `show` prints each line of a cell on its own line. In the static view in
+  Chrome, and in the editor in Chrome and Firefox, every line starts where the same text does on
+  its own in that column. In the editor in Chrome:
+  - a click low in a tall row selects that row, and a click below it the next row;
+  - Alt+Enter starts a new line, the edit box grows a line, and Enter saves both lines and grows
+    the row;
+  - F2 then Enter leaves a cell with a line break as it was;
+  - Alt+Enter works in the formula bar too;
+  - fitting a column measures a cell's longest line, not its lines end to end.
+
+  In Firefox, Alt+Enter starts a new line in the cell.
 - **Column widths and fill in Chrome:**
   - moving references for a fill: `$` on a column, a row or both, ranges with one end pinned,
     strings, template literals and properties left alone, and references moved off the sheet;
@@ -443,6 +489,8 @@ browser's own).
   puts values on the clipboard, as Excel's text format does, and Fill copies formulas.
 - **Open:** Text that runs past its column covers the cell to its right even when that cell isn't
   empty. Excel cuts it off there.
+- **Open:** The formula bar shows one line of a cell with line breaks at a time. Excel can expand
+  its bar to show them all.
 - **Open:** A preview of the image view while editing. The editor always shows the headings and
   the grid, so to see the picture, open the saved file through `<img>` or render it.
 - **Open:** Named cells. Version 0.2 has only A1 references.
@@ -451,7 +499,7 @@ browser's own).
 - **Open:** Italic, font size, text colour and alignment from the menu. Today they are a `style` or
   `data-align` edited as text.
 - **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-- **Open:** The engine adds 38.0 KB to every file; each example is 47 to 51 KB in all. A minifier that
+- **Open:** The engine adds 39.1 KB to every file; each example is 48 to 52 KB in all. A minifier that
   renames identifiers would roughly halve that.
 - **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
   exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
