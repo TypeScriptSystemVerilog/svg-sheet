@@ -69,20 +69,43 @@ is present, `build.mjs` checks that minifying left the token stream unchanged.
 ## 2. The file format
 
 A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.2"` and `data-rows`, and the image
-view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults. Each
-cell is one `<text>` element on its own line:
+view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults. The
+file holds what was typed into the cells in one place, the inputs block, and what the cells show in
+another, one `<text>` element per cell.
+
+**The inputs block** comes after the styles. It has one line for each cell whose input differs
+from what the cell shows: every formula, and every constant that a number format changes. These are
+the first lines of the loan example's:
 
 ```xml
-<text id="B6" x="100%" dx="-4" y="147" text-anchor="end" style="font-weight:bold" data-fmt="#,##0.00" data-f="=B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)">432.40</text>
+<metadata class="ss-inputs"><![CDATA[
+A9 =A8 + 1
+…
+B3 5000
+B4 0.069
+B6 =B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)
+…
+]]></metadata>
 ```
 
-This is the monthly payment in the loan example.
+- **A line** is the cell's coordinate, one space, and the input as typed: a formula starting with
+  `=`, a number, or text. Text that would otherwise read as a number or a formula starts with `'`.
+- **Nothing is escaped.** The block is a CDATA section, so `<`, `&` and quotes appear as they are,
+  as in `=IF(C5 > 10, "more than 10", "10 or less")`. Two rare cases have a rule. A line break in an
+  input continues on the next line, after a tab. A `]]>` in an input is written `]]]]><![CDATA[>`,
+  which an XML reader reads back as `]]>`.
+- **Order.** The lines come column by column, as the cells do, so a column filled down reads as a
+  run of lines.
+- **No line** means the input is the cell's content, as for the label `Months` or the input `12`.
+
+**A cell** is one `<text>` element on its own line. This is the monthly payment, B6:
+
+```xml
+<text id="B6" x="100%" dx="-4" y="147" text-anchor="end" style="font-weight:bold" data-fmt="#,##0.00">432.40</text>
+```
 
 - **`id`** is the cell's coordinate, `B6`, in A1 notation.
 - **The content** is the calculated value, formatted.
-- **`data-f`** is the cell's input: a formula starting with `=`, a number, or text. It is left out
-  when it equals the content, as for the label `Months` or the input `12`. Text that would otherwise
-  read as a number or a formula starts with `'`.
 - **`data-fmt`** is the number format: `0`, `0.00`, `#,##0.00`, `0%`, `0.0%` and the like. Without
   one, a number shows up to 10 significant digits.
 - **`class` and `style`** are ordinary SVG styling. The file's `<style class="ss-user">` block holds
@@ -121,27 +144,31 @@ A diff then reads like this:
 | Change | Lines that change |
 | --- | --- |
 | A value changes | The cell, and each cell that depends on it. |
+| A formula changes | Its line in the inputs block, and each cell whose value changes. |
 | A cell's style changes | The cell. |
 | A column is widened | The root line, the grid path, and the `<svg>` line of that column and of each column to its right. No cell changes. |
 | A row is added at the end | The root line, the grid path, and one row number. |
 | An image view setting changes | The root line, and the heading bands or the grid lines, added or removed. No cell changes. |
-| A row is inserted in the middle | Also every cell below it, whose `y` changes, and every formula whose references move. |
+| A row is inserted in the middle | Also every cell below it, whose `y` changes, the inputs block's lines for those cells, whose coordinates change, and every formula whose references move. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
 **The engine line.** The last element is the engine, minified to one line, with its version and
 the sha256 of its code:
 
 ```xml
-<script data-engine="svg-sheet/0.2" data-sha256="aebe…7bb8"><![CDATA[(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.2" data-sha256="ecda…b8e7"><![CDATA[(function(){…})();]]></script>
 ```
 
 **Canonical form.** The engine writes the whole file from what it read: the title, the
-description, the user styles, the image view settings, the column widths and the cells. Anything else is dropped. The reader
-is lenient, so a tool can add a line such as `<text id="D7" data-f="=B7 * C7"/>` anywhere in the
-file, or change a column's `width`, and `recalc` puts the file in canonical form.
+description, the user styles, the image view settings, the column widths, the inputs and the
+cells. Anything else is dropped. The reader is lenient. A tool can add a line such as
+`D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
+`recalc` makes the cell and puts the file in canonical form.
 
 **Older versions.** The engine reads a version 0.1 sheet too, whose column widths left out a 4 px
-inset on each side, and `upgrade` rewrites it as version 0.2 at the same widths. A 0.1 sheet has
+inset on each side, and `upgrade` rewrites it as version 0.2 at the same widths. Version 0.1, and
+0.2 before the inputs block, kept each input in a `data-f` attribute on its cell. The engine still
+reads that, and `upgrade` moves the inputs into the block. A 0.1 sheet has
 no image view settings, so it gets the defaults, and its picture loses the headings. To keep them,
 turn them on in the menu, or add `data-headings="on"` to the root and run `recalc`.
 
@@ -267,7 +294,8 @@ node test.mjs                         # the tests
 `check` reads a sheet without running its script. It fails when one of these is true:
 
 - the engine line is missing, or is not a pinned release;
-- there is another script element;
+- there is another script element. Text in a well-formed inputs block, such as `<script` inside a
+  formula's string, is not an element and doesn't count;
 - a static value is stale, or the file is not in canonical form, which also catches event
   attributes and extra elements; the message names the cell;
 - a style could load a file (`url(`, `@import`, `image-set` and the like);
@@ -276,7 +304,7 @@ node test.mjs                         # the tests
 `recalc` refuses a sheet whose engine is not pinned. `upgrade` replaces that engine, so run it only
 after reading the sheet's formulas.
 
-**For a tool or an agent.** Edit the `data-f` attributes as text. You can't run the embedded
+**For a tool or an agent.** Edit the inputs block as text. You can't run the embedded
 script, so run `recalc` to bring the static values up to date, and `check` before you commit a
 sheet. For a sheet from outside, run `check` before anyone opens it in a browser.
 
@@ -324,7 +352,7 @@ and could read all of it.
 With a pinned engine, formulas are the remaining risk, and the sandbox keeps them off the network.
 Formulas are still code, though. A formula can make other cells show values that their own
 formulas don't give, for example by replacing a built-in function inside the worker. Read the
-`data-f` lines of a sheet from outside as you would read code.
+inputs block of a sheet from outside as you would read code.
 
 ## 7. What was verified
 
@@ -339,7 +367,7 @@ the heading bands, a fill, two borders, and two places where a grid line would b
 rendered every example correctly to PNG and, through cairo, to a PDF whose text can be selected.
 The screenshots and the renders were also inspected by eye.
 
-**`test.mjs`** passes all 114 of its checks:
+**`test.mjs`** passes all 124 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -347,7 +375,14 @@ The screenshots and the renders were also inspected by eye.
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.2 at the same column widths.
+  moves it to 0.2 at the same column widths, with its `data-f` inputs in the block.
+- **The inputs block.** No example has a `data-f`, and the tour's block holds its formulas
+  unescaped. `recalc` makes cells of lines a tool added to the block, with or without the space,
+  and `check` passes the result. `check` fails a block whose CDATA ends early, followed by a
+  script. In Chrome and Firefox, inputs holding `]]>`, `<script>`, `&&`, quotes, tabs and line
+  breaks come back from the block as typed, with their values, and the page still has one script
+  element. In Chrome, the block holds them with no escaping, `check` passes the file, and `recalc`
+  leaves it byte-identical.
 - **Editing in Chrome, from `file://`,** with real mouse and key events:
   - the engine's first recalculation gives the file byte for byte;
   - typing into a quantity recalculates every total;
@@ -363,7 +398,7 @@ The screenshots and the renders were also inspected by eye.
   - pasting Excel-style text (a quoted tab, `1,234.5`, `12.5%`) fills cells and grows the sheet;
   - Export CSV downloads what `csv` prints;
   - Download a copy saves what the engine writes, the copy passes `check`, and its diff touches
-    only cell lines and the lines that size the sheet;
+    only cell lines, inputs block lines and the lines that size the sheet;
   - the toolbar has no Save button; Save as… asks for a file once, and the menu's Save and Ctrl+S
     then write to it again. A stand-in for the file picker recorded what was written, because the
     real picker needs a person.
@@ -416,7 +451,7 @@ browser's own).
 - **Open:** Italic, font size, text colour and alignment from the menu. Today they are a `style` or
   `data-align` edited as text.
 - **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-- **Open:** The engine adds 37.1 KB to every file; each example is 46 to 50 KB in all. A minifier that
+- **Open:** The engine adds 38.0 KB to every file; each example is 47 to 51 KB in all. A minifier that
   renames identifiers would roughly halve that.
 - **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
   exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.

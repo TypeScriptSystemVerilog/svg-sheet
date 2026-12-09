@@ -53,15 +53,45 @@
       const k = /^col-([A-Z]{1,2})$/.exec(el.id || '');
       if (k) m.widths[colIndex(k[1])] = el.hasAttribute('width') ? +el.getAttribute('width') + inset : WIDTH;
     }
+    let inputs = {};
+    for (const el of root.querySelectorAll('metadata.ss-inputs')) inputs = { ...inputs, ...readInputs(el.textContent) };
     for (const el of root.querySelectorAll('text[id]')) {
       if (!CELL.test(el.id)) continue;
-      const c = { input: el.hasAttribute('data-f') ? el.getAttribute('data-f') : el.textContent };
+      // Before the inputs block, a cell's input was its data-f attribute.
+      const c = { input: el.id in inputs ? inputs[el.id] : el.hasAttribute('data-f') ? el.getAttribute('data-f') : el.textContent };
       for (const [a, k] of ATTRS) if (el.hasAttribute(a)) c[k] = el.getAttribute(a);
       if (c.bg !== undefined) c.bg = COLOR.test(c.bg.toLowerCase()) ? c.bg.toLowerCase() : undefined;
       if (c.border !== undefined) c.border = sides(c.border);
       m.cells[el.id] = c;
     }
+    for (const [id, input] of Object.entries(inputs)) if (!m.cells[id] && input) m.cells[id] = { input };
     return m;
+  }
+
+  // ---- the inputs block -------------------------------------------------------------------------
+  // What was typed into each cell whose input differs from what it shows: every formula, and a
+  // constant that a number format or a leading ' changes. One line per cell, "B6 =B3 * B4", in a
+  // CDATA section, so nothing needs escaping. A line break in an input continues on a line that
+  // starts with a tab, and the CDATA end marker in one is split across two CDATA sections, which
+  // the XML reader joins back. The reader also takes "B6=B3 * B4", with no space before = or '.
+
+  function readInputs(text) {
+    const out = {};
+    let last = null;
+    for (const line of text.split('\n')) {
+      const m = /^([A-Z]{1,2}[1-9][0-9]{0,4})(?: |(?=[='])|$)(.*)$/.exec(line);
+      if (m && CELL.test(m[1])) out[last = m[1]] = m[2];
+      else if (line[0] === '\t' && last) out[last] += '\n' + line.slice(1);
+      else last = null;
+    }
+    return out;
+  }
+
+  function inputsBlock(entries) {
+    if (!entries.length) return [];
+    const end = ']]' + '>';
+    const line = ([id, s]) => id + ' ' + strip(s).replace(/\r\n?/g, '\n').replace(/\n/g, '\n\t').split(end).join(']]' + end + '<![CDATA[>');
+    return ['<metadata class="ss-inputs"><![CDATA[', ...entries.map(line), end + '</metadata>'];
   }
 
   function parse(text) {
@@ -209,6 +239,7 @@
     if (m.desc) out.push(`<desc>${escText(m.desc)}</desc>`);
     out.push(`<style class="ss-base">${BASE_CSS}</style>`);
     if (m.css) out.push(`<style class="ss-user">`, escText(m.css).replace(/&#10;/g, '\n'), '</style>');
+    out.push(...inputsBlock(ids.map(id => [id, m.cells[id].input]).filter(([id, s]) => s !== display(vals[id], m.cells[id].fmt))));
     if (grid) out.push(`<defs><pattern id="ss-rows" width="8" height="${ROW}" patternUnits="userSpaceOnUse"><path class="ss-line" d="M0 ${ROW - 0.5}H8"/></pattern></defs>`);
     out.push(`<rect class="ss-bg"${at} width="100%" height="100%"/>`);
     if (heads) out.push(`<rect class="ss-head" width="100%" height="${ROW}"/>`, `<rect class="ss-head" width="${GUTTER}" height="100%"/>`);
@@ -250,7 +281,6 @@
     if (align === 'r') s += ' text-anchor="end"';
     if (align === 'c') s += ' text-anchor="middle"';
     for (const [a, k] of ATTRS) if (c[k] !== undefined) s += ` ${a}="${esc(c[k])}"`;
-    if (c.input !== text) s += ` data-f="${esc(c.input)}"`;
     return `${s}>${escText(text)}</text>`;
   }
 

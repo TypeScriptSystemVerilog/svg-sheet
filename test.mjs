@@ -33,6 +33,9 @@ const cli = (...args) => {
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // A sheet's text without its base style and its engine, whose code names every class the engine writes.
+// Inputs that need escaping in an attribute or in JSON, and what they give.
+const TRICKY = [['G4', '="a]]>b"'], ['G5', '="<script>alert(1)</script>"'], ['G6', '=1 < 2 && "x" + \'y\''], ['G7', '=`two\nlines\n\tindented`'], ['G8', "'=not a formula"]];
+const TRICKY_VALUES = ['a]]>b', '<script>alert(1)</script>', 'xy', 'two\nlines\n\tindented', '=not a formula'];
 const sheetPart = t => t.split('\n').filter(l => !l.startsWith('<script') && !l.startsWith('<style class="ss-base">')).join('\n');
 const q = JSON.stringify;
 let failed = 0, passed = 0;
@@ -131,7 +134,7 @@ console.log('# command line');
 }
 {
   const f = copy('formula.svg');
-  edit(f, 'data-f="=D4 / $D$9"', 'data-f="=D4 / $D$9 * 2"');
+  edit(f, '\nE4 =D4 / $D$9\n', '\nE4 =D4 / $D$9 * 2\n');
   const r = cli('check', f);
   ok('check fails a formula edited without recalc', r.status === 1 && r.out.includes('id="E4"'), r.out);
 }
@@ -170,6 +173,22 @@ console.log('# command line');
   ok('check fails a style that could load a file', r.status === 1 && r.out.includes('a style could load something'), r.out);
 }
 {
+  // The inputs block: formulas as typed, and the lines a tool may add to it.
+  const tour = read(path.join(HERE, 'examples/formula-tour.svg'));
+  ok('the examples keep their inputs in the block, unescaped, and no data-f', EXAMPLES.every(n => !sheetPart(read(path.join(HERE, 'examples', n))).includes('data-f=')) &&
+     tour.includes('\nC9 =IF(C5 > 10, "more than 10", "10 or less")\n') && tour.includes('\nC7 =D4_H4.filter(x => x > 2).join(" + ")\n'));
+  const f = copy('added.svg');
+  edit(f, '\n]]></metadata>\n', '\nD13 =D12 * 2\nD14=D13 / 4\n]]></metadata>\n');
+  let r = cli('recalc', f);
+  const now = read(f);
+  ok('recalc makes cells of lines a tool added to the block, with or without a space before =',
+     r.status === 0 && /<text id="D13"[^>]*>2428\.76628<\/text>/.test(now) && /<text id="D14"[^>]*>607\.19157<\/text>/.test(now) && now.includes('\nD14 =D13 / 4\n') && cli('check', f).status === 0, r.out);
+  const g = copy('early.svg');
+  edit(g, '\nE4 =D4 / $D$9\n', '\nE4 =D4 / $D$9]]><script>alert(1)</script><![CDATA[\n');
+  r = cli('check', g);
+  ok('check fails a script after a CDATA end in the block', r.status === 1 && r.out.includes('besides the engine line'), r.out);
+}
+{
   const f = path.join(tmp, 'new.svg');
   let r = cli('new', f, '--title', 'Scratch', '--cols', '4', '--rows', '6');
   r = r.status ? r : cli('check', f);
@@ -188,7 +207,8 @@ console.log('# command line');
   r = cli('upgrade', f);
   const now = read(f);
   ok('upgrade moves it to 0.2 and keeps its column widths and values', r.status === 0 && now.includes('data-sheet="svg-sheet/0.2"') &&
-     now.includes('<svg class="ss-col" id="col-B" x="152" width="80">') && now.includes('data-f="=B1 * 2">80</text>') && cli('check', f).status === 0, r.out);
+     now.includes('<svg class="ss-col" id="col-B" x="152" width="80">') && now.includes('\nB2 =B1 * 2\n') && /<text id="B2"[^>]*>80<\/text>/.test(now) &&
+     !sheetPart(now).includes('data-f=') && cli('check', f).status === 0, r.out);
 }
 
 // ---- the static view, in Chrome ---------------------------------------------------------------------
@@ -424,7 +444,7 @@ console.log('# editing in Chrome');
     if (await waitFile(saved)) {
       const s = read(saved);
       const r = cli('check', saved);
-      const ids = [...new Set(changed(original, s).map(l => /<text id="([A-Z]+\d+)"/.exec(l)?.[1] ?? `not a cell: ${l.slice(0, 70)}`))];
+      const ids = [...new Set(changed(original, s).map(l => /<text id="([A-Z]+\d+)"|^([A-Z]+\d+) /.exec(l)?.slice(1).find(Boolean) ?? `not a cell: ${l.slice(0, 70)}`))];
       ok('Download a copy saves what the engine writes, and it passes check', s === await page.eval('SvgSheet.text()') && r.status === 0, r.out);
       ok(`its diff touches only cell lines and the lines that size the sheet (${ids.filter(x => /^[A-Z]+\d+$/.test(x)).length} cells)`,
          ids.every(x => /^[A-Z]+\d+$/.test(x) || /^not a cell: (<svg xmlns|<path class="ss-line"|<text class="ss-hd"|<svg class="ss-col")/.test(x)), ids.join('\n'));
@@ -492,6 +512,21 @@ console.log('# image view in Chrome');
     await d.idle();
     await d.click('.mb');
     ok('and a second Ctrl+Z the headings, with the menu showing it', (await page.eval('SvgSheet.text()')) === original && await boxes() === 'headings=false,grid=true', await boxes());
+    await page.eval(`SvgSheet.commit(${JSON.stringify(TRICKY)}).then(() => 1)`);
+    const t = await page.eval('SvgSheet.text()');
+    const back = await page.eval(`(c => ${JSON.stringify(TRICKY.map(([id]) => id))}.map(id => c[id].input))(SvgSheet.parse(SvgSheet.text()).cells)`);
+    const vals = await page.eval(`(v => ${JSON.stringify(TRICKY.map(([id]) => id))}.map(id => v[id]))(SvgSheet.values())`);
+    ok('inputs with ]]>, <script>, &&, quotes, tabs and line breaks come back from the block as typed', same(back, TRICKY.map(([, s]) => s)), JSON.stringify(back));
+    ok('and give their values', same(vals, TRICKY_VALUES), JSON.stringify(vals));
+    ok('the block holds them with no escaping: a split CDATA for ]]>, a tab for a continued line',
+       t.includes('\nG4 ="a]]]]><![CDATA[>b"\n') && t.includes('\nG5 ="<script>alert(1)</script>"\n') && t.includes('\nG7 =`two\n\tlines\n\t\tindented`\n'), /<metadata[\s\S]*?<\/metadata>/.exec(t)?.[0]);
+    ok('and the page still has one script element, the engine', await page.eval(`document.getElementsByTagNameNS('*', 'script').length`) === 1);
+    const h = path.join(tmp, 'tricky.svg');
+    fs.writeFileSync(h, t);
+    let r2 = cli('check', h);
+    ok('check passes them: <script> inside the block is text', r2.status === 0, r2.out);
+    r2 = cli('recalc', h);
+    ok('and recalc leaves the file byte-identical', r2.status === 0 && read(h) === t, r2.out);
   } finally {
     await browser.close();
   }
@@ -793,6 +828,12 @@ console.log('# Firefox');
          pic.includes(' data-headings="on" data-grid="off" ') && !/ss-line|ss-rows/.test(sheetPart(pic)) &&
          await ff.eval(`document.querySelectorAll('.ss-head').length + ',' + document.querySelectorAll('path.ss-line').length`) === '2,2');
       await ff.keys([{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }]);
+      await ff.eval(`SvgSheet.commit(${JSON.stringify(TRICKY)}).then(() => 1)`);
+      const ids = JSON.stringify(TRICKY.map(([id]) => id));
+      const typed = await ff.eval(`(c => ${ids}.map(id => c[id].input))(SvgSheet.parse(SvgSheet.text()).cells)`);
+      const gave = await ff.eval(`(v => ${ids}.map(id => v[id]))(SvgSheet.values())`);
+      ok('inputs with ]]>, <script>, &&, quotes, tabs and line breaks come back from the block as typed, with their values, and no script element is added',
+         same(typed, TRICKY.map(([, x]) => x)) && same(gave, TRICKY_VALUES) && await ff.eval(`document.getElementsByTagNameNS('*', 'script').length`) === 1, JSON.stringify([typed, gave]));
       const control = await ff.eval(`fetch(${q(c.url + 'control')}).then(() => 'reached', e => String(e))`);
       await ff.eval(`SvgSheet.commit(${q(escapes(c.url).slice(0, 5))}).then(() => 1)`);
       await sleep(2000);
