@@ -63,6 +63,7 @@ Each example shows a few things, so none has to show everything.
 | `test.mjs` | The tests ([§7](#7-what-was-verified)). |
 | `examples/` | The example sheets ([Examples](#examples)). |
 | `tools/render-librsvg.py` | Renders a sheet to PNG and PDF with librsvg, to check the static view outside a browser. |
+| `scripts/check-dco.sh`, `.github/workflows/dco.yml` | The check that every commit in a pull request is signed off ([CONTRIBUTING.md](CONTRIBUTING.md)). |
 
 The command line needs Node 22 or later and Chrome or Chromium. The tests also use Firefox if it is
 installed. Nothing needs `npm install`. The one development dependency, acorn, is optional: when it
@@ -536,6 +537,10 @@ browser's own).
   its bar to show them all.
 - **Open:** A preview of the image view while editing. The editor always shows the headings and
   the grid, so to see the picture, open the saved file through `<img>` or render it.
+- **Open:** The engine inside each sheet carries no licence notice, so a sheet passed on carries
+  neither the licence nor `NOTICE`. A one-line comment at the top of the minified engine, naming
+  the copyright holder, the Apache License 2.0 and this repository, would fix that. It changes the
+  engine's bytes, so it needs version 0.3.
 - **Open:** Named cells. Version 0.2 has only A1 references.
 - **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
   clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
@@ -552,4 +557,5 @@ browser's own).
 
 ## License
 
-MIT; see [LICENSE](LICENSE).
+[Apache License 2.0](LICENSE); see also [NOTICE](NOTICE). To contribute, see
+[CONTRIBUTING.md](CONTRIBUTING.md): every commit needs a Developer Certificate of Origin sign-off.
