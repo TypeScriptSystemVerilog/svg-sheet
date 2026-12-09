@@ -537,10 +537,10 @@ browser's own).
   its bar to show them all.
 - **Open:** A preview of the image view while editing. The editor always shows the headings and
   the grid, so to see the picture, open the saved file through `<img>` or render it.
-- **Open:** The engine inside each sheet carries no licence notice, so a sheet passed on carries
-  neither the licence nor `NOTICE`. A one-line comment at the top of the minified engine, naming
-  the copyright holder, the Apache License 2.0 and this repository, would fix that. It changes the
-  engine's bytes, so it needs version 0.3.
+- **Open:** The engine inside each sheet carries no licence notice, so a sheet passed on doesn't
+  carry the licence with it. A one-line comment at the top of the minified engine, naming the
+  Apache License 2.0 and this repository, would fix that. It changes the engine's bytes, so it
+  needs version 0.3.
 - **Open:** Named cells. Version 0.2 has only A1 references.
 - **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
   clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
@@ -557,5 +557,5 @@ browser's own).
 
 ## License
 
-[Apache License 2.0](LICENSE); see also [NOTICE](NOTICE). To contribute, see
-[CONTRIBUTING.md](CONTRIBUTING.md): every commit needs a Developer Certificate of Origin sign-off.
+[Apache License 2.0](LICENSE). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md): every commit
+needs a Developer Certificate of Origin sign-off.
