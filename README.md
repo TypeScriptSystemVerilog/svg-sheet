@@ -17,7 +17,7 @@ tools and agents can edit a sheet as text.
 Blue numbers are inputs, and every other number is a formula. To edit a sheet, download it and open
 it from disk in a browser. The [examples](#examples) below show the rest of what a sheet can do.
 
-This is version 0.2. It is young: the file format may still change between versions, but every
+This is version 0.3. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 ## Contents
@@ -55,7 +55,7 @@ Each example shows a few things, so none has to show everything.
 | File | What it is |
 | --- | --- |
 | `engine.js` | The engine's source: the parser, the sandboxed evaluator, the canonical writer and the editing layer with its menu. |
-| `build.mjs` | The build step. It minifies `engine.js` to one line in `releases/<version>.min.js` and pins its sha256 in `releases.json`. Given sheets, it also puts the new engine into them. |
+| `build.mjs` | The build step. It minifies `engine.js` to one line in `releases/<version>.min.js`, keeping the licence notice, and pins its sha256 in `releases.json`. Given sheets, it also puts the new engine into them. |
 | `releases.json`, `releases/` | The pinned engine releases. `check` accepts only these. |
 | `sheet.mjs` | The command line: `recalc`, `check`, `new`, `upgrade`, `show` and `csv` ([§5](#5-commands)). |
 | `chrome.mjs` | A small driver for headless Chrome over the DevTools protocol, with no dependencies. The command line and the tests use it. |
@@ -71,7 +71,7 @@ is present, `build.mjs` checks that minifying left the token stream unchanged.
 
 ## 2. The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.2"` and `data-rows`, and the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.3"` and `data-rows`, and the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults. The
 file has three parts, in this order, after the title and description:
 
@@ -210,11 +210,16 @@ A diff then reads like this:
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
 **The engine line.** The last element is the engine, minified to one line, with its version and
-the sha256 of its code:
+the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.2" data-sha256="946f…078d"><![CDATA[(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.3" data-sha256="7514…8a3a"><![CDATA[/*! svg-sheet engine 0.3 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
+
+A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
+disclaimer of warranty too. The notice covers the engine only: the sheet's own content is its
+author's. The sha256 covers the notice, so `check` fails a sheet whose notice was changed or
+removed.
 
 **Canonical form.** The engine writes the whole file from what it read: the title, the
 description, the user styles, the image view settings, the column widths, the inputs and the
@@ -222,8 +227,10 @@ cells. It writes the table from the values. Anything else is dropped. The reader
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** The engine reads a version 0.1 sheet too, whose column widths left out a 4 px
-inset on each side, and `upgrade` rewrites it as version 0.2 at the same widths. Version 0.1, and
+**Older versions.** A version 0.2 sheet differs from a 0.3 one only in having no licence notice,
+so `upgrade` changes its root line and its engine line and nothing else. The engine reads a
+version 0.1 sheet too, whose column widths left out a 4 px inset on each side, and `upgrade`
+rewrites it at the same widths. Version 0.1, and
 0.2 before the inputs block, kept each input in a `data-f` attribute on its cell. The engine still
 reads that, and `upgrade` moves the inputs into the block. A 0.1 sheet has
 no image view settings, so it gets the defaults, and its picture loses the headings. To keep them,
@@ -431,7 +438,7 @@ rendered every example correctly to PNG and, through cairo, to a PDF whose text 
 It also rendered the tests' sheet of line breaks, below, with every line in place. The
 screenshots and the renders were also inspected by eye.
 
-**`test.mjs`** passes all 149 of its checks:
+**`test.mjs`** passes all 152 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -439,7 +446,11 @@ screenshots and the renders were also inspected by eye.
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.2 at the same column widths, with its `data-f` inputs in the block.
+  moves it to 0.3 at the same column widths, with its `data-f` inputs in the block. Every
+  example's engine starts with the licence notice. A 0.2 sheet, which has no notice,
+  recalculates with the 0.2 engine and passes `check`. `upgrade` moves it to 0.3, changing only
+  its root line and engine line, and the budget's 0.2 form upgrades to today's budget byte for
+  byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -537,17 +548,13 @@ browser's own).
   its bar to show them all.
 - **Open:** A preview of the image view while editing. The editor always shows the headings and
   the grid, so to see the picture, open the saved file through `<img>` or render it.
-- **Open:** The engine inside each sheet carries no licence notice, so a sheet passed on doesn't
-  carry the licence with it. A one-line comment at the top of the minified engine, naming the
-  Apache License 2.0 and this repository, would fix that. It changes the engine's bytes, so it
-  needs version 0.3.
-- **Open:** Named cells. Version 0.2 has only A1 references.
+- **Open:** Named cells. Version 0.3 has only A1 references.
 - **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
   clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
 - **Open:** Italic, font size, text colour and alignment from the menu. Today they are a `style` or
   `data-align` edited as text.
 - **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-- **Open:** The engine adds 39.9 KB to every file; each example is 50 to 53 KB in all. A minifier that
+- **Open:** The engine adds 40.1 KB to every file; each example is 50 to 54 KB in all. A minifier that
   renames identifiers would roughly halve that.
 - **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
   exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.

@@ -21,6 +21,8 @@ const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsW
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const read = f => fs.readFileSync(f, 'utf8');
+// The version engine.js builds, which the examples carry, such as svg-sheet/0.3.
+const CURRENT = 'svg-sheet/' + /const VERSION = '([0-9.]+)';/.exec(read(path.join(HERE, 'engine.js')))[1];
 const copy = (name, dir = tmp, from = EXAMPLE) => { const f = path.join(dir, name); fs.copyFileSync(from, f); return f; };
 const edit = (f, from, to) => {
   const s = read(f), t = s.replace(from, to);
@@ -118,7 +120,7 @@ console.log('# command line');
     r = cli('recalc', g);
     const again = r.status === 0 && read(g) === was;
     r = cli('check', g);
-    ok(`examples/${name}: recalc leaves it byte-identical, and check passes it`, again && r.status === 0 && /ok \(svg-sheet\/0\.2\)/.test(r.out), r.out);
+    ok(`examples/${name}: recalc leaves it byte-identical, and check passes it`, again && r.status === 0 && r.out.includes(`ok (${CURRENT})`), r.out);
   }
   r = cli('csv', f);
   ok('csv prints the values as shown', r.status === 0 && r.stdout.startsWith('Home office budget,,,,\r\n') && r.stdout.includes('\r\nTotal,,,"1,214.38",\r\n'), r.out.slice(0, 300));
@@ -146,7 +148,7 @@ console.log('# command line');
   const code = /<!\[CDATA\[(.*)\]\]><\/script>/.exec(read(f))[1];
   edit(f, /data-sha256="[0-9a-f]{64}"/, `data-sha256="${sha256(code)}"`);
   r = cli('check', f);
-  ok('and one whose data-sha256 was changed to match', r.status === 1 && r.out.includes('is not the pinned build of svg-sheet/0.2'), r.out);
+  ok('and one whose data-sha256 was changed to match', r.status === 1 && r.out.includes(`is not the pinned build of ${CURRENT}`), r.out);
   r = cli('recalc', f);
   ok('recalc refuses to run it', r.status === 2 && r.out.includes('run upgrade'), r.out);
   r = cli('upgrade', f);
@@ -227,9 +229,25 @@ console.log('# command line');
   ok('a 0.1 sheet is recalculated by the 0.1 engine', r.status === 0 && old.includes('data-sheet="svg-sheet/0.1"') && old.includes('<svg class="ss-col" id="col-B" x="156" width="72">'), r.out);
   r = cli('upgrade', f);
   const now = read(f);
-  ok('upgrade moves it to 0.2 and keeps its column widths and values', r.status === 0 && now.includes('data-sheet="svg-sheet/0.2"') &&
+  ok(`upgrade moves it to ${CURRENT.split('/')[1]} and keeps its column widths and values`, r.status === 0 && now.includes(`data-sheet="${CURRENT}"`) &&
      now.includes('<svg class="ss-col" id="col-B" x="152" width="80">') && now.includes('\nB2 =B1 * 2\n') && /<text id="B2"[^>]*>80<\/text>/.test(now) &&
      !sheetPart(now).includes('data-f=') && cli('check', f).status === 0, r.out);
+}
+{
+  // The licence notice, and a sheet written by 0.2, the release before it.
+  const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
+  ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
+  const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/0.2'];
+  const line = `<script data-engine="svg-sheet/0.2" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases/0.2.min.js'))}]]></script>`;
+  const f = copy('v02.svg');
+  fs.writeFileSync(f, read(f).split('\n').map(l => l.startsWith('<script') ? line : l).join('\n'));
+  let r = cli('recalc', f);
+  const was = read(f);
+  ok('a 0.2 sheet, with no notice, recalculates with the 0.2 engine and still passes check',
+     r.status === 0 && was.includes('data-sheet="svg-sheet/0.2"') && !was.includes('/*!') && cli('check', f).status === 0, r.out);
+  r = cli('upgrade', f);
+  ok(`upgrade moves it to ${CURRENT.split('/')[1]}, changing only the root line and the engine line, and gives the budget byte for byte`,
+     r.status === 0 && read(f) === read(EXAMPLE) && changed(was, read(f)).length === 4, r.out + changed(was, read(f)).map(l => l.slice(0, 80)).join('\n'));
 }
 
 // ---- the static view, in Chrome ---------------------------------------------------------------------

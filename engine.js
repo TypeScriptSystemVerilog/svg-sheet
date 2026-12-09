@@ -3,9 +3,12 @@
 // README.md describes the format. build.mjs minifies this file to one line and pins its sha256.
 // Style rules, so that build.mjs's minifier stays simple: end every statement with a semicolon,
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
+// The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
+// build.mjs refuses a notice that doesn't name VERSION.
+/*! svg-sheet engine 0.3 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.2';
+  const VERSION = '0.3';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const ROW = 22, LINE = 15, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, LIMIT_MS = 3000;
