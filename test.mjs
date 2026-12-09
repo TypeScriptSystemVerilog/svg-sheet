@@ -34,8 +34,8 @@ const cli = (...args) => {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // A sheet's text without its base style and its engine, whose code names every class the engine writes.
 // Inputs that need escaping in an attribute or in JSON, and what they give.
-const TRICKY = [['G4', '="a]]>b"'], ['G5', '="<script>alert(1)</script>"'], ['G6', '=1 < 2 && "x" + \'y\''], ['G7', '=`two\nlines\n\tindented`'], ['G8', "'=not a formula"]];
-const TRICKY_VALUES = ['a]]>b', '<script>alert(1)</script>', 'xy', 'two\nlines\n\tindented', '=not a formula'];
+const TRICKY = [['G4', '="a]]>b"'], ['G5', '="<script>alert(1)</script>"'], ['G6', '=1 < 2 && "x" + \'y\''], ['G7', '=`two\nlines\n\tindented`'], ['G8', "'=not a formula"], ['G9', "'a | b"]];
+const TRICKY_VALUES = ['a]]>b', '<script>alert(1)</script>', 'xy', 'two\nlines\n\tindented', '=not a formula', 'a | b'];
 const sheetPart = t => t.split('\n').filter(l => !l.startsWith('<script') && !l.startsWith('<style class="ss-base">')).join('\n');
 const q = JSON.stringify;
 let failed = 0, passed = 0;
@@ -178,7 +178,7 @@ console.log('# command line');
   ok('the examples keep their inputs in the block, unescaped, and no data-f', EXAMPLES.every(n => !sheetPart(read(path.join(HERE, 'examples', n))).includes('data-f=')) &&
      tour.includes('\nC9 =IF(C5 > 10, "more than 10", "10 or less")\n') && tour.includes('\nC7 =D4_H4.filter(x => x > 2).join(" + ")\n'));
   const f = copy('added.svg');
-  edit(f, '\n]]></metadata>\n', '\nD13 =D12 * 2\nD14=D13 / 4\n]]></metadata>\n');
+  edit(f, /(<metadata class="ss-inputs">[\s\S]*?)\n\]\]><\/metadata>\n/, '$1\nD13 =D12 * 2\nD14=D13 / 4\n]]></metadata>\n');
   let r = cli('recalc', f);
   const now = read(f);
   ok('recalc makes cells of lines a tool added to the block, with or without a space before =',
@@ -189,10 +189,31 @@ console.log('# command line');
   ok('check fails a script after a CDATA end in the block', r.status === 1 && r.out.includes('besides the engine line'), r.out);
 }
 {
+  // The table: the values as shown, in two dimensions, before anything else.
+  const t = read(EXAMPLE);
+  ok('the budget opens with a markdown table of its values under the column letters and beside the row numbers',
+     t.includes('\n<metadata class="ss-table"><![CDATA[\n| | A | B | C | D | E |\n|---|---|---|---|---|---|\n| 1 | Home office budget | | | | |\n') &&
+     t.includes('\n| 10 | Discount on orders over $1,000 | 10% | | -124.65 | |\n| 11 | Sales tax | 8.25% | | 92.55 | |\n| 12 | Total | | | 1,214.38 | |\n]]></metadata>\n'));
+  ok('in every example the table comes straight after the title and description, then the inputs block, then the styles',
+     EXAMPLES.every(n => { const l = read(path.join(HERE, 'examples', n)).split('\n'), i = s => l.findIndex(x => x.startsWith(s));
+       return i('<desc>') + 1 === i('<metadata class="ss-table">') && i('<metadata class="ss-table">') < i('<metadata class="ss-inputs">') && i('<metadata class="ss-inputs">') < i('<style class="ss-base">'); }));
+  const f = copy('stale-table.svg');
+  edit(f, '| 12 | Total | | | 1,214.38 | |', '| 12 | Total | | | 1,214.39 | |');
+  let r = cli('check', f);
+  ok('check fails a table row that doesn\'t match the values, and names the row', r.status === 1 && r.out.includes('row 12 of the table'), r.out);
+  r = cli('recalc', f);
+  ok('and recalc writes it back', r.status === 0 && read(f) === t, r.out);
+  const g = copy('early-table.svg');
+  edit(g, '| 12 | Total | | | 1,214.38 | |', '| 12 | Total | | | 1,214.38 | |]]><script>alert(1)</script><![CDATA[');
+  r = cli('check', g);
+  ok('check fails a script after a CDATA end in the table', r.status === 1 && r.out.includes('besides the engine line'), r.out);
+}
+{
   const f = path.join(tmp, 'new.svg');
   let r = cli('new', f, '--title', 'Scratch', '--cols', '4', '--rows', '6');
   r = r.status ? r : cli('check', f);
-  ok('new makes a sheet that passes check', r.status === 0 && read(f).includes('data-rows="6"') && read(f).includes('id="col-D" x="272" width="80"'), r.out);
+  ok('new makes a sheet that passes check, with no table while nothing shows', r.status === 0 && read(f).includes('data-rows="6"') && read(f).includes('id="col-D" x="272" width="80"') &&
+     !sheetPart(read(f)).includes('ss-table'), r.out);
 }
 {
   // A sheet written by version 0.1, whose columns were inset by 4 px on each side.
@@ -450,8 +471,9 @@ console.log('# editing in Chrome');
       const r = cli('check', saved);
       const ids = [...new Set(changed(original, s).map(l => /<text id="([A-Z]+\d+)"|^([A-Z]+\d+) /.exec(l)?.slice(1).find(Boolean) ?? `not a cell: ${l.slice(0, 70)}`))];
       ok('Download a copy saves what the engine writes, and it passes check', s === await page.eval('SvgSheet.text()') && r.status === 0, r.out);
-      ok(`its diff touches only cell lines and the lines that size the sheet (${ids.filter(x => /^[A-Z]+\d+$/.test(x)).length} cells)`,
-         ids.every(x => /^[A-Z]+\d+$/.test(x) || /^not a cell: (<svg xmlns|<path class="ss-line"|<text class="ss-hd"|<svg class="ss-col")/.test(x)), ids.join('\n'));
+      // The paste reached two new columns, so the table's every row gains two cells.
+      ok(`its diff touches only cell lines, the table, and the lines that size the sheet (${ids.filter(x => /^[A-Z]+\d+$/.test(x)).length} cells)`,
+         ids.every(x => /^[A-Z]+\d+$/.test(x) || /^not a cell: (<svg xmlns|<path class="ss-line"|<text class="ss-hd"|<svg class="ss-col"|\|)/.test(x)), ids.join('\n'));
     } else ok('Download a copy saves the file', false, fs.readdirSync(downloads).join(', '));
 
     // The real picker needs a person; this stands in for it with a handle that records what is written.
@@ -523,8 +545,12 @@ console.log('# image view in Chrome');
     ok('inputs with ]]>, <script>, &&, quotes, tabs and line breaks come back from the block as typed', same(back, TRICKY.map(([, s]) => s)), JSON.stringify(back));
     ok('and give their values', same(vals, TRICKY_VALUES), JSON.stringify(vals));
     ok('the block holds them with no escaping: a split CDATA for ]]>, a tab for a continued line',
-       t.includes('\nG4 ="a]]]]><![CDATA[>b"\n') && t.includes('\nG5 ="<script>alert(1)</script>"\n') && t.includes('\nG7 =`two\n\tlines\n\t\tindented`\n'), /<metadata[\s\S]*?<\/metadata>/.exec(t)?.[0]);
+       t.includes('\nG4 ="a]]]]><![CDATA[>b"\n') && t.includes('\nG5 ="<script>alert(1)</script>"\n') && t.includes('\nG7 =`two\n\tlines\n\t\tindented`\n'), /<metadata class="ss-inputs">[\s\S]*?<\/metadata>/.exec(t)?.[0]);
     ok('and the page still has one script element, the engine', await page.eval(`document.getElementsByTagNameNS('*', 'script').length`) === 1);
+    const row = r => t.split('\n').find(l => l.startsWith(`| ${r} |`)) ?? '';
+    ok('the table shows their values: ]]> split, <script> as text, a line break as <br>, | as \\|',
+       row(4).endsWith('| a]]]]><![CDATA[>b |') && row(5).endsWith('| <script>alert(1)</script> |') && row(7).endsWith('| two<br>lines<br>\tindented |') &&
+       row(8).endsWith('| =not a formula |') && row(9).endsWith('| a \\| b |'), [4, 5, 6, 7, 8, 9].map(row).join('\n'));
     const h = path.join(tmp, 'tricky.svg');
     fs.writeFileSync(h, t);
     let r2 = cli('check', h);
@@ -573,8 +599,10 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
      line('C2').startsWith('<rect y="44" width="100%" height="37" fill="#fff2cc"/><line class="ss-bd" x1="-1" x2="100%" y1="80.5" y2="80.5"/>') &&
      t.includes('<path class="ss-line" d="M0 21.5H352M0 43.5H352M0 80.5H352M0 132.5H352M0 154.5H352M0 176.5H352M31.5 0V177') && t.includes(' width="321" height="156" viewBox="31 21 321 156"'),
      line('C2') + '\n' + t.split('\n').find(l => l.startsWith('<path')));
+  ok('the table shows each line break as <br>', t.includes('\n| 2 | one<br>two | | right<br>side | |\n| 3 | | a<br><br>b | | mid<br>dle |\n| 4 | two | | side | dle |\n'),
+     /<metadata class="ss-table">[\s\S]*?<\/metadata>/.exec(t)?.[0]);
   ok('the inputs block keeps only the formula: typed text with line breaks is read back from its cell',
-     /<metadata class="ss-inputs"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>/.exec(t)?.[1] === 'B3 ="a\\n\\nb"', /<metadata[\s\S]*?<\/metadata>/.exec(t)?.[0]);
+     /<metadata class="ss-inputs"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>/.exec(t)?.[1] === 'B3 ="a\\n\\nb"', /<metadata class="ss-inputs">[\s\S]*?<\/metadata>/.exec(t)?.[0]);
   r = cli('check', breaksFile);
   const again = cli('recalc', breaksFile).status === 0 && read(breaksFile) === t;
   ok('check passes it, and a second recalc leaves it byte-identical', r.status === 0 && again, r.out);
@@ -636,7 +664,7 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
     const t = await page.eval('SvgSheet.text()'), cellOf = id => t.split('\n').find(l => l.includes(`<text id="${id}"`)) ?? '';
     const back = await page.eval(`(c => ${q(EDGES.map(([id]) => id))}.map(id => c[id] && c[id].input))(SvgSheet.parse(SvgSheet.text()).cells)`);
     ok('a leading, trailing or lone line break, and a run of blank lines, read back from the cell exactly, with nothing in the inputs block',
-       same(back, EDGES.map(([, v]) => v)) && !/\nE\d/.test(/<metadata[\s\S]*?<\/metadata>/.exec(t)[0]) &&
+       same(back, EDGES.map(([, v]) => v)) && !/\nE\d/.test(/<metadata class="ss-inputs">[\s\S]*?<\/metadata>/.exec(t)[0]) &&
        cellOf('E1').endsWith('><tspan x="4" dy="15">lead</tspan></text>') && cellOf('E2').endsWith('>trail<tspan/></text>') &&
        cellOf('E3').endsWith('><tspan/></text>') && cellOf('E4').endsWith('>a<tspan/><tspan/><tspan x="4" dy="45">b</tspan></text>'),
        JSON.stringify(back) + '\n' + ['E1', 'E2', 'E3', 'E4'].map(cellOf).join('\n'));

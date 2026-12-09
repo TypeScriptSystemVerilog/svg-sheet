@@ -232,6 +232,25 @@
     return out;
   }
 
+  // ---- the table --------------------------------------------------------------------------------
+  // The values as shown, as a markdown table under the column letters and beside the row numbers,
+  // so that the file read as text shows the sheet in two dimensions. It comes first, before the
+  // inputs block and everything that draws. Only the writer uses it; the reader ignores it. A | in
+  // a value is \|, a line break is <br>, and the CDATA end marker is split as in the inputs block.
+  // Columns are not padded, so a changed value changes one row. The table ends at the last row and
+  // column that show anything.
+
+  function tableBlock(m, vals) {
+    const { rows, cols } = shownSize(m, vals);
+    if (!rows) return [];
+    const end = ']]' + '>';
+    const md = s => strip(s).replace(/\r\n?|\n/g, '<br>').replace(/\|/g, '\\|').split(end).join(']]' + end + '<![CDATA[>');
+    const line = cells => '|' + cells.map(s => s ? ' ' + s + ' ' : ' ').join('|') + '|';
+    const head = ['', ...Array.from({ length: cols }, (x, c) => colName(c))];
+    const body = table(m, vals, false).slice(0, rows).map((row, r) => line([String(r + 1), ...row.slice(0, cols).map(md)]));
+    return ['<metadata class="ss-table"><![CDATA[', line(head), '|' + head.map(() => '---').join('|') + '|', ...body, end + '</metadata>'];
+  }
+
   // ---- the canonical file -----------------------------------------------------------------------
   // Every column is a nested <svg> whose x and width are the only things that depend on column
   // widths, so widening a column changes one line per column to its right, plus the one path that
@@ -254,9 +273,10 @@
     out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-rows="${g.rows}"${heads ? ' data-headings="on"' : ''}${grid ? '' : ' data-grid="off"'} width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">`);
     if (m.title) out.push(`<title>${escText(m.title)}</title>`);
     if (m.desc) out.push(`<desc>${escText(m.desc)}</desc>`);
+    out.push(...tableBlock(m, vals));
+    out.push(...inputsBlock(ids.map(id => [id, m.cells[id].input]).filter(([id, s]) => s !== display(vals[id], m.cells[id].fmt))));
     out.push(`<style class="ss-base">${BASE_CSS}</style>`);
     if (m.css) out.push(`<style class="ss-user">`, escText(m.css).replace(/&#10;/g, '\n'), '</style>');
-    out.push(...inputsBlock(ids.map(id => [id, m.cells[id].input]).filter(([id, s]) => s !== display(vals[id], m.cells[id].fmt))));
     out.push(`<rect class="ss-bg"${at} width="100%" height="100%"/>`);
     if (heads) out.push(`<rect class="ss-head" width="100%" height="${ROW}"/>`, `<rect class="ss-head" width="${GUTTER}" height="100%"/>`);
     if (grid) {
@@ -327,8 +347,8 @@
     return rows;
   }
 
-  // The sheet as comma-separated values, as shown, up to the last cell that shows anything.
-  function csv(m, vals) {
+  // How far the sheet shows anything: the last row and column with a value shown.
+  function shownSize(m, vals) {
     let rows = 0, cols = 0;
     for (const [id, c] of Object.entries(m.cells)) {
       if (display(vals[id], c.fmt) === '') continue;
@@ -336,6 +356,12 @@
       rows = Math.max(rows, p.r);
       cols = Math.max(cols, p.c + 1);
     }
+    return { rows, cols };
+  }
+
+  // The sheet as comma-separated values, as shown, up to the last cell that shows anything.
+  function csv(m, vals) {
+    const { rows, cols } = shownSize(m, vals);
     const q = s => /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
     return table(m, vals, false).slice(0, rows).map(row => row.slice(0, cols).map(q).join(',') + '\r\n').join('');
   }

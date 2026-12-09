@@ -7,8 +7,10 @@ you open the file from disk in Chrome, Edge or Firefox, an engine embedded in th
 it and lets you edit it. You can type into cells, insert and delete rows and columns, resize
 columns, fill formulas down and across, set backgrounds, bold, number formats and borders, copy and
 paste with Excel, save, and export CSV.
-Formulas are plain JavaScript expressions. The file keeps one cell per line, so a diff shows the
-cells that changed, and tools and AI agents can read and edit a sheet as text.
+Formulas are plain JavaScript expressions. Read as text, the file opens with a markdown table of
+the values as shown and then the formulas, so a person or an AI agent can read the sheet without the
+markup that draws it. The file keeps one cell per line, so a diff shows the cells that changed, and
+tools and agents can edit a sheet as text.
 
 [![A home office budget. Rows 3 to 12 list five items with quantity, unit price, line total and share of the subtotal, then a subtotal of 1,246.48, a 10% discount, 8.25% sales tax and a total of 1,214.38.](examples/home-office-budget.svg)](examples/home-office-budget.svg)
 
@@ -70,10 +72,37 @@ is present, `build.mjs` checks that minifying left the token stream unchanged.
 
 A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.2"` and `data-rows`, and the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults. The
-file holds what was typed into the cells in one place, the inputs block, and what the cells show in
-another, one `<text>` element per cell.
+file has three parts, in this order, after the title and description:
 
-**The inputs block** comes after the styles. It has one line for each cell whose input differs
+1. **The table** shows the values in two dimensions, for reading.
+2. **The inputs block** holds what was typed into the cells.
+3. **The drawing** is the styles, the grid and one `<text>` element per cell. It makes the picture.
+
+To read a sheet, read the first two. Everything after them only draws.
+
+**The table** is a markdown table of the values as shown, under the column letters and beside the
+row numbers, in a `<metadata class="ss-table">`. These are the budget's first and last rows:
+
+```xml
+<metadata class="ss-table"><![CDATA[
+| | A | B | C | D | E |
+|---|---|---|---|---|---|
+| 1 | Home office budget | | | | |
+…
+| 11 | Sales tax | 8.25% | | 92.55 | |
+| 12 | Total | | | 1,214.38 | |
+]]></metadata>
+```
+
+- **It is output only.** `recalc` writes it from the values, and the engine never reads it. To
+  change a sheet, change its inputs; `check` fails a table that doesn't match the values.
+- **It ends at the last row and column that show anything.** Empty rows in between stay, so row
+  numbers match the sheet's.
+- **Columns are not padded,** so a changed value changes one row of the table in a diff.
+- **Three things are escaped.** A `|` in a value is `\|`, a line break is `<br>`, as in GitHub's
+  tables, and `]]>` is split as in the inputs block. Styles are left out.
+
+**The inputs block** comes after the table. It has one line for each cell whose input differs
 from what the cell shows: every formula, and every constant that a number format changes. These are
 the first lines of the loan example's:
 
@@ -168,26 +197,27 @@ A diff then reads like this:
 
 | Change | Lines that change |
 | --- | --- |
-| A value changes | The cell, and each cell that depends on it. |
-| A formula changes | Its line in the inputs block, and each cell whose value changes. |
+| A value changes | The cell and its row of the table, and each cell that depends on it, with its row. |
+| A formula changes | Its line in the inputs block, and each cell whose value changes, with its row of the table. |
 | A cell's style changes | The cell. |
 | A column is widened | The root line, the grid path, and the `<svg>` line of that column and of each column to its right. No cell changes. |
-| A row is added at the end | The root line, the grid path, and one row number. |
+| A row is added at the end | The root line, the grid path, and one row number. The table gains a row once something in the new row shows. |
+| A value shows in a column past the table's last | The table's every line, which each gain a cell. |
 | An image view setting changes | The root line, and the shapes behind the cells: the background, and the heading bands or the grid path, added or removed. No cell changes. |
 | A row gets taller or shorter, because a value gains or loses a line break | The cell, the root line, the grid path, and every row number and cell below it, whose `y` changes. |
-| A row is inserted in the middle | Also every cell below it, whose `y` changes, the inputs block's lines for those cells, whose coordinates change, and every formula whose references move. |
+| A row is inserted in the middle | Also every cell below it, whose `y` changes, the inputs block's lines for those cells, whose coordinates change, every formula whose references move, and the table's rows below it, which are renumbered. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
 **The engine line.** The last element is the engine, minified to one line, with its version and
 the sha256 of its code:
 
 ```xml
-<script data-engine="svg-sheet/0.2" data-sha256="c579…23a7"><![CDATA[(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.2" data-sha256="946f…078d"><![CDATA[(function(){…})();]]></script>
 ```
 
 **Canonical form.** The engine writes the whole file from what it read: the title, the
 description, the user styles, the image view settings, the column widths, the inputs and the
-cells. Anything else is dropped. The reader is lenient. A tool can add a line such as
+cells. It writes the table from the values. Anything else is dropped. The reader is lenient. A tool can add a line such as
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
@@ -326,8 +356,8 @@ node test.mjs                         # the tests
 `check` reads a sheet without running its script. It fails when one of these is true:
 
 - the engine line is missing, or is not a pinned release;
-- there is another script element. Text in a well-formed inputs block, such as `<script` inside a
-  formula's string, is not an element and doesn't count;
+- there is another script element. Text in a well-formed table or inputs block, such as `<script`
+  inside a formula's string or a value, is not an element and doesn't count;
 - a static value is stale, or the file is not in canonical form, which also catches event
   attributes and extra elements; the message names the cell;
 - a style could load a file (`url(`, `@import`, `image-set` and the like);
@@ -400,7 +430,7 @@ rendered every example correctly to PNG and, through cairo, to a PDF whose text 
 It also rendered the tests' sheet of line breaks, below, with every line in place. The
 screenshots and the renders were also inspected by eye.
 
-**`test.mjs`** passes all 142 of its checks:
+**`test.mjs`** passes all 149 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -409,6 +439,13 @@ screenshots and the renders were also inspected by eye.
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
   moves it to 0.2 at the same column widths, with its `data-f` inputs in the block.
+- **The table.** The budget opens with a markdown table of its values under the column letters
+  and beside the row numbers. In every example, the table comes straight after the title and
+  description, then the inputs block, then the styles. `check` fails a table row that doesn't match
+  the values, and names the row, and `recalc` writes it back. `check` also fails a table whose CDATA
+  ends early, followed by a script. A new sheet with nothing in it has no table. In Chrome, values
+  holding `]]>`, `<script>`, line breaks and `|` show in the table split, as text, as `<br>` and as
+  `\|`; the line-break sheet below shows its breaks as `<br>`.
 - **The inputs block.** No example has a `data-f`, and the tour's block holds its formulas
   unescaped. `recalc` makes cells of lines a tool added to the block, with or without the space,
   and `check` passes the result. `check` fails a block whose CDATA ends early, followed by a
@@ -431,7 +468,7 @@ screenshots and the renders were also inspected by eye.
   - pasting Excel-style text (a quoted tab, `1,234.5`, `12.5%`) fills cells and grows the sheet;
   - Export CSV downloads what `csv` prints;
   - Download a copy saves what the engine writes, the copy passes `check`, and its diff touches
-    only cell lines, inputs block lines and the lines that size the sheet;
+    only cell lines, inputs block lines, the table and the lines that size the sheet;
   - the toolbar has no Save button; Save as… asks for a file once, and the menu's Save and Ctrl+S
     then write to it again. A stand-in for the file picker recorded what was written, because the
     real picker needs a person.
@@ -505,7 +542,7 @@ browser's own).
 - **Open:** Italic, font size, text colour and alignment from the menu. Today they are a `style` or
   `data-align` edited as text.
 - **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-- **Open:** The engine adds 39.2 KB to every file; each example is 48 to 52 KB in all. A minifier that
+- **Open:** The engine adds 39.9 KB to every file; each example is 50 to 53 KB in all. A minifier that
   renames identifiers would roughly halve that.
 - **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
   exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.

@@ -45,14 +45,16 @@ function release(version) {
   return { version, code, line: `<script data-engine="${version}" data-sha256="${want}"><![CDATA[${code}]]></script>` };
 }
 
-// The inputs block is CDATA, so a formula in it may hold text such as "<script" or ' style="'. The
-// scans below leave it out, but only when it is well formed: its own first and last lines, and no
-// "]]>" in it except where the writer splits one. Anything else stays in, and the comparison with
-// the canonical form catches what the scans miss.
-function withoutInputs(text) {
-  const m = /\n<metadata class="ss-inputs"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>\n/.exec(text);
-  if (!m || m[1].split(']]]]><![CDATA[>').join('').includes(']]>')) return text;
-  return text.replace(m[0], '\n');
+// The table and the inputs block are CDATA, so a value or a formula in them may hold text such as
+// "<script" or ' style="'. The scans below leave them out, but only when they are well formed: their
+// own first and last lines, and no "]]>" in them except where the writer splits one. Anything else
+// stays in, and the comparison with the canonical form catches what the scans miss.
+function withoutBlocks(text) {
+  for (const cls of ['ss-table', 'ss-inputs']) {
+    const m = new RegExp(`\n<metadata class="${cls}"><!\\[CDATA\\[\n([\\s\\S]*?)\n\\]\\]><\\/metadata>\n`).exec(text);
+    if (m && !m[1].split(']]]]><![CDATA[>').join('').includes(']]>')) text = text.replace(m[0], '\n');
+  }
+  return text;
 }
 
 // The sheet's engine line, and what is wrong with it.
@@ -60,7 +62,7 @@ export function engineOf(text) {
   const problems = [];
   const lines = text.split('\n').filter(l => l.startsWith('<script'));
   const m = lines.length === 1 ? ENGINE_LINE.exec(lines[0]) : null;
-  const others = (withoutInputs(text).replace(m ? m[0] : '\0', '').match(/<script\b/gi) ?? []).length;
+  const others = (withoutBlocks(text).replace(m ? m[0] : '\0', '').match(/<script\b/gi) ?? []).length;
   if (others) problems.push(`it has ${others} script element${others > 1 ? 's' : ''} besides the engine line`);
   if (!m) return { problems: [...problems, 'it has no engine line'] };
   const [line, version, attr, code] = m;
@@ -73,7 +75,7 @@ export function engineOf(text) {
 
 // Styles are the one free-form part a browser acts on; refuse anything that could load a file.
 function styleProblems(text) {
-  text = withoutInputs(text).split('\n').filter(l => !l.startsWith('<script')).join('\n');
+  text = withoutBlocks(text).split('\n').filter(l => !l.startsWith('<script')).join('\n');
   const user = /<style class="ss-user">([\s\S]*?)<\/style>/.exec(text)?.[1] ?? '';
   const attrs = [...text.matchAll(/ style="([^"]*)"/g)].map(m => m[1]);
   const styles = [user, ...attrs].filter(s => /url\s*\(|@import|image-set|image\s*\(|\\|&#|@font-face/i.test(s))
@@ -119,7 +121,8 @@ function changedLines(a, b, max = 8) {
     let at = 0;
     while (at < a.length && a[at] === b[at]) at++;
     const cell = /<text id="([A-Z]+[0-9]+)"/.exec(a || b)?.[1], input = /^([A-Z]{1,2}[0-9]+)[ =']/.exec(a || b)?.[1];
-    const what = cell ? `, cell ${cell} (id="${cell}")` : input ? `, the input of cell ${input}` : '';
+    const row = /^\| ([0-9]+) \|/.exec(a || b)?.[1];
+    const what = cell ? `, cell ${cell} (id="${cell}")` : input ? `, the input of cell ${input}` : row ? `, row ${row} of the table` : '';
     out.push(`  line ${i + 1}${what}:\n    file:   ${near(x[i], at)}\n    recalc: ${near(y[i], at)}`);
   }
   return out;
