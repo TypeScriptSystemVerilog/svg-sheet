@@ -24,7 +24,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.3. It is young: the file format may still change between versions, but every
+This is version 0.4. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 ## Contents
@@ -138,7 +138,7 @@ is present, `build.mjs` checks that minifying left the token stream unchanged.
 
 ## 2. The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.3"` and `data-rows`, and the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.4"` and `data-rows`, and the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults. The
 file has three parts, in this order, after the title and description:
 
@@ -213,7 +213,8 @@ B6 =B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)
 
 A `<text>` can't draw a background or a border, so the engine writes them as a `<rect>` and
 `<line>` elements at the start of the cell's own line, before its `<text>`. The `data-` attributes
-are what the engine reads back; the shapes only draw them.
+are what the engine reads back; the shapes only draw them. A `<clipPath>` that cuts off the cell's
+text may follow them (below), and the engine doesn't read that back either.
 
 **Line breaks.** A value can have line breaks, typed with Alt+Enter ([§4](#4-editing-in-a-browser))
 or made by a formula such as `="Sum " + C5 + "\n" + "Mean " + C6`. The cell still takes one line of
@@ -240,10 +241,38 @@ text every time. Recalculating an unchanged sheet gives a byte-identical file.
 
 **Layout.** Each column is a nested `<svg class="ss-col" id="col-D" x="…" width="…">` that holds
 that column's cells. A cell carries only its row's `y`. Its `x` is `4` (aligned left), `50%`
-(centred) or `100%` with `dx="-4"` (aligned right), so a cell's line never depends on any column's
-width. All the grid lines are one `<path>`, the line under each row and then the line right of
+(centred) or `100%` with `dx="-4"` (aligned right), so a cell's line never depends on its own
+column's width, and depends on another column's only when its text is cut off past that column
+(below). All the grid lines are one `<path>`, the line under each row and then the line right of
 each column, drawn before the cells, so a long label spills over them into empty neighbours, as in
 Excel.
+
+**Cut-off text.** Text runs on over empty cells and is cut off at the first cell that isn't empty,
+as in Excel:
+
+- **Text aligned left** runs right, **text aligned right** runs left, and **centred text** runs
+  both ways. Centred text is cut off at the same distance on both sides, set by the nearer cell
+  that isn't empty.
+- **A cell isn't empty** when it has an input, even a formula whose value shows nothing, as in
+  Excel. A fill or a border alone leaves a cell empty.
+- **Numbers are never cut off,** because a number with its first or last digits cut off would look
+  like another number.
+
+A cell whose text could run into a cell that isn't empty carries a clip, before its `<text>`. This
+is A9 in the budget. `Subtotal` may run over the empty B9 and C9, 64 and 112 px wide, but stops
+where D9 starts:
+
+```xml
+<line class="ss-bd" x1="-1" x2="100%" y1="197.5" y2="197.5"/><clipPath id="clip-A9"><rect y="198" width="100%" height="22"/><rect x="100%" y="198" width="176" height="22"/></clipPath><text id="A9" x="4" y="213" clip-path="url(#clip-A9)" data-border="t">Subtotal</text>
+```
+
+- **The clip spans the cell's row,** across its own column, written `100%`, and the empty cells
+  the text may cross, written in px. Widening the cell's own column leaves its line alone;
+  widening a column its text may cross changes it.
+- **The clip is there whether or not the text reaches that far.** How wide text is depends on the
+  fonts a machine has, and the file must be the same on every machine.
+- **The engine works the clips out** each time it writes the file, from which cells have inputs,
+  and ignores them when it reads the file.
 
 **Row heights** follow the values. A row is 22 px tall, plus 15 px for each line break in the value
 with the most of them in that row. There is no row height in the file to keep in step: the engine
@@ -266,9 +295,10 @@ A diff then reads like this:
 | Change | Lines that change |
 | --- | --- |
 | A value changes | The cell and its row of the table, and each cell that depends on it, with its row. |
+| An empty cell gets an input, or a cell is cleared | Also each cell in that row whose text is now cut off at it, or no longer is. |
 | A formula changes | Its line in the inputs block, and each cell whose value changes, with its row of the table. |
 | A cell's style changes | The cell. |
-| A column is widened | The root line, the grid path, and the `<svg>` line of that column and of each column to its right. No cell changes. |
+| A column is widened | The root line, the grid path, and the `<svg>` line of that column and of each column to its right. No cell changes, except one whose text crosses that column and is cut off past it. |
 | A row is added at the end | The root line, the grid path, and one row number. The table gains a row once something in the new row shows. |
 | A value shows in a column past the table's last | The table's every line, which each gain a cell. |
 | An image view setting changes | The root line, and the shapes behind the cells: the background, and the heading bands or the grid path, added or removed. No cell changes. |
@@ -280,7 +310,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.3" data-sha256="7514…8a3a"><![CDATA[/*! svg-sheet engine 0.3 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.4" data-sha256="021a…a2b7"><![CDATA[/*! svg-sheet engine 0.4 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -294,8 +324,9 @@ cells. It writes the table from the values. Anything else is dropped. The reader
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** A version 0.2 sheet differs from a 0.3 one only in having no licence notice,
-so `upgrade` changes its root line and its engine line and nothing else. The engine reads a
+**Older versions.** A version 0.3 sheet differs from a 0.4 one only in cutting no text off, so
+`upgrade` changes its root line, its engine line and the line of each cell whose text it cuts off.
+A version 0.2 sheet also has no licence notice, which changes no other line. The engine reads a
 version 0.1 sheet too, whose column widths left out a 4 px inset on each side, and `upgrade`
 rewrites it at the same widths. Version 0.1, and
 0.2 before the inputs block, kept each input in a `data-f` attribute on its cell. The engine still
@@ -355,9 +386,9 @@ between its lines.
 
 **Column widths.** Drag the edge between two column letters to change the width of the column to
 its left. If whole columns are selected and the column is one of them, they all take the new
-width. Double-click the edge to fit the column to its widest line of text, as drawn; Fit column
-width in the menu does the same for the selected columns. Row heights follow the values
-([§2](#2-the-file-format)); they can't be set by hand.
+width. Double-click the edge to fit the column to its widest line of text, as drawn, counting
+text that is cut off in full; Fit column width in the menu does the same for the selected columns.
+Row heights follow the values ([§2](#2-the-file-format)); they can't be set by hand.
 
 **Fill.** Fill copies cells, with their styles, and moves the references in their formulas
 ([§3](#3-formulas)):
@@ -494,7 +525,10 @@ inputs block of a sheet from outside as you would read code.
 ## 7. What was verified
 
 This was checked on 2026-12-09, with Chrome 158, Firefox 161, librsvg 2.61.3 and Node 24, and on
-GitHub on 2026-12-10.
+GitHub on 2026-12-10. Version 0.4, which cuts text off, was checked on 2026-12-10 with Chrome 131,
+Firefox 162, librsvg 2.58.0 and Node 24, where `test.mjs` passed every check below. In Chrome and
+in librsvg, each example's picture under 0.4 is identical, pixel for pixel, to its picture under
+0.3.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -503,8 +537,10 @@ total fills, four borders and an empty cell. The grid would sit 32 px lower if t
 It also opens the loan example, which shows the headings and no grid. There it reads eight pixels:
 the heading bands, a fill, two borders, and two places where a grid line would be. librsvg
 rendered every example correctly to PNG and, through cairo, to a PDF whose text can be selected.
-It also rendered the tests' sheet of line breaks, below, with every line in place. The
-screenshots and the renders were also inspected by eye.
+It also rendered the tests' sheet of line breaks, below, with every line in place, and their
+sheet of cut-off text, cutting off each text where the browsers do. With that sheet's clips taken
+out, 8 of the 15 boxes its tests read come out wrong, in Chrome and in librsvg, so the tests catch
+text that isn't cut off. The screenshots and the renders were also inspected by eye.
 
 **On GitHub.** Headless Chrome loaded this repository's pages on github.com. The README's four
 pictures are `<img>` elements whose source is the file's Raw link, and each links to the file's
@@ -515,7 +551,7 @@ the same one the static-view tests use; opened there, the engine didn't run. **D
 saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
 recalculated it.
 
-**`test.mjs`** passes all 152 of its checks:
+**`test.mjs`** passes all 163 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -523,10 +559,11 @@ recalculated it.
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.3 at the same column widths, with its `data-f` inputs in the block. Every
-  example's engine starts with the licence notice. A 0.2 sheet, which has no notice,
-  recalculates with the 0.2 engine and passes `check`. `upgrade` moves it to 0.3, changing only
-  its root line and engine line, and the budget's 0.2 form upgrades to today's budget byte for
+  moves it to 0.4 at the same column widths, with its `data-f` inputs in the block. Every
+  example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
+  sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
+  moves each to 0.4, changing only its root line, its engine line and the lines of the cells
+  whose text it cuts off, and the budget's 0.2 and 0.3 forms upgrade to today's budget byte for
   byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
@@ -585,6 +622,20 @@ recalculated it.
     blank lines all read back from the cell exactly.
 
   In Firefox, Alt+Enter starts a new line in the cell.
+- **Cut-off text.** A sheet holds long text aligned left, right and centred, beside cells that
+  are empty and cells that aren't. `recalc` gives each cell whose text could run into a cell with
+  an input a clip of its own column, as `100%`, and of the empty cells between, in px. Text with
+  no such cell on the side it runs to has no clip, and neither do numbers. `check` passes the file,
+  and a second `recalc` leaves it byte-identical. Widening a column changes only the cells whose
+  text may cross it to reach a cell with an input; widening a column whose own cells are cut off
+  changes none. In the static view in Chrome and Firefox, and in the editor in Chrome, the
+  tests read 15 boxes of the picture: text runs on over empty cells and stops at the first cell
+  with an input, centred text stops as far out on both sides as the nearer one allows, a formula
+  that shows nothing stops text, a fill with no input doesn't, and a number runs on uncut. In the
+  editor in Chrome:
+  - typing into the empty cell beside text that runs on cuts it off, clearing the cell lets it
+    run on again, and Ctrl+Z cuts it off again;
+  - fitting a column measures text that is cut off by its whole length.
 - **Column widths and fill in Chrome:**
   - moving references for a fill: `$` on a column, a row or both, ranges with one end pinned,
     strings, template literals and properties left alone, and references moved off the sheet;
@@ -616,28 +667,37 @@ browser's own).
 
 ## 8. Open items
 
-- **Open:** Continuing a series when filling, such as 1, 2, 3 or Jan, Feb, Mar. Today fill copies.
-- **Open:** Copying and pasting formulas inside a sheet, with their references moved. Today Copy
-  puts values on the clipboard, as Excel's text format does, and Fill copies formulas.
-- **Open:** Text that runs past its column covers the cell to its right even when that cell isn't
-  empty. Excel cuts it off there.
-- **Open:** The formula bar shows one line of a cell with line breaks at a time. Excel can expand
-  its bar to show them all.
-- **Open:** A preview of the image view while editing. The editor always shows the headings and
-  the grid, so to see the picture, open the saved file through `<img>` or render it.
-- **Open:** Named cells. Version 0.3 has only A1 references.
-- **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
-  clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
-- **Open:** Italic, font size, text colour and alignment from the menu. Today they are a `style` or
-  `data-align` edited as text.
-- **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-- **Open:** The engine adds 40.1 KB to every file; each example is 50 to 54 KB in all. A minifier that
-  renames identifiers would roughly halve that.
-- **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
-  exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
-- **Open:** A formula that uses `Date.now()` or `Math.random()` makes `check` fail every time.
-  Nothing warns about it yet.
-- **Open:** Running `check` and the tests in CI.
+Each item keeps its number. A closed item stays in the list with the date it was closed and the
+engine version that closed it, and a new item goes at the end.
+
+1. **Open:** Continuing a series when filling, such as 1, 2, 3 or Jan, Feb, Mar. Today fill copies.
+2. **Open:** Copying and pasting formulas inside a sheet, with their references moved. Today Copy
+   puts values on the clipboard, as Excel's text format does, and Fill copies formulas.
+3. **Closed (2026-12-10, engine 0.4):** Text that ran past its column covered the cell to its
+   right even when that cell wasn't empty. Engine 0.4 cuts it off there, as Excel does
+   ([§2](#2-the-file-format)).
+4. **Open:** The formula bar shows one line of a cell with line breaks at a time. Excel can expand
+   its bar to show them all.
+5. **Open:** A preview of the image view while editing. The editor always shows the headings and
+   the grid, so to see the picture, open the saved file through `<img>` or render it.
+6. **Open:** Named cells. Version 0.4 has only A1 references.
+7. **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
+   clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
+8. **Open:** Italic, font size, text colour and alignment from the menu. Today they are a `style`
+   or `data-align` edited as text.
+9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
+10. **Open:** The engine adds 40.9 KB to every file; each example is 52 to 58 KB in all. A
+    minifier that renames identifiers would roughly halve that.
+11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
+    exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
+12. **Open:** A formula that uses `Date.now()` or `Math.random()` makes `check` fail every time.
+    Nothing warns about it yet.
+13. **Open:** Running `check` and the tests in CI.
+14. **Open:** A number too wide for its column runs over the cells beside it, even ones that aren't
+    empty. Excel shows `####` instead. Cutting it off, as text is, would show another number.
+15. **Open:** Text that runs on over an empty cell with a fill is hidden under the fill when the
+    cell is to its right, since columns are drawn left to right. Excel draws the text over the
+    fill.
 
 ## License
 
