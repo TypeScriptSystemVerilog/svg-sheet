@@ -775,6 +775,14 @@ const cutMisses = (px, dx, dy) => CUT_BOXES.filter(([, row, x0, x1, want]) => in
   const a = widened('A'), b = widened('B');
   ok('widening column B changes only A2, A4, A6, C4 and C6, whose text may cross B to reach a cell with an input; widening A, where A1, A2 and A7 are cut off, changes no cell',
      same(b, ['A2', 'A4', 'A6', 'C4', 'C6']) && same(a, []), JSON.stringify({ a, b }));
+  // librsvg, which converters such as rsvg-convert use, reads the same 15 boxes. Skipped without
+  // python3 or librsvg.
+  const png = path.join(tmp, 'cut.png'), rs = spawnSync('python3', [path.join(HERE, 'tools/render-librsvg.py'), cutFile, png, path.join(tmp, 'cut.pdf')], { encoding: 'utf8' });
+  if (rs.status !== 0) console.log('skip  librsvg: ' + (rs.stderr || rs.error?.message || '').trim().split('\n').pop());
+  else {
+    const wrong = cutMisses(pixels(fs.readFileSync(png)), -31, -21);
+    ok('librsvg cuts the text off where the file says, in all 15 boxes', !wrong.length, wrong.join('\n'));
+  }
 }
 {
   const browser = await launch();
