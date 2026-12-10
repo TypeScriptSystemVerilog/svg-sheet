@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.3 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.4 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.3';
+  const VERSION = '0.4';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const ROW = 22, LINE = 15, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, LIMIT_MS = 3000;
@@ -259,7 +259,8 @@
   // widths, so widening a column changes one line per column to its right, plus the one path that
   // draws the grid, and no cell. A cell holds only its row's y; its x is 4, 50% or 100% of its
   // column. A cell's background and borders are drawn from its data-bg and data-border on the
-  // cell's own line. The grid is drawn before any cell, so text that spills over stays on top.
+  // cell's own line. The grid is drawn before any cell, so text that spills over stays on top; text
+  // that would run into a cell that isn't empty is cut off there by a clip on its line (cutOff).
   // Each line of a value after the first is a <tspan> placed LINE lower, at the cell's x; SVG text
   // has no line break of its own (browsers draw &#10; as a space, or not at all). A blank line is an
   // empty <tspan/>, whose dy would do nothing, so the next line's dy covers it. A reader takes a
@@ -297,7 +298,7 @@
       out.push(`<text class="ss-hd" x="50%" y="${BASELINE}">${colName(c)}</text>`);
       for (; i < ids.length && where(ids[i]).c === c; i++) {
         const r = where(ids[i]).r;
-        out.push(cellLine(ids[i], m.cells[ids[i]], vals[ids[i]], g.tops[r], g.tops[r + 1] - g.tops[r]));
+        out.push(cellLine(ids[i], m.cells[ids[i]], vals[ids[i]], g.tops[r], g.tops[r + 1] - g.tops[r], room(m, g, r, c)));
       }
       out.push('</svg>');
     }
@@ -313,16 +314,49 @@
     l: (y, h) => `<line class="ss-bd" x1="-0.5" x2="-0.5" y1="${y - 1}" y2="${y + h}"/>`,
   };
 
-  // A cell's line: y is the top of its row and h the row's height.
-  function cellLine(id, c, v, y, h) {
+  // How far text in row r, column c may run past its own column before it reaches a cell that isn't
+  // empty: [left, right], each the width of the empty cells in between, or null when no cell on that
+  // side has an input. A cell with an input stops text even when its value shows nothing, as in Excel.
+  function room(m, g, r, c) {
+    return [-1, 1].map(dir => {
+      let w = 0;
+      for (let k = c + dir; k >= 0 && k < g.cols; k += dir) {
+        const n = m.cells[cellId(r, k)];
+        if (n && n.input) return w;
+        w += g.widths[k];
+      }
+      return null;
+    });
+  }
+
+  // The clip that cuts a cell's text off where it would run into a cell that isn't empty, or ''.
+  // Text runs right when aligned left, left when aligned right, and both ways when centred; centred
+  // text is cut as far out on both sides as the nearer such cell allows. The clip is the cell's own
+  // column, as 100%, and the empty cells the text may cross, in px, so the line changes when one of
+  // those is widened but not when its own column is. Only text is cut: a number cut off would look
+  // like another number.
+  function cutOff(id, v, align, y, h, space) {
+    if (typeof v !== 'string' || !v) return '';
+    const [left, right] = space;
+    const d = align === 'r' ? left : align === 'c' ? (left === null ? right : right === null ? left : Math.min(left, right)) : right;
+    if (d === null) return '';
+    const part = (x, w) => '<rect' + (x ? ' x="' + x + '"' : '') + ` y="${y}" width="${w}" height="${h}"/>`;
+    const toLeft = d && (align === 'r' || align === 'c'), toRight = d && align !== 'r';
+    return `<clipPath id="clip-${id}">` + (toLeft ? part(-d, d) : '') + part(0, '100%') + (toRight ? part('100%', d) : '') + '</clipPath>';
+  }
+
+  // A cell's line: y is the top of its row and h the row's height; space is what room() gives.
+  function cellLine(id, c, v, y, h, space) {
     const text = display(v, c.fmt);
     const align = c.align || (typeof v === 'number' ? 'r' : v && typeof v === 'object' || typeof v === 'boolean' ? 'c' : 'l');
     const x = align === 'r' ? ` x="100%" dx="-${PAD}"` : align === 'c' ? ' x="50%"' : ` x="${PAD}"`;
+    const clip = cutOff(id, v, align, y, h, space);
     let s = c.bg ? `<rect y="${y}" width="100%" height="${h}" fill="${c.bg}"/>` : '';
     for (const k of c.border || '') s += BORDER[k](y, h);
-    s += `<text id="${id}"${x} y="${y + BASELINE}"`;
+    s += clip + `<text id="${id}"${x} y="${y + BASELINE}"`;
     if (align === 'r') s += ' text-anchor="end"';
     if (align === 'c') s += ' text-anchor="middle"';
+    if (clip) s += ` clip-path="url(#clip-${id})"`;
     for (const [a, k] of ATTRS) if (c[k] !== undefined) s += ` ${a}="${esc(c[k])}"`;
     const lines = text.split('\n');
     let down = 0;

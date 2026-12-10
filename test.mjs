@@ -101,8 +101,10 @@ const RAW_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";   // r
 const svgBytes = fs.readFileSync(EXAMPLE), loanBytes = fs.readFileSync(path.join(HERE, 'examples/loan-schedule.svg'));
 const IMG_HTML = '<!doctype html><body style="margin:0"><img src="fig.svg" width="585" height="265"></body>';
 const rawSvg = body => ({ body, type: 'image/svg+xml', headers: { 'Content-Security-Policy': RAW_CSP, 'X-Content-Type-Options': 'nosniff' } });
+// The sheet of text cut off, which the cut-off tests write before the Firefox tests read it.
+const cutFile = path.join(tmp, 'cut.svg');
 const staticResponse = url => url.endsWith('/fig.svg') ? rawSvg(svgBytes) : url.endsWith('/loan.svg') ? rawSvg(loanBytes)
-  : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : null;
+  : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : url.endsWith('/cut.svg') ? rawSvg(read(cutFile)) : null;
 const STATIC = [['budget on its own, behind the Raw page\'s CSP', 'fig.svg', POINTS], ['budget through <img>', 'img.html', POINTS],
   ['loan, with headings and no grid, on its own', 'loan.svg', LOAN_POINTS]];
 
@@ -234,20 +236,26 @@ console.log('# command line');
      !sheetPart(now).includes('data-f=') && cli('check', f).status === 0, r.out);
 }
 {
-  // The licence notice, and a sheet written by 0.2, the release before it.
+  // The licence notice, and sheets written by 0.2, which has no notice, and by 0.3, which doesn't
+  // cut text off.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
-  const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/0.2'];
-  const line = `<script data-engine="svg-sheet/0.2" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases/0.2.min.js'))}]]></script>`;
-  const f = copy('v02.svg');
-  fs.writeFileSync(f, read(f).split('\n').map(l => l.startsWith('<script') ? line : l).join('\n'));
-  let r = cli('recalc', f);
-  const was = read(f);
-  ok('a 0.2 sheet, with no notice, recalculates with the 0.2 engine and still passes check',
-     r.status === 0 && was.includes('data-sheet="svg-sheet/0.2"') && !was.includes('/*!') && cli('check', f).status === 0, r.out);
-  r = cli('upgrade', f);
-  ok(`upgrade moves it to ${CURRENT.split('/')[1]}, changing only the root line and the engine line, and gives the budget byte for byte`,
-     r.status === 0 && read(f) === read(EXAMPLE) && changed(was, read(f)).length === 4, r.out + changed(was, read(f)).map(l => l.slice(0, 80)).join('\n'));
+  // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
+  // and each clip-path="url(#clip-A1)" attribute that uses one.
+  const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
+  for (const v of ['0.2', '0.3']) {
+    const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
+    const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
+    const f = copy(`v${v}.svg`);
+    fs.writeFileSync(f, read(f).split('\n').map(l => l.startsWith('<script') ? line : l).join('\n'));
+    let r = cli('recalc', f);
+    const was = read(f);
+    ok(`a ${v} sheet${v === '0.2' ? ', with no notice,' : ''} recalculates with the ${v} engine, cuts nothing off, and still passes check`,
+       r.status === 0 && was.includes(`data-sheet="svg-sheet/${v}"`) && (v !== '0.2' || !was.includes('/*!')) && !sheetPart(was).includes('clip') && cli('check', f).status === 0, r.out);
+    r = cli('upgrade', f);
+    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget byte for byte, and changes only the root line, the engine line and the cells whose text it cuts off`,
+       r.status === 0 && read(f) === read(EXAMPLE) && changed(was, uncut(read(f))).length === 4, r.out + changed(was, uncut(read(f))).map(l => l.slice(0, 80)).join('\n'));
+  }
 }
 
 // ---- the static view, in Chrome ---------------------------------------------------------------------
@@ -421,7 +429,8 @@ console.log('# editing in Chrome');
     const bgs = [];
     for (const id of ['A10', 'B10', 'A11', 'B11']) bgs.push((await d.cell(id))?.bg);
     ok('a background swatch fills the selected cells', same(bgs, Array(4).fill('#fff2cc')) &&
-       await page.eval(`document.getElementById('A10').previousElementSibling?.getAttribute('fill')`) === '#fff2cc', JSON.stringify(bgs));
+       await page.eval(`(e => { while ((e = e.previousElementSibling) && e.localName !== 'text') if (e.localName === 'rect') return e.getAttribute('fill'); return null; })(document.getElementById('A10'))`) === '#fff2cc',
+       JSON.stringify(bgs));
     await d.menu('Bold');
     const bold = [];
     for (const id of ['A10', 'B11']) bold.push((await d.cell(id))?.style);
@@ -692,6 +701,125 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
   }
 }
 
+// ---- cut-off text ---------------------------------------------------------------------------------
+
+console.log('# cut-off text');
+// Text runs on over empty cells and is cut off at the first cell with an input. Every column is
+// 80 px wide, and LONG is about three columns wide.
+// Row 1: cut off where B1 starts. Row 2: runs over B2 and is cut off where C2 starts. Row 3: nothing
+// stops it. Row 4: right-aligned, runs left over B4 and is cut off where A4 ends. Row 5: centred, with
+// C5 beside it, so cut off at its own column on both sides. Row 6: centred and twice as long, with A6
+// one column away and F6 two, so cut off one column out on both sides. Row 7: B7's formula shows
+// nothing, but still stops A7. Row 8: B8 has a fill and no input, so A8 runs on. Row 9: B9's number is
+// too wide for its column, and runs over A9 uncut.
+const LONG = 'Text far too long for its own column';
+const CUT = [['A1', LONG], ['B1', 'x'], ['A2', LONG], ['C2', 'x'], ['A3', LONG], ['A4', 'x'], ['C4', LONG], ['C5', 'x'], ['D5', LONG],
+             ['A6', 'x'], ['C6', LONG + ' ' + LONG], ['F6', 'x'], ['A7', LONG], ['B7', '=""'], ['A8', LONG], ['A9', 'x'], ['B9', '12345678901234']];
+// Boxes in a row of the sheet, from x0 to x1 in the sheet's units, and whether text must show in each.
+// Columns A to F start at 32, 112, 192, 272, 352 and 432. A one-letter cell's text ends 12 px in.
+const CUT_BOXES = [
+  ['A1 is cut off where B1 starts', 1, 126, 189, false],
+  ['A2 runs on over the empty B2', 2, 115, 189, true], ['and is cut off where C2 starts', 2, 206, 269, false],
+  ['A3, with nothing beside it, runs on over C3', 3, 195, 269, true],
+  ['right-aligned C4 runs on over the empty B4', 4, 115, 189, true], ['and is cut off where A4 ends', 4, 48, 109, false],
+  ['centred D5 is cut off where C5 ends', 5, 206, 269, false], ['and as far out on its right, though E5 is empty', 5, 355, 429, false],
+  ['centred C6 runs on over the empty B6', 6, 115, 189, true], ['and over the empty D6', 6, 275, 349, true],
+  ['but not over E6, since A6 is nearer than F6', 6, 355, 429, false], ['nor over A6', 6, 48, 109, false],
+  ['A7 is cut off where B7, whose formula shows nothing, starts', 7, 115, 189, false],
+  ['A8 runs on past B8, which has a fill and no input, over C8', 8, 195, 269, true],
+  ['B9\'s number is not cut off, and runs over A9', 9, 92, 109, true],
+];
+// Whether text shows in a row of the sheet, from x0 to x1 in its units, in a screenshot read with
+// pixels(). Text is dark (#1f2328); the grid, fills and the selection are not. Each row is 22 px
+// tall, and its text lies from 6 to 17 px below its top. (dx, dy) takes the sheet's units to pixels.
+function inked(px, dx, dy, row, x0, x1) {
+  for (let y = 22 * row + 6; y <= 22 * row + 17; y++) for (let x = x0; x <= x1; x++) if (px(x + dx, y + dy).every(v => v < 140)) return true;
+  return false;
+}
+// What is wrong in a screenshot of the cut-off sheet: each box where text shows and must not, or
+// the other way round.
+const cutMisses = (px, dx, dy) => CUT_BOXES.filter(([, row, x0, x1, want]) => inked(px, dx, dy, row, x0, x1) !== want)
+  .map(([name, row, x0, x1, want]) => `${name}: text ${want ? 'missing from' : 'shows in'} x ${x0} to ${x1} of row ${row}`);
+{
+  let r = cli('new', cutFile, '--cols', '6', '--rows', '9');
+  const block = ['<metadata class="ss-inputs"><![CDATA[', ...CUT.map(([id, s]) => id + ' ' + s), ']]></metadata>'];
+  const styled = ['<text id="C4" data-align="r"/>', '<text id="D5" data-align="c"/>', '<text id="C6" data-align="c"/>', '<text id="B8" data-bg="#e2efda"/>'];
+  // After the base style's line, which ends with its newline.
+  edit(cutFile, /(<style class="ss-base">[^\n]*\n)/, '$1' + [...block, ...styled].join('\n') + '\n');
+  r = cli('recalc', cutFile);
+  const t = read(cutFile), line = id => t.split('\n').find(l => l.includes(`<text id="${id}"`)) ?? '';
+  ok('a cell whose text would run into a cell that isn\'t empty has a clip on its line: its own column as 100%, and the empty cells its text crosses in px',
+     r.status === 0 &&
+     line('A1').startsWith('<clipPath id="clip-A1"><rect y="22" width="100%" height="22"/></clipPath><text id="A1" x="4" y="37" clip-path="url(#clip-A1)">') &&
+     line('A2').startsWith('<clipPath id="clip-A2"><rect y="44" width="100%" height="22"/><rect x="100%" y="44" width="80" height="22"/></clipPath><text id="A2"') &&
+     line('C4').startsWith('<clipPath id="clip-C4"><rect x="-80" y="88" width="80" height="22"/><rect y="88" width="100%" height="22"/></clipPath><text id="C4"') &&
+     line('D5').startsWith('<clipPath id="clip-D5"><rect y="110" width="100%" height="22"/></clipPath><text id="D5"') &&
+     line('C6').startsWith('<clipPath id="clip-C6"><rect x="-80" y="132" width="80" height="22"/><rect y="132" width="100%" height="22"/><rect x="100%" y="132" width="80" height="22"/></clipPath><text id="C6"') &&
+     line('A7').startsWith('<clipPath id="clip-A7"><rect y="154" width="100%" height="22"/></clipPath><text id="A7"'),
+     r.out + ['A1', 'A2', 'C4', 'D5', 'C6', 'A7'].map(line).join('\n'));
+  ok('text with no cell that has an input on the side it runs to, and every number, has no clip',
+     ['A3', 'A8', 'B1', 'B9'].every(id => line(id) && !line(id).includes('clip')), ['A3', 'A8', 'B1', 'B9'].map(line).join('\n'));
+  r = cli('check', cutFile);
+  const again = cli('recalc', cutFile).status === 0 && read(cutFile) === t;
+  ok('check passes it, and a second recalc leaves it byte-identical', r.status === 0 && again, r.out);
+  // Widening a column changes the cells whose text crosses it to reach a cell with an input, and
+  // no other cell: not the cells in it, whose own column is 100%.
+  const widened = col => {
+    const f = path.join(tmp, `cut-${col}.svg`);
+    // The column's <svg> line, up to its width of 80, which becomes 120. Then the id of each cell
+    // whose line changed.
+    fs.writeFileSync(f, t.replace(new RegExp(`(<svg class="ss-col" id="col-${col}" x="\\d+" width=")80"`), '$1120"'));
+    cli('recalc', f);
+    return [...new Set(changed(t, read(f)).map(l => /<text id="([A-Z]+\d+)"/.exec(l)?.[1]).filter(Boolean))].sort();
+  };
+  const a = widened('A'), b = widened('B');
+  ok('widening column B changes only A2, A4, A6, C4 and C6, whose text may cross B to reach a cell with an input; widening A, where A1, A2 and A7 are cut off, changes no cell',
+     same(b, ['A2', 'A4', 'A6', 'C4', 'C6']) && same(a, []), JSON.stringify({ a, b }));
+}
+{
+  const browser = await launch();
+  try {
+    let page = await browser.newPage({ width: 640, height: 400, intercept: url => url.endsWith('/cut.svg') ? rawSvg(read(cutFile)) : null });
+    await page.goto('https://raw.invalid/cut.svg');
+    await sleep(300);
+    let wrong = cutMisses(pixels(Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')), -31, -21);
+    ok('in the static view, text runs on over empty cells, and is cut off at the first cell with an input, left, right or centred; numbers are not',
+       !wrong.length && await page.eval('typeof SvgSheet') === 'undefined', wrong.join('\n'));
+    await page.close();
+    page = await browser.newPage({ width: 1000, height: 700 });
+    const f = copy('cut-live.svg', tmp, cutFile);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page);
+    // The editor's picture, and where the sheet is in it: as many pixels down as the toolbar is tall.
+    const screen = async () => [pixels(Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')),
+      ...await page.eval('(m => [m.e, m.f])(document.documentElement.getScreenCTM())')];
+    wrong = cutMisses(...await screen());
+    ok('the editor draws the same, from the file byte for byte', !wrong.length && await page.eval('SvgSheet.text()') === read(cutFile), wrong.join('\n'));
+    // Whether A3 is cut off, and whether its text shows in C3.
+    const a3 = async () => [await page.eval(`document.getElementById('A3').getAttribute('clip-path')`), inked(...await screen(), 3, 195, 269)];
+    await d.entry('B3', 'y');
+    const typed = await a3();
+    await d.click('B3');
+    await d.key('Delete');
+    await d.idle();
+    const cleared = await a3();
+    await d.ctrl('z');
+    await d.idle();
+    const undone = await a3();
+    ok('typing into the empty cell beside text that runs on cuts it off; clearing the cell lets it run on again, and Ctrl+Z cuts it off again',
+       same(typed, ['url(#clip-A3)', false]) && same(cleared, [null, true]) && same(undone, ['url(#clip-A3)', false]), JSON.stringify({ typed, cleared, undone }));
+    const full = await page.eval(`document.getElementById('A1').getComputedTextLength()`);
+    await d.dblclick('edge:A');
+    await d.idle();
+    ok('fitting a column measures text that is cut off by its whole length', await page.eval('SvgSheet.model.widths[0]') === Math.ceil(full) + 10,
+       `${await page.eval('SvgSheet.model.widths[0]')} for text ${full} long`);
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+}
+
 // ---- column widths and fill, in Chrome ----------------------------------------------------------
 
 console.log('# column widths and fill in Chrome');
@@ -886,6 +1014,10 @@ console.log('# Firefox');
         const m = misses(await ff.shot(), points);
         ok(`static view, ${mode}: fills, borders and grid where the file puts them`, !m.length, m.join('\n'));
       }
+      await ff.goto(`http://127.0.0.1:${srv.address().port}/cut.svg`);
+      await sleep(300);
+      const cutWrong = cutMisses(pixels(await ff.shot()), -31, -21);
+      ok('static view: text runs on over empty cells, and is cut off at the first cell with an input, left, right or centred; numbers are not', !cutWrong.length, cutWrong.join('\n'));
       const f = copy('live.svg', ff.base);
       await ff.goto('file://' + f);
       await ff.eval('SvgSheet.ready.then(() => 1)');
