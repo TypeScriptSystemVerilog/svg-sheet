@@ -14,15 +14,22 @@ tools and agents can edit a sheet as text.
 
 [![A home office budget. Rows 3 to 12 list five items with quantity, unit price, line total and share of the subtotal, then a subtotal of 1,246.48, a 10% discount, 8.25% sales tax and a total of 1,214.38.](examples/home-office-budget.svg)](examples/home-office-budget.svg)
 
-Blue numbers are inputs, and every other number is a formula. To edit a sheet, download it and open
-it from disk in a browser. The [examples](#examples) below show the rest of what a sheet can do.
+Blue numbers are inputs, and every other number is a formula. The [examples](#examples) below show
+the rest of what a sheet can do.
+
+> [!IMPORTANT]
+> **On GitHub, a sheet is only a picture and text.** GitHub never runs a sheet's script, so nothing
+> on its website opens a sheet as a spreadsheet: not this page, not the file's page, and not its Raw
+> link. To use a sheet as a spreadsheet, download it and open it from disk in Chrome, Edge or
+> Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
+> this way.
 
 This is version 0.3. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 ## Contents
 
-[Examples](#examples) come first, then:
+[Three views of one file](#three-views-of-one-file) and [Examples](#examples) come first, then:
 
 1. [Files](#1-files)
 2. [The file format](#2-the-file-format)
@@ -33,9 +40,69 @@ version's engine stays pinned in this repository, and `upgrade` moves a sheet to
 7. [What was verified](#7-what-was-verified)
 8. [Open items](#8-open-items)
 
+## Three views of one file
+
+A sheet is one file, but what you see depends on where you open it. The file is the same
+everywhere; what differs is whether its script can run.
+
+| View | What you see | Where you see it |
+| --- | --- | --- |
+| **Picture** | The calculated table, drawn. | A markdown image, on GitHub or anywhere else. A file's page on GitHub, and its Raw link. librsvg and other converters. |
+| **Text** | The markdown table of the values, the inputs block, then the markup that draws the picture. | The file's Code view and diffs on GitHub. An editor, a terminal, an AI agent. |
+| **Spreadsheet** | The sheet, recalculated, ready to edit. | The file opened from disk in Chrome, Edge or Firefox. |
+
+**The picture needs no script.** The file stores every value as calculated, as well as the formula
+that gives it, so drawing the table needs nothing to run. That is what lets a sheet be an image in a
+markdown document: it shows the right numbers wherever images show, and it is safe wherever images
+are, because nothing in it runs. It is also why `check` fails a sheet whose stored values are
+stale: its picture would be wrong. Two settings choose whether the picture shows the headings and
+the grid ([§4](#4-editing-in-a-browser)).
+
+**The text is for reading and for tools.** The file opens with a markdown table of the values as
+shown and then the inputs, so a person or an AI agent can read the sheet without the markup, and a
+diff shows the cells that changed ([§2](#2-the-file-format)).
+
+**The spreadsheet needs the engine,** the script at the end of the file. The engine recalculates
+the sheet, draws the editor and saves. A browser runs it only when it opens the file as a page
+and nothing forbids scripts there. A sheet is meant to be opened from disk, where the page can't
+read other files ([§6](#6-how-formulas-run-and-what-opening-a-sheet-can-do)).
+
+**GitHub never shows the spreadsheet.** Every way GitHub serves a sheet stops its script
+([§7](#7-what-was-verified)):
+
+- In a README or another markdown file, a sheet is an `<img>`, and a browser never runs the script
+  of an image.
+- The file's page shows it as an `<img>` too, under Preview, and as text under Code.
+- The Raw link serves it from raw.githubusercontent.com with the policy
+  `default-src 'none'; style-src 'unsafe-inline'; sandbox`, which stops every script. Opened
+  there, a sheet is a picture as well.
+
+GitHub treats every SVG this way, and svg-sheet is built for it. A repository needs the picture
+and the text, and both work there. The spreadsheet is a step you take on purpose, on a copy on your
+own disk.
+
+**To open a sheet from GitHub as a spreadsheet:**
+
+1. Go to the file's page. In this README, click a sheet's picture: each links to its file.
+2. Click **Download raw file**, the download button next to **Raw** above the file. Or clone the
+   repository and use the file in your working tree, where Save can write it in place.
+3. For a sheet from outside, run `node sheet.mjs check` on it, from a clone of this repository,
+   before you open it. It fails a sheet whose engine isn't a pinned release, or that holds another
+   script, an event attribute or a style that loads a file ([§5](#5-commands)).
+4. Open the file in Chrome, Edge or Firefox: drag it onto a browser window, or press Ctrl+O (⌘O on
+   a Mac) in the browser and pick it. Double-clicking the file opens it in whatever your system
+   uses for SVG, which may be an image viewer that shows only the picture.
+
+Don't open it from a local web server instead: a page served from one can read everything that
+server serves ([§6](#6-how-formulas-run-and-what-opening-a-sheet-can-do)).
+
+To keep your changes, save the sheet ([§4](#4-editing-in-a-browser)), run `check`, and commit
+the file. Saving writes the new values into the file, so GitHub's picture shows them too.
+
 ## Examples
 
-Each example shows a few things, so none has to show everything.
+Each example shows a few things, so none has to show everything. On GitHub each is a picture; to
+use one as a spreadsheet, [download it](#three-views-of-one-file) and open it from disk.
 
 | Example | What it shows |
 | --- | --- |
@@ -426,7 +493,8 @@ inputs block of a sheet from outside as you would read code.
 
 ## 7. What was verified
 
-This was checked on 2026-12-09, with Chrome 158, Firefox 161, librsvg 2.61.3 and Node 24.
+This was checked on 2026-12-09, with Chrome 158, Firefox 161, librsvg 2.61.3 and Node 24, and on
+GitHub on 2026-12-10.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -437,6 +505,15 @@ the heading bands, a fill, two borders, and two places where a grid line would b
 rendered every example correctly to PNG and, through cairo, to a PDF whose text can be selected.
 It also rendered the tests' sheet of line breaks, below, with every line in place. The
 screenshots and the renders were also inspected by eye.
+
+**On GitHub.** Headless Chrome loaded this repository's pages on github.com. The README's four
+pictures are `<img>` elements whose source is the file's Raw link, and each links to the file's
+page. The file's page shows the budget in an iframe from viewscreen.githubusercontent.com, which
+draws it with an `<img>`. The Raw link redirects to raw.githubusercontent.com, which serves the
+file as `image/svg+xml` with the policy `default-src 'none'; style-src 'unsafe-inline'; sandbox`,
+the same one the static-view tests use; opened there, the engine didn't run. **Download raw file**
+saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
+recalculated it.
 
 **`test.mjs`** passes all 152 of its checks:
 
@@ -531,7 +608,7 @@ screenshots and the renders were also inspected by eye.
   `RTCPeerConnection` and no `sendBeacon`. An endless loop shows `#TIMEOUT` after about 3.5 s, and
   the sheet recovers once it is removed.
 
-**Not verified:** how a code host such as GitHub shows the file, Edge and Safari, Excel itself
+**Not verified:** how GitLab and other code hosts show the file, Edge and Safari, Excel itself
 (only the text format Excel uses), the real file picker, Firefox's Paste prompt (the tests turn it
 off with a testing preference), the fill handle dragged up or to the left (only down is tested),
 and a real desktop clipboard (the tests used each headless
