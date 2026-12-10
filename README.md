@@ -273,6 +273,9 @@ where D9 starts:
   fonts a machine has, and the file must be the same on every machine.
 - **The engine works the clips out** each time it writes the file, from which cells have inputs,
   and ignores them when it reads the file.
+- **The `<text>` keeps the whole value,** and the table, `check` and the engine read it from
+  there. A PDF that librsvg makes from the picture leaves out most of the text past the clip, so
+  the cut-off part can't be copied from it.
 
 **Row heights** follow the values. A row is 22 px tall, plus 15 px for each line break in the value
 with the most of them in that row. There is no row height in the file to keep in step: the engine
@@ -565,7 +568,7 @@ the same one the static-view tests use; opened there, the engine didn't run. **D
 saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
 recalculated it.
 
-**`test.mjs`** passes all 174 of its checks:
+**`test.mjs`** passes all 175 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -658,8 +661,8 @@ recalculated it.
   no such cell on the side it runs to has no clip, and neither do numbers. `check` passes the file,
   and a second `recalc` leaves it byte-identical. Widening a column changes only the cells whose
   text may cross it to reach a cell with an input; widening a column whose own cells are cut off
-  changes none. In the static view in Chrome and Firefox, and in the editor in Chrome, the
-  tests read 15 boxes of the picture: text runs on over empty cells and stops at the first cell
+  changes none. In librsvg, in the static view in Chrome and Firefox, and in the editor in
+  Chrome, the tests read 15 boxes of the picture (librsvg is skipped where it isn't installed): text runs on over empty cells and stops at the first cell
   with an input, centred text stops as far out on both sides as the nearer one allows, a formula
   that shows nothing stops text, a fill with no input doesn't, and a number runs on uncut. In the
   editor in Chrome:
