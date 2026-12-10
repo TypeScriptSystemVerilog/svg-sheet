@@ -236,25 +236,27 @@ console.log('# command line');
      !sheetPart(now).includes('data-f=') && cli('check', f).status === 0, r.out);
 }
 {
-  // The licence notice, and sheets written by 0.2, which has no notice, and by 0.3, which doesn't
-  // cut text off.
+  // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
+  // text off, and by 0.4, which writes what 0.5 does: 0.5 changed only the editor.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3']) {
+  for (const v of ['0.2', '0.3', '0.4']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
-    const f = copy(`v${v}.svg`);
+    const f = copy(`v${v}.svg`), cuts = v !== '0.4';
     fs.writeFileSync(f, read(f).split('\n').map(l => l.startsWith('<script') ? line : l).join('\n'));
     let r = cli('recalc', f);
     const was = read(f);
-    ok(`a ${v} sheet${v === '0.2' ? ', with no notice,' : ''} recalculates with the ${v} engine, cuts nothing off, and still passes check`,
-       r.status === 0 && was.includes(`data-sheet="svg-sheet/${v}"`) && (v !== '0.2' || !was.includes('/*!')) && !sheetPart(was).includes('clip') && cli('check', f).status === 0, r.out);
+    ok(`a ${v} sheet${v === '0.2' ? ', with no notice,' : ''} recalculates with the ${v} engine, ${cuts ? 'cuts nothing off, ' : ''}and still passes check`,
+       r.status === 0 && was.includes(`data-sheet="svg-sheet/${v}"`) && (v !== '0.2' || !was.includes('/*!')) && (!cuts || !sheetPart(was).includes('clip')) &&
+       cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
-    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget byte for byte, and changes only the root line, the engine line and the cells whose text it cuts off`,
-       r.status === 0 && read(f) === read(EXAMPLE) && changed(was, uncut(read(f))).length === 4, r.out + changed(was, uncut(read(f))).map(l => l.slice(0, 80)).join('\n'));
+    const diff = changed(was, cuts ? uncut(read(f)) : read(f));
+    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget byte for byte, and changes only the root line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
+       r.status === 0 && read(f) === read(EXAMPLE) && diff.length === 4, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
 }
 
@@ -306,6 +308,7 @@ function chromeDriver(page) {
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, ...o });
   };
   const d = {
+    at,
     text: id => page.eval(`document.getElementById(${JSON.stringify(id)})?.textContent ?? null`),
     input: id => page.eval(`SvgSheet.model.cells[${JSON.stringify(id)}]?.input ?? null`),
     cell: id => page.eval(`SvgSheet.model.cells[${JSON.stringify(id)}] ?? null`),
@@ -506,7 +509,7 @@ console.log('# editing in Chrome');
     // The real picker needs a person; this stands in for it with a handle that records what is written.
     await page.eval(`(window.picks = 0, window.writes = [], window.showSaveFilePicker = async o => (window.picks++, window.suggested = o.suggestedName,
       { name: 'picked.svg', createWritable: async () => ({ write: async s => { window.writes.push(s); }, close: async () => {} }) }), 1)`);
-    ok('the toolbar has no Save button: Save is in the menu', await page.eval(`[...document.querySelectorAll('.bar button')].map(b => b.title).join()`) === 'Menu');
+    ok('the toolbar has no Save button: Save is in the menu', await page.eval(`[...document.querySelectorAll('.bar button')].map(b => b.title).join()`) === 'Menu,Expand the formula bar (Ctrl+Shift+U)');
     await d.menu('Save as…');
     await sleep(100);
     await d.menu('Save');
@@ -695,6 +698,87 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
        cellOf('E1').endsWith('><tspan x="4" dy="15">lead</tspan></text>') && cellOf('E2').endsWith('>trail<tspan/></text>') &&
        cellOf('E3').endsWith('><tspan/></text>') && cellOf('E4').endsWith('>a<tspan/><tspan/><tspan x="4" dy="45">b</tspan></text>'),
        JSON.stringify(back) + '\n' + ['E1', 'E2', 'E3', 'E4'].map(cellOf).join('\n'));
+
+    // The formula bar, collapsed and expanded. E4's input has the most lines in the sheet, 4, so
+    // expanded the bar is 32 + 3 * 20 = 92 px tall.
+    const barNow = () => page.eval(`(f => ({ h: +f.closest('foreignObject').getAttribute('height'), top: +document.documentElement.getAttribute('viewBox').split(' ')[1],
+      all: f.scrollHeight <= f.clientHeight, scroll: f.scrollTop, value: f.value,
+      focus: document.activeElement === f ? 'bar' : document.activeElement.matches('.ed') ? 'cell' : 'grid' }))(document.querySelector('.f'))`);
+    const expandKey = () => d.key('U', { code: 'KeyU', windowsVirtualKeyCode: 85, modifiers: 10 });
+    const a1 = async () => (await d.at('A1'))[1];
+    await d.click('E4');
+    const collapsed = await barNow(), y0 = await a1(), file = await page.eval('SvgSheet.text()');
+    await d.click('.xb');
+    let x = await barNow();
+    ok('▾ expands the formula bar to show all of E4, the input with the most lines (4), and moves the grid down 60 px; the focus stays on the grid and the file doesn\'t change',
+       collapsed.h === 32 && collapsed.top === -32 && !collapsed.all && x.h === 92 && x.top === -92 && x.all && x.value === 'a\n\n\nb' && x.focus === 'grid' &&
+       await a1() === y0 + 60 && await page.eval('SvgSheet.text()') === file, JSON.stringify([collapsed, x, y0, await a1()]));
+    await d.key('ArrowUp', { code: 'ArrowUp', windowsVirtualKeyCode: 38 });
+    const up = await barNow();
+    await d.click('A1');
+    x = await barNow();
+    ok('it keeps its height as the selection moves, by key or by a click, to cells with fewer lines',
+       same(await d.sel(), { r: 1, c: 0, r2: 1, c2: 0 }) && up.value === '\n' && up.h === 92 && x.value === 'one' && x.h === 92, JSON.stringify([up, x, await d.sel()]));
+    // A textarea keeps its scroll position when its value is set, unless the new value is too
+    // short to scroll, so F2 has more lines than the bar shows too.
+    const long = n => Array.from({ length: n }, (_, i) => 'line ' + (i + 1)).join('\n');
+    await page.eval(`SvgSheet.commit([['F1', ${q(long(15))}], ['F2', ${q(long(12))}]]).then(() => 1)`);
+    await d.click('F1');
+    const tall = await barNow();
+    await page.eval(`document.querySelector('.f').scrollTop = 1000`);
+    const scrolled = await barNow();
+    await d.click('F2');
+    const next = await barNow();
+    await page.eval(`SvgSheet.commit([['F1', ''], ['F2', '']]).then(() => 1)`);
+    x = await barNow();
+    ok('past 10 lines it stops growing and scrolls, the next cell selected shows from its first line, and it shrinks when the long inputs go',
+       tall.h === 212 && !tall.all && scrolled.scroll === 100 && next.value === long(12) && next.scroll === 0 && x.h === 92, JSON.stringify([tall, scrolled, next, x]));
+    await expandKey();
+    x = await barNow();
+    ok('Ctrl+Shift+U collapses it, and the grid moves back', x.h === 32 && x.top === -32 && await a1() === y0 && x.focus === 'grid', JSON.stringify([x, await a1()]));
+    // On Linux the input method takes Ctrl+Shift+U to start typing a character by its Unicode
+    // number, and the page sees the key as Process, by its code alone. These tests can't run an
+    // input method; they send the key as the page then sees it.
+    const imeKey = () => d.key('Process', { code: 'KeyU', windowsVirtualKeyCode: 229, modifiers: 10 });
+    await imeKey();
+    await sleep(50);
+    const imeOn = await barNow();
+    await imeKey();
+    await sleep(50);
+    x = await barNow();
+    ok('on the grid, Ctrl+Shift+U taken by the input method, which the page sees as Process, expands and collapses the bar too, and the focus comes back to the grid',
+       imeOn.h === 92 && imeOn.focus === 'grid' && x.h === 32 && x.focus === 'grid', JSON.stringify([imeOn, x]));
+    await d.click('C4');
+    await d.type('z');
+    await expandKey();
+    const inCell = await barNow();
+    await d.type('w');
+    await d.click('.xb');
+    const clicked = await barNow();
+    await d.type('v');
+    await d.enter();
+    await d.idle();
+    ok('Ctrl+Shift+U and the button work while editing in the cell, and the edit goes on there',
+       inCell.h === 92 && inCell.focus === 'cell' && clicked.h === 32 && clicked.focus === 'cell' && await d.input('C4') === 'zwv',
+       `${JSON.stringify([inCell, clicked])} ${JSON.stringify(await d.input('C4'))}`);
+    await d.click('B5');
+    await d.click('.f');
+    await d.type('r');
+    const preBar = await barNow();
+    await expandKey();
+    const inBar = await barNow();
+    await d.type('s');
+    await d.enter();
+    await d.idle();
+    ok('and while editing in the bar', preBar.h === 32 && inBar.h === 92 && inBar.focus === 'bar' && await d.input('B5') === 'rs',
+       `${JSON.stringify([preBar, inBar])} ${JSON.stringify(await d.input('B5'))}`);
+    await d.click('A1');
+    await d.type('t');
+    await imeKey();
+    await sleep(50);
+    x = await barNow();
+    await d.key('Escape', { code: 'Escape', windowsVirtualKeyCode: 27 });
+    ok('while editing, Ctrl+Shift+U taken by the input method is left to it, to type a character', x.h === 92 && x.focus === 'cell', JSON.stringify(x));
     await page.close();
   } finally {
     await browser.close();
@@ -1145,6 +1229,17 @@ console.log('# Firefox');
       await type('y\uE007');
       await idle();
       ok('Alt+Enter starts a new line in the cell', await input('A4') === 'x\ny', JSON.stringify(await input('A4')));
+      // No input in this sheet has more than 2 lines, so expanded the bar is 3 lines, 72 px, tall.
+      const barH = () => ff.eval(`+document.querySelector('.bar').parentNode.getAttribute('height')`);
+      await click('A4');
+      const was = await barH();
+      await click('.xb');
+      const wide = await barH(), shows = await ff.eval(`document.querySelector('.f').value`);
+      await ff.keys([{ type: 'keyDown', value: '' }, { type: 'keyUp', value: '' }]);
+      const moved = await ff.eval('SvgSheet.selection()');
+      await ff.keys([{ type: 'keyDown', value: '' }, { type: 'keyDown', value: '' }, { type: 'keyDown', value: 'U' }, { type: 'keyUp', value: 'U' }, { type: 'keyUp', value: '' }, { type: 'keyUp', value: '' }]);
+      ok('the button expands the formula bar to 3 lines, leaving the arrow keys on the grid, and Ctrl+Shift+U collapses it',
+         was === 32 && wide === 72 && shows === 'x\ny' && same(moved, { r: 5, c: 0, r2: 5, c2: 0 }) && await barH() === 32, JSON.stringify([was, wide, shows, moved, await barH()]));
       await ff.goto('file://' + f);
       await ff.eval('SvgSheet.ready.then(() => 1)');
       const control = await ff.eval(`fetch(${q(c.url + 'control')}).then(() => 'reached', e => String(e))`);
