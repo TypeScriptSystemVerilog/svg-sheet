@@ -24,7 +24,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.4. It is young: the file format may still change between versions, but every
+This is version 0.5. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 ## Contents
@@ -138,7 +138,7 @@ is present, `build.mjs` checks that minifying left the token stream unchanged.
 
 ## 2. The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.4"` and `data-rows`, and the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.5"` and `data-rows`, and the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults. The
 file has three parts, in this order, after the title and description:
 
@@ -310,7 +310,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.4" data-sha256="021a…a2b7"><![CDATA[/*! svg-sheet engine 0.4 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.5" data-sha256="3c6a…90a4"><![CDATA[/*! svg-sheet engine 0.5 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -324,9 +324,10 @@ cells. It writes the table from the values. Anything else is dropped. The reader
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** A version 0.3 sheet differs from a 0.4 one only in cutting no text off, so
-`upgrade` changes its root line, its engine line and the line of each cell whose text it cuts off.
-A version 0.2 sheet also has no licence notice, which changes no other line. The engine reads a
+**Older versions.** Version 0.5 changed only the editor, so `upgrade` changes only a 0.4 sheet's
+root line and engine line. A version 0.3 sheet also cuts no text off, so `upgrade` also changes
+the line of each cell whose text it cuts off. A version 0.2 sheet also has no licence notice,
+which changes no other line. The engine reads a
 version 0.1 sheet too, whose column widths left out a 4 px inset on each side, and `upgrade`
 rewrites it at the same widths. Version 0.1, and
 0.2 before the inputs block, kept each input in a `data-f` attribute on its cell. The engine still
@@ -366,7 +367,8 @@ becomes `REF_ERROR`.
 ## 4. Editing in a browser
 
 Open the file from disk in Chrome, Edge or Firefox. A toolbar above the grid holds the menu button
-(☰), the selected cell's name, the formula bar and a status line. Save is in the menu.
+(☰), the selected cell's name, the formula bar, the button that expands it (▾) and a status line.
+Save is in the menu.
 
 **Selecting.** Click a cell to select it, and drag or shift-click to select a range. Click a column
 letter or a row number to select the whole column or row, and drag or shift-click across letters or
@@ -381,8 +383,16 @@ as you type, and a click on the bar carries it on there.
 
 **Line breaks.** Alt+Enter (Option+Enter on a Mac) starts a new line in the cell, as in Excel, in
 the edit box or in the formula bar. The edit box grows a line at a time as you type, and the row
-grows to fit when you save the edit. The formula bar shows one line at a time; the arrow keys move
-between its lines.
+grows to fit when you save the edit. The formula bar shows one line at a time, and the arrow keys
+move between its lines, until you expand it.
+
+**Expanding the formula bar.** To see every line of a cell, click ▾ at the right end of the
+formula bar, or press Ctrl+Shift+U, as in Excel. The bar becomes as tall as the input with the
+most lines in the sheet: at least 3 lines and at most 10, scrolling past 10. The grid moves down to
+make room. The height follows the sheet, not the selected cell, so the grid stays put as the
+selection moves; only an edit that changes the most lines moves it. ▴ or Ctrl+Shift+U collapses the
+bar again. Either way, an edit in progress goes on. The file doesn't record the bar, so a sheet
+always opens with it collapsed.
 
 **Column widths.** Drag the edge between two column letters to change the width of the column to
 its left. If whole columns are selected and the column is one of them, they all take the new
@@ -525,10 +535,10 @@ inputs block of a sheet from outside as you would read code.
 ## 7. What was verified
 
 This was checked on 2026-12-09, with Chrome 158, Firefox 161, librsvg 2.61.3 and Node 24, and on
-GitHub on 2026-12-10. Version 0.4, which cuts text off, was checked on 2026-12-10 with Chrome 131,
-Firefox 162, librsvg 2.58.0 and Node 24, where `test.mjs` passed every check below. In Chrome and
-in librsvg, each example's picture under 0.4 is identical, pixel for pixel, to its picture under
-0.3.
+GitHub on 2026-12-10. Version 0.4, which cuts text off, and version 0.5, which expands the formula
+bar, were checked on 2026-12-10 with Chrome 131, Firefox 162, librsvg 2.58.0 and Node 24, where
+`test.mjs` passed every check below. In Chrome and in librsvg, each example's picture under 0.4 is
+identical, pixel for pixel, to its picture under 0.3, and so is its picture under 0.5.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -551,7 +561,7 @@ the same one the static-view tests use; opened there, the engine didn't run. **D
 saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
 recalculated it.
 
-**`test.mjs`** passes all 163 of its checks:
+**`test.mjs`** passes all 172 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -559,12 +569,13 @@ recalculated it.
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.4 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.5 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.4, changing only its root line, its engine line and the lines of the cells
-  whose text it cuts off, and the budget's 0.2 and 0.3 forms upgrade to today's budget byte for
-  byte.
+  moves each to 0.5, changing only its root line, its engine line and the lines of the cells
+  whose text it cuts off. A 0.4 sheet recalculates with its own engine and passes `check`, and
+  `upgrade` changes only its root line and its engine line. The budget's 0.2, 0.3 and 0.4 forms
+  upgrade to today's budget byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -619,9 +630,17 @@ recalculated it.
   - Alt+Enter works in the formula bar too;
   - fitting a column measures a cell's longest line, not its lines end to end;
   - a line break at the start or end of a value, a value that is only a line break, and a run of
-    blank lines all read back from the cell exactly.
+    blank lines all read back from the cell exactly;
+  - ▾ expands the formula bar to show every line of the input with the most lines, and moves the
+    grid down to make room; the focus stays on the grid, and the file doesn't change;
+  - the expanded bar keeps its height as the selection moves, by key or by a click, to cells with
+    fewer lines. Past 10 lines it stops growing and scrolls, the next cell selected shows from its
+    first line, and the bar shrinks again when the long inputs are cleared;
+  - Ctrl+Shift+U collapses the bar, and the grid moves back;
+  - Ctrl+Shift+U and the button work while editing in the cell or in the bar, and the edit goes on.
 
-  In Firefox, Alt+Enter starts a new line in the cell.
+  In Firefox, Alt+Enter starts a new line in the cell, the button expands the formula bar while
+  the arrow keys still move the selection, and Ctrl+Shift+U collapses it.
 - **Cut-off text.** A sheet holds long text aligned left, right and centred, beside cells that
   are empty and cells that aren't. `recalc` gives each cell whose text could run into a cell with
   an input a clip of its own column, as `100%`, and of the empty cells between, in px. Text with
@@ -659,11 +678,17 @@ recalculated it.
   `RTCPeerConnection` and no `sendBeacon`. An endless loop shows `#TIMEOUT` after about 3.5 s, and
   the sheet recovers once it is removed.
 
-**Not verified:** how GitLab and other code hosts show the file, Edge and Safari, Excel itself
-(only the text format Excel uses), the real file picker, Firefox's Paste prompt (the tests turn it
-off with a testing preference), the fill handle dragged up or to the left (only down is tested),
-and a real desktop clipboard (the tests used each headless
-browser's own).
+**Not verified:**
+
+1. How GitLab and other code hosts show the file.
+2. Edge and Safari.
+3. Excel itself. Only the text format Excel uses was checked.
+4. The real file picker.
+5. Firefox's Paste prompt. The tests turn it off with a testing preference.
+6. The fill handle dragged up or to the left. Only down is tested.
+7. A real desktop clipboard. The tests used each headless browser's own.
+8. Ctrl+Shift+U on a Linux desktop whose input method takes that key for typing Unicode. The
+   button works regardless.
 
 ## 8. Open items
 
@@ -676,17 +701,18 @@ engine version that closed it, and a new item goes at the end.
 3. **Closed (2026-12-10, engine 0.4):** Text that ran past its column covered the cell to its
    right even when that cell wasn't empty. Engine 0.4 cuts it off there, as Excel does
    ([§2](#2-the-file-format)).
-4. **Open:** The formula bar shows one line of a cell with line breaks at a time. Excel can expand
-   its bar to show them all.
+4. **Closed (2026-12-10, engine 0.5):** The formula bar showed one line of a cell with line
+   breaks at a time. Engine 0.5 can expand it to show them all, as Excel can
+   ([§4](#4-editing-in-a-browser)).
 5. **Open:** A preview of the image view while editing. The editor always shows the headings and
    the grid, so to see the picture, open the saved file through `<img>` or render it.
-6. **Open:** Named cells. Version 0.4 has only A1 references.
+6. **Open:** Named cells. Version 0.5 has only A1 references.
 7. **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
    clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
 8. **Open:** Italic, font size, text colour and alignment from the menu. Today they are a `style`
    or `data-align` edited as text.
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 40.9 KB to every file; each example is 52 to 58 KB in all. A
+10. **Open:** The engine adds 41.9 KB to every file; each example is 53 to 59 KB in all. A
     minifier that renames identifiers would roughly halve that.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
@@ -698,6 +724,10 @@ engine version that closed it, and a new item goes at the end.
 15. **Open:** Text that runs on over an empty cell with a fill is hidden under the fill when the
     cell is to its right, since columns are drawn left to right. Excel draws the text over the
     fill.
+16. **Open:** Setting the expanded formula bar's height by dragging its bottom edge, as in Excel.
+    Today the height follows the input with the most lines in the sheet, from 3 to 10 lines.
+17. **Open:** A line too long for the formula bar runs past its right edge, even when the bar is
+    expanded. Excel wraps it, so its expanded bar shows a long formula whole.
 
 ## License
 

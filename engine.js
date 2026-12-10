@@ -5,13 +5,13 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.4 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.5 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.4';
+  const VERSION = '0.5';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
-  const ROW = 22, LINE = 15, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, LIMIT_MS = 3000;
+  const ROW = 22, LINE = 15, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, LIMIT_MS = 3000;
   const CELL = /^([A-Z]{1,2})([1-9][0-9]{0,4})$/;
   const REF_WORD = /^(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,4})$/;
   const NUM = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
@@ -573,6 +573,8 @@
     me.textContent + ']]' + '></' + 'script>';
   const model = parseDoc(root);
   let vals = {}, sel = { r: 1, c: 0, r2: 1, c2: 0 }, editing = null, active = null, pending = Promise.resolve(), drag = null, menuOpen = false, handle = null;
+  // Whether the formula bar is expanded, and the most lines any cell's input has (render).
+  let expanded = false, most = 1;
   const undo = [];
 
   const el = (name, attrs, parent, ns) => {
@@ -585,6 +587,7 @@
   el('style', {}, ui).textContent = 'svg{user-select:none;-webkit-user-select:none}#ss-ui .sel{fill:rgba(9,105,218,.08);stroke:#0969da;stroke-width:2;pointer-events:none}' +
     '.bar{display:flex;align-items:center;gap:8px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
     '.name{min-width:44px;font-weight:bold}.f{flex:1;min-width:0;box-sizing:border-box;height:24px;margin:0;padding:1px 6px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;font:13px/20px monospace;outline:none;resize:none;overflow:hidden;white-space:pre}.f:focus{border:2px solid #0969da;padding:0 5px}.st{color:#6e7781;white-space:nowrap}' +
+    '.bar.x{align-items:flex-start;padding-top:3.5px}.bar.x>span{line-height:24px}.bar.x>button{margin-top:1.5px}.bar.x .f{overflow-y:auto}' +
     'button,select{font:inherit;padding:2px 8px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;cursor:pointer}button:hover{background:#eaeef2}' +
     '.ed{display:block;box-sizing:border-box;width:100%;height:100%;margin:0;border:2px solid #0969da;font:13px/15px Arial,Helvetica,sans-serif;padding:1px 3px 0;outline:none;resize:none;overflow:hidden;white-space:pre}' +
     '.menu{display:inline-block;box-sizing:border-box;margin:0 6px 6px;padding:4px 10px 10px;background:#fff;border:1px solid #d5d9de;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
@@ -602,8 +605,10 @@
   menuBtn.textContent = '☰';
   const nameBox = el('span', { class: 'name' }, bar, XH);
   // The formula bar edits the selected cell, as in other spreadsheets. Both editors are textareas,
-  // since an <input> drops line breaks; the bar shows one line at a time.
+  // since an <input> drops line breaks. The bar shows one line at a time until it is expanded
+  // (layout), as Excel's can be, with the button after it or Ctrl+Shift+U.
   const formula = el('textarea', { rows: 1, wrap: 'off', spellcheck: 'false', class: 'f', title: 'The selected cell\'s input: click to edit it' }, bar, XH);
+  const expandBtn = el('button', { type: 'button', class: 'xb' }, bar, XH);
   const status = el('span', { class: 'st' }, bar, XH);
   const edFo = el('foreignObject', { visibility: 'hidden' }, ui);
   const input = el('textarea', { rows: 1, wrap: 'off', spellcheck: 'false', class: 'ed' }, edFo, XH);
@@ -637,10 +642,21 @@
     // A margin of 4 keeps the whole fill handle on screen at the last row and column.
     const g = geom(), W = Math.max(g.W + 4, 480, menuOpen ? +menuFo.getAttribute('width') : 0);
     const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0);
+    // The bar sits above the sheet, at negative y, so it grows upwards and the sheet keeps its
+    // coordinates. Expanded, it is as many lines tall as the input with the most lines in the
+    // sheet, from 3 to 10, and scrolls past that. It follows the sheet, not the selected cell, so
+    // the grid doesn't move under the pointer as the selection moves.
+    const bh = BAR + BAR_LINE * (expanded ? Math.min(Math.max(most, 3), 10) - 1 : 0);
     root.setAttribute('width', W);
-    root.setAttribute('height', H + BAR);
-    root.setAttribute('viewBox', `0 ${-BAR} ${W} ${H + BAR}`);
+    root.setAttribute('height', H + bh);
+    root.setAttribute('viewBox', `0 ${-bh} ${W} ${H + bh}`);
     barFo.setAttribute('width', W);
+    barFo.setAttribute('y', -bh);
+    barFo.setAttribute('height', bh);
+    bar.classList.toggle('x', expanded);
+    formula.style.height = bh - 8 + 'px';
+    expandBtn.textContent = expanded ? '▴' : '▾';
+    expandBtn.title = `${expanded ? 'Collapse' : 'Expand'} the formula bar (Ctrl+Shift+U)`;
     clampSel();
     const b = box(sel.r, sel.c, sel.r2, sel.c2);
     for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.w, height: b.h })) selRect.setAttribute(k, v);
@@ -648,7 +664,8 @@
     handleRect.setAttribute('y', b.y + b.h - 4);
     const id = cellId(sel.r, sel.c);
     nameBox.textContent = id;
-    if (!editing) formula.value = model.cells[id] ? model.cells[id].input : '';
+    // A textarea keeps its scroll position when its value is set, so show the input from its start.
+    if (!editing) { formula.value = model.cells[id] ? model.cells[id].input : ''; formula.scrollTop = formula.scrollLeft = 0; }
   }
 
   // Draw the sheet from its canonical text, so what is shown is what Save writes, except that the
@@ -660,6 +677,7 @@
     root.setAttribute('data-rows', fresh.getAttribute('data-rows'));
     headBox.checked = model.headings;
     gridBox.checked = model.grid;
+    most = Object.values(model.cells).reduce((n, c) => Math.max(n, c.input.split('\n').length), 1);
     layout();
   }
 
@@ -992,6 +1010,12 @@
   };
   formula.addEventListener('focus', claim);
   formula.addEventListener('input', claim);
+  const isExpandKey = e => (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'u';
+  const toggleBar = () => { expanded = !expanded; layout(); };
+  // A click on the button leaves the focus where it was, so an edit goes on, in the cell or in
+  // the bar, and the arrow keys still move the selection.
+  expandBtn.addEventListener('mousedown', e => e.preventDefault());
+  expandBtn.addEventListener('click', toggleBar);
   const typed = () => { formula.value = input.value; fitBox(); };
   input.addEventListener('input', typed);
   for (const ed of [input, formula]) {
@@ -1002,6 +1026,7 @@
       else if (e.key === 'Enter') { e.preventDefault(); endEdit(true, e.shiftKey ? -1 : 1, 0); }
       else if (e.key === 'Tab') { e.preventDefault(); endEdit(true, 0, e.shiftKey ? -1 : 1); }
       else if (e.key === 'Escape') { e.preventDefault(); endEdit(false, 0, 0); }
+      else if (isExpandKey(e)) { e.preventDefault(); toggleBar(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); endEdit(true, 0, 0); save(); }
       e.stopPropagation();
     });
@@ -1016,6 +1041,7 @@
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (editing) return;
     if (mod && k === 's') { e.preventDefault(); save(); return; }
+    if (isExpandKey(e)) { e.preventDefault(); toggleBar(); return; }
     if (menuOpen && e.key === 'Escape') { showMenu(false); return; }
     if (barFo.contains(e.target) || menuFo.contains(e.target)) return;
     const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
