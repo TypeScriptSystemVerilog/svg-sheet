@@ -1010,7 +1010,12 @@
   };
   formula.addEventListener('focus', claim);
   formula.addEventListener('input', claim);
-  const isExpandKey = e => (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'u';
+  // Ctrl+Shift+U, as in Excel. On Linux the input method takes it to start typing a character by
+  // its Unicode number, and the page sees the key as Process, by its code alone. On the grid,
+  // where nothing is typed, that still counts, and the focus goes off the grid and back to end
+  // the input method's entry. While editing it doesn't count, so the key types a character there.
+  const imeKey = e => (e.key === 'Process' || e.keyCode === 229) && e.code === 'KeyU';
+  const isExpandKey = (e, grid) => (e.ctrlKey || e.metaKey) && e.shiftKey && (e.key.toLowerCase() === 'u' || grid && imeKey(e));
   const toggleBar = () => { expanded = !expanded; layout(); };
   // A click on the button leaves the focus where it was, so an edit goes on, in the cell or in
   // the bar, and the arrow keys still move the selection.
@@ -1041,7 +1046,12 @@
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (editing) return;
     if (mod && k === 's') { e.preventDefault(); save(); return; }
-    if (isExpandKey(e)) { e.preventDefault(); toggleBar(); return; }
+    if (isExpandKey(e, true)) {
+      e.preventDefault();
+      toggleBar();
+      if (imeKey(e)) setTimeout(() => { clip.blur(); focusGrid(); });
+      return;
+    }
     if (menuOpen && e.key === 'Escape') { showMenu(false); return; }
     if (barFo.contains(e.target) || menuFo.contains(e.target)) return;
     const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };

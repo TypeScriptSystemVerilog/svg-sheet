@@ -310,7 +310,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.5" data-sha256="3c6a…90a4"><![CDATA[/*! svg-sheet engine 0.5 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.5" data-sha256="a3af…cc7b"><![CDATA[/*! svg-sheet engine 0.5 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -393,6 +393,10 @@ make room. The height follows the sheet, not the selected cell, so the grid stay
 selection moves; only an edit that changes the most lines moves it. ▴ or Ctrl+Shift+U collapses the
 bar again. Either way, an edit in progress goes on. The file doesn't record the bar, so a sheet
 always opens with it collapsed.
+
+On Linux, the input method usually takes Ctrl+Shift+U to start typing a character by its Unicode
+number. On the grid, the key still expands and collapses the bar. While you edit a cell, it types
+a character as it does elsewhere, so use the button there.
 
 **Column widths.** Drag the edge between two column letters to change the width of the column to
 its left. If whole columns are selected and the column is one of them, they all take the new
@@ -561,7 +565,7 @@ the same one the static-view tests use; opened there, the engine didn't run. **D
 saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
 recalculated it.
 
-**`test.mjs`** passes all 172 of its checks:
+**`test.mjs`** passes all 174 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -637,7 +641,14 @@ recalculated it.
     fewer lines. Past 10 lines it stops growing and scrolls, the next cell selected shows from its
     first line, and the bar shrinks again when the long inputs are cleared;
   - Ctrl+Shift+U collapses the bar, and the grid moves back;
-  - Ctrl+Shift+U and the button work while editing in the cell or in the bar, and the edit goes on.
+  - Ctrl+Shift+U and the button work while editing in the cell or in the bar, and the edit goes on;
+  - on the grid, Ctrl+Shift+U taken by an input method, which the page sees as `Process`, also
+    expands and collapses the bar, and the focus comes back to the grid. While editing, the
+    input method keeps it.
+
+  By hand, on 2026-12-10, in Firefox 162 on a Linux desktop (COSMIC on Wayland, with IBus as the
+  input method), Ctrl+Shift+U on the grid expanded and collapsed the bar, and typing afterwards
+  started an edit. While editing, it started typing a character by its Unicode number.
 
   In Firefox, Alt+Enter starts a new line in the cell, the button expands the formula bar while
   the arrow keys still move the selection, and Ctrl+Shift+U collapses it.
@@ -687,8 +698,8 @@ recalculated it.
 5. Firefox's Paste prompt. The tests turn it off with a testing preference.
 6. The fill handle dragged up or to the left. Only down is tested.
 7. A real desktop clipboard. The tests used each headless browser's own.
-8. Ctrl+Shift+U on a Linux desktop whose input method takes that key for typing Unicode. The
-   button works regardless.
+8. Ctrl+Shift+U through a Linux input method in Chrome and Edge. It was checked by hand in
+   Firefox only; the tests can't run an input method.
 
 ## 8. Open items
 
@@ -712,7 +723,7 @@ engine version that closed it, and a new item goes at the end.
 8. **Open:** Italic, font size, text colour and alignment from the menu. Today they are a `style`
    or `data-align` edited as text.
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 41.9 KB to every file; each example is 53 to 59 KB in all. A
+10. **Open:** The engine adds 42.1 KB to every file; each example is 53 to 59 KB in all. A
     minifier that renames identifiers would roughly halve that.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.

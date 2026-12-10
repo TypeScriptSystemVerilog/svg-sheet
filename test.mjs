@@ -736,6 +736,18 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
     await expandKey();
     x = await barNow();
     ok('Ctrl+Shift+U collapses it, and the grid moves back', x.h === 32 && x.top === -32 && await a1() === y0 && x.focus === 'grid', JSON.stringify([x, await a1()]));
+    // On Linux the input method takes Ctrl+Shift+U to start typing a character by its Unicode
+    // number, and the page sees the key as Process, by its code alone. These tests can't run an
+    // input method; they send the key as the page then sees it.
+    const imeKey = () => d.key('Process', { code: 'KeyU', windowsVirtualKeyCode: 229, modifiers: 10 });
+    await imeKey();
+    await sleep(50);
+    const imeOn = await barNow();
+    await imeKey();
+    await sleep(50);
+    x = await barNow();
+    ok('on the grid, Ctrl+Shift+U taken by the input method, which the page sees as Process, expands and collapses the bar too, and the focus comes back to the grid',
+       imeOn.h === 92 && imeOn.focus === 'grid' && x.h === 32 && x.focus === 'grid', JSON.stringify([imeOn, x]));
     await d.click('C4');
     await d.type('z');
     await expandKey();
@@ -760,6 +772,13 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
     await d.idle();
     ok('and while editing in the bar', preBar.h === 32 && inBar.h === 92 && inBar.focus === 'bar' && await d.input('B5') === 'rs',
        `${JSON.stringify([preBar, inBar])} ${JSON.stringify(await d.input('B5'))}`);
+    await d.click('A1');
+    await d.type('t');
+    await imeKey();
+    await sleep(50);
+    x = await barNow();
+    await d.key('Escape', { code: 'Escape', windowsVirtualKeyCode: 27 });
+    ok('while editing, Ctrl+Shift+U taken by the input method is left to it, to type a character', x.h === 92 && x.focus === 'cell', JSON.stringify(x));
     await page.close();
   } finally {
     await browser.close();
