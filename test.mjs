@@ -551,6 +551,25 @@ console.log('# editing in Chrome');
     await d.menu('Format', 'Text colour', 'Automatic');
     ok('Format > Text colour sets the fill in the style, and Automatic takes it off', same(red, ['font-size:24px;fill:#cf222e', 'rgb(207, 34, 46)']) &&
        (await d.cell('A10')).style === 'font-size:24px', JSON.stringify(red));
+    // The swatches, by name, each with the top of its row.
+    const swatches = async name => {
+      await d.menu('Format', name);
+      const v = await page.eval(`[...[...document.querySelectorAll('.menu')].pop().querySelectorAll('.sw')].map(b => [b.title, Math.round(b.getBoundingClientRect().top)])`);
+      await d.key('Escape');
+      return v;
+    };
+    const fills = await swatches('Fill colour'), inks = await swatches('Text colour');
+    await d.menu('Format', 'Text colour', 'Black');
+    await d.menu('Format', 'Fill colour', 'Highlight green');
+    const applied = [(await d.cell('A10')).style, (await d.cell('A10')).bg];
+    await d.ctrl('z');
+    await d.ctrl('z');
+    await d.idle();
+    ok('Fill colour has twelve swatches in two rows of six: nine soft colours, white and two highlighters; Text colour has seven in a row, Black first; both apply',
+       fills.map(([t]) => t).join() === 'Red,Orange,Yellow,Green,Teal,Blue,Purple,Pink,Grey,White,Highlight yellow,Highlight green' &&
+       new Set(fills.slice(0, 6).map(([, y]) => y)).size === 1 && new Set(fills.slice(6).map(([, y]) => y)).size === 1 && fills[6][1] > fills[0][1] &&
+       inks.map(([t]) => t).join() === 'Black,Grey,Red,Orange,Green,Blue,Purple' && new Set(inks.map(([, y]) => y)).size === 1 &&
+       same(applied, ['font-size:24px;fill:#000000', '#00ff00']) && (await d.cell('A10')).bg === '#fff2cc', JSON.stringify([fills, inks, applied]));
     await d.menu('Format', 'Alignment', 'Centre');
     const mid = [(await d.cell('A10')).align, await page.eval(`document.getElementById('A10').getAttribute('text-anchor')`)];
     await d.menu('Format', 'Alignment', 'General');

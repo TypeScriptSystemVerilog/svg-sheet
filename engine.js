@@ -616,7 +616,7 @@
     '.mi[data-key]::after,.mi.sub::after{margin-left:auto;padding-left:24px;color:#6e7781;font-size:11px}.mi[data-key]::after{content:attr(data-key)}.mi.sub::after{content:"▸"}' +
     '.mi:hover,.mi:focus-visible,.mi.on{background:#eaeef2;outline:none}.mi:disabled{color:#8c959f;background:none;cursor:default}' +
     '.menu .sep{height:1px;margin:4px 0;background:#d5d9de}.menu .cap{padding:2px 12px 4px 22px;color:#6e7781;font-size:11px;white-space:nowrap}' +
-    '.menu .sws{display:flex;gap:4px;padding:4px 12px 4px 22px}.menu .sw{width:22px;height:22px;padding:0}' +
+    '.menu .sws{display:grid;gap:4px;padding:4px 12px 4px 22px}.menu .sw{width:22px;height:22px;padding:0}' +
     '.menu .other{display:flex;align-items:center;gap:8px;padding:3px 12px 3px 22px;cursor:pointer}.menu input[type=color]{width:30px;height:22px;padding:0 2px;border:1px solid #d5d9de;border-radius:4px}' +
     '.bgrid{display:block;margin:4px 12px 2px 22px}.bgrid .vis{stroke:#afb8c1;stroke-width:1;stroke-dasharray:3 3}.bgrid .on .vis{stroke:#1f2328;stroke-width:2;stroke-dasharray:none}' +
     '.bgrid .heavy .vis{stroke:#1f2328;stroke-width:5;stroke-dasharray:none}.bgrid .mixed .vis{stroke:#8c959f;stroke-width:2.5;stroke-dasharray:4 2}.bgrid .na .vis{stroke:#eaeef2;stroke-dasharray:none}.bgrid .hit{stroke:transparent;stroke-width:12;cursor:pointer}' +
@@ -974,8 +974,11 @@
   const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '\u2318' : 'Ctrl+';
   const FORMATS = ['', '0', '0.0', '0.00', '0.000', '#,##0', '#,##0.00', '0%', '0.0%', '0.00%'];
   const SIZES = [9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36];
-  const FILLS = [['#fff2cc', 'Yellow'], ['#e2efda', 'Green'], ['#ddebf7', 'Blue'], ['#fce4d6', 'Orange'], ['#f8d7da', 'Red'], ['#ededed', 'Grey']];
-  const INKS = [['#6e7781', 'Grey'], ['#cf222e', 'Red'], ['#bc4c00', 'Orange'], ['#1a7f37', 'Green'], ['#0969da', 'Blue'], ['#8250df', 'Purple']];
+  // Fills: nine soft colours, white, and two highlighters, in two rows of six. Text: black and six
+  // darker colours, in one row.
+  const FILLS = [['#f8d7da', 'Red'], ['#fce4d6', 'Orange'], ['#fff2cc', 'Yellow'], ['#e2efda', 'Green'], ['#daeef3', 'Teal'], ['#ddebf7', 'Blue'],
+    ['#e4dfec', 'Purple'], ['#fce4ec', 'Pink'], ['#ededed', 'Grey'], ['#ffffff', 'White'], ['#ffff00', 'Highlight yellow'], ['#00ff00', 'Highlight green']];
+  const INKS = [['#000000', 'Black'], ['#6e7781', 'Grey'], ['#cf222e', 'Red'], ['#bc4c00', 'Orange'], ['#1a7f37', 'Green'], ['#0969da', 'Blue'], ['#8250df', 'Purple']];
   // The lists shown, from the list of menus outwards: each {list, from}, from being the item that
   // opened it.
   let lists = [], pause = 0;
@@ -1036,10 +1039,10 @@
   const rule = list => el('div', { class: 'sep' }, list, XH);
   // A list of choices, one of which is ticked: [name, value, key].
   const choices = (list, all, now, set) => { for (const [name, v, key] of all) item(list, name, () => set(v), { key, ticked: () => now() === v }); };
-  // Swatches, a choice for none, and the browser's colour picker.
-  function colours(list, none, swatches, set, other) {
+  // Swatches in rows of cols, a choice for none, and the browser's colour picker.
+  function colours(list, none, swatches, cols, set, other) {
     item(list, none, () => set(undefined));
-    const g = el('div', { class: 'sws' }, list, XH);
+    const g = el('div', { class: 'sws', style: `grid-template-columns:repeat(${cols},22px)` }, list, XH);
     for (const [color, name] of swatches) {
       el('button', { type: 'button', class: 'sw', title: name, style: 'background:' + color }, g, XH).addEventListener('click', () => { showMenu(false); set(color); });
     }
@@ -1121,8 +1124,8 @@
       item(l, 'Bold', toggleBold, { key: MOD + 'B', ticked: () => allSelected(isBold) });
       item(l, 'Italic', toggleItalic, { key: MOD + 'I', ticked: () => allSelected(isItalic) });
       item(l, 'Font size', null, { sub: m => choices(m, SIZES.map(f => [String(f), f, f === FONT ? 'default' : '']), drawnSize, f => declare('font-size', f + 'px')) });
-      item(l, 'Text colour', null, { sub: m => colours(m, 'Automatic', INKS, v => declare('fill', v), '#cf222e') });
-      item(l, 'Fill colour', null, { sub: m => colours(m, 'No fill', FILLS, v => styleCells(c => { c.bg = v; }), '#ffff99') });
+      item(l, 'Text colour', null, { sub: m => colours(m, 'Automatic', INKS, 7, v => declare('fill', v), '#cf222e') });
+      item(l, 'Fill colour', null, { sub: m => colours(m, 'No fill', FILLS, 6, v => styleCells(c => { c.bg = v; }), '#ffff99') });
       rule(l);
       item(l, 'Alignment', null, { sub: m => choices(m, [['General', undefined], ['Left', 'l'], ['Centre', 'c'], ['Right', 'r']], () => current().align, a => styleCells(c => { c.align = a; })) });
       item(l, 'Number', null, { sub: m => choices(m, FORMATS.map(f => [f || 'General', f, fmtNum(f.includes('%') ? 0.1234 : 1234.5678, f)]), () => current().fmt || '', f => styleCells(c => { c.fmt = f || undefined; })) });

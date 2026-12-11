@@ -331,7 +331,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.6" data-sha256="e6fe…fa33"><![CDATA[/*! svg-sheet engine 0.6 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.6" data-sha256="74be…604d"><![CDATA[/*! svg-sheet engine 0.6 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -456,7 +456,7 @@ on a border edge counts as two clicks on the edge.
 | Edit | Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Fill ▸ Down (Ctrl+D) or Right (Ctrl+R), Clear contents (Delete), Delete rows, Delete columns. |
 | View | Expand formula bar (Ctrl+Shift+U), and Image view ▸ Show cell row/column headings and Show cell grid (below). |
 | Insert | Rows above, Rows below, Columns left, Columns right. |
-| Format | Bold (Ctrl+B) and Italic (Ctrl+I), which toggle; Font size ▸, from 9 to 36 px; Text colour ▸ and Fill colour ▸, each from six swatches, none or a colour picker; Alignment ▸ General, Left, Centre or Right; Number ▸ the number formats; Borders ▸ (below); Fit column width; Clear formatting (Ctrl+\\). |
+| Format | Bold (Ctrl+B) and Italic (Ctrl+I), which toggle; Font size ▸, from 9 to 36 px; Text colour ▸, from seven swatches with black first, Automatic or a colour picker; Fill colour ▸, from twelve swatches in two rows (nine soft colours, white, and yellow and green for highlighting), No fill or a colour picker; Alignment ▸ General, Left, Centre or Right; Number ▸ the number formats; Borders ▸ (below); Fit column width; Clear formatting (Ctrl+\\). |
 
 - **Inserting or deleting** acts on as many rows or columns as are selected, and moves the
   references in every formula to match.
@@ -634,7 +634,7 @@ the same one the static-view tests use; opened there, the engine didn't run. **D
 saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
 recalculated it.
 
-**`test.mjs`** passes all 206 of its checks:
+**`test.mjs`** passes all 207 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -680,6 +680,8 @@ recalculated it.
     the menu; a font size of 24 px, which makes the row 35 px tall, puts the text 25 px below the
     top of the row, and shows ticked in its list; a text colour, and Automatic; Centre alignment,
     and General; and a number format;
+  - the Fill colour list has twelve swatches in two rows of six, and Text colour has seven in a
+    row, Black first. Black and Highlight green apply;
   - the border grid, over two rows and two columns. It shows the bottom edge on, where the row
     below draws that line as its top border. A click turns the top edge on, and the grid stays
     open. All draws every edge and shows ticked. A second click on the line between the columns
@@ -828,7 +830,7 @@ engine version that closed it, and a new item goes at the end.
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([§4](#4-editing-in-a-browser)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 50.6 KB to every file; each example is 62 to 68 KB in all. A
+10. **Open:** The engine adds 50.8 KB to every file; each example is 62 to 68 KB in all. A
     minifier that renames identifiers would roughly halve that.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
@@ -850,6 +852,10 @@ engine version that closed it, and a new item goes at the end.
 19. **Open:** Text sits at the top of a row that is taller than it needs, beside a larger font or a
     value with more lines. Excel puts it at the bottom by default, and can set it to the top or
     the middle.
+20. **Open:** A fill covers the grid lines on its cell's right and bottom, but not on its top and
+    left, so a block of white cells is open on two sides. Excel's fill hides all four. Covering
+    them would mean drawing every fill before any border, or a fill would hide the border that
+    the cell above or to the left draws.
 
 ## License
 
