@@ -5,20 +5,20 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.5 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.6 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.5';
+  const VERSION = '0.6';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
-  const ROW = 22, LINE = 15, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, LIMIT_MS = 3000;
+  const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, LIMIT_MS = 3000;
   const CELL = /^([A-Z]{1,2})([1-9][0-9]{0,4})$/;
   const REF_WORD = /^(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,4})$/;
   const NUM = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
   const COLOR = /^#[0-9a-f]{3}([0-9a-f]{3})?$/;
   const BASE_CSS = 'text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif;font-size:13px;fill:#1f2328;font-variant-numeric:tabular-nums}' +
     'svg svg{overflow:visible}.ss-bg{fill:#fff}.ss-head{fill:#f0f2f5}.ss-line{stroke:#d5d9de;stroke-width:1;fill:none}' +
-    '.ss-hd{fill:#6e7781;font-size:11px;text-anchor:middle}.ss-bd{stroke:#1f2328;stroke-width:1}';
+    '.ss-hd{fill:#6e7781;font-size:11px;text-anchor:middle}.ss-bd{stroke:#1f2328;stroke-width:1}.ss-hv{stroke-width:2}';
   // The policy for the formula sandbox. A blob worker inherits it from the iframe that starts it.
   const CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:";
 
@@ -32,7 +32,17 @@
   // cell stays on one line and its value survives the parser's whitespace rules.
   const esc = s => strip(s).replace(/[&<>"\t\n\r]/g, ch => ENT[ch]);
   const escText = s => strip(s).replace(/[&<>\t\n\r]/g, ch => ENT[ch]);
-  const sides = s => [...'trbl'].filter(k => s && s.includes(k)).join('') || undefined;
+  // A cell's borders, in the order t, r, b, l: a capital letter is a heavy border, and wins over
+  // the same side in lower case.
+  const sides = s => [...'trbl'].map(k => !s ? '' : s.includes(k.toUpperCase()) ? k.toUpperCase() : s.includes(k) ? k : '').join('') || undefined;
+  // A cell's font size: a font-size in px in its style, or the base style's FONT. A class's font
+  // size isn't read, so only the style can make a row taller.
+  const fontSize = c => { const m = /(?:^|;)\s*font-size\s*:\s*([0-9.]+)px\s*(?:;|$)/i.exec(c && c.style || ''); return m && +m[1] > 0 ? Math.min(+m[1], 400) : FONT; };
+  // How far apart a cell's lines are: LINE at FONT and below, and in proportion above it. And how
+  // far below the top of its row its first baseline is: BASELINE at FONT, moved down by four
+  // fifths of what the larger pitch adds, which keeps the text about centred in its row.
+  const pitch = f => Math.max(LINE, Math.round(f * LINE / FONT));
+  const baseline = f => BASELINE + Math.round((pitch(f) - LINE) * 4 / 5);
 
   // ---- the model ---------------------------------------------------------------------------------
   // {title, desc, css, rows, widths: [px per column], headings, grid, cells: {A1: {input, cls, style, fmt, align, bg, border}}}
@@ -112,23 +122,24 @@
   // The value of a constant input; formulas are only ever evaluated in the sandbox.
   const constant = s => !s ? null : NUM.test(s) ? Number(s) : s[0] === "'" ? s.slice(1) : s;
 
-  // The sheet's size and where its rows and columns are. A row is ROW tall, plus LINE for each line
-  // break in the tallest value it shows, so rows fit their values without being set by hand.
+  // The sheet's size and where its rows and columns are. A row fits the tallest value it shows: a
+  // value takes ROW - LINE, plus its font's pitch for each line, so a row of one line at FONT is ROW
+  // tall, each line break adds LINE, and a larger font adds more. Rows are never set by hand.
   // tops[r] is the top of row r: tops[0] is the column letters, and tops[rows + 1] the bottom.
   function extent(m, vals) {
     let rows = m.rows, cols = m.widths.length;
-    const breaks = {};
+    const tall = {};
     for (const [id, cell] of Object.entries(m.cells)) {
-      const p = where(id), n = vals ? display(vals[id], cell.fmt).split('\n').length - 1 : 0;
+      const p = where(id), n = vals ? display(vals[id], cell.fmt).split('\n').length : 1, h = ROW - LINE + pitch(fontSize(cell)) * n;
       rows = Math.max(rows, p.r);
       cols = Math.max(cols, p.c + 1);
-      if (n > (breaks[p.r] || 0)) breaks[p.r] = n;
+      if (h > (tall[p.r] || ROW)) tall[p.r] = h;
     }
     const widths = [];
     for (let c = 0; c < cols; c++) widths.push(m.widths[c] || WIDTH);
     const lefts = widths.map((w, c) => GUTTER + widths.slice(0, c).reduce((a, b) => a + b, 0));
     const tops = [0, ROW];
-    for (let r = 1; r <= rows; r++) tops.push(tops[r] + ROW + LINE * (breaks[r] || 0));
+    for (let r = 1; r <= rows; r++) tops.push(tops[r] + (tall[r] || ROW));
     return { rows, cols, widths, lefts, tops, W: GUTTER + widths.reduce((a, b) => a + b, 0), H: tops[rows + 1] };
   }
   // The top of row r, and of rows past the last one at the default height.
@@ -261,7 +272,7 @@
   // column. A cell's background and borders are drawn from its data-bg and data-border on the
   // cell's own line. The grid is drawn before any cell, so text that spills over stays on top; text
   // that would run into a cell that isn't empty is cut off there by a clip on its line (cutOff).
-  // Each line of a value after the first is a <tspan> placed LINE lower, at the cell's x; SVG text
+  // Each line of a value after the first is a <tspan> placed a pitch lower, at the cell's x; SVG text
   // has no line break of its own (browsers draw &#10; as a space, or not at all). A blank line is an
   // empty <tspan/>, whose dy would do nothing, so the next line's dy covers it. A reader takes a
   // line break before each <tspan>. A row taller than ROW moves every row below it.
@@ -307,11 +318,18 @@
     return out.join('\n');
   }
 
+  // A regular border is 1 px wide, on the grid line. A heavy one is 2 px: the grid line and the
+  // pixel before it, above it or left of it, so that it is the same line whichever of the two cells
+  // beside it draws it. The cells after it, which are drawn later, keep their fills clear of it.
   const BORDER = {
     t: (y, h) => `<line class="ss-bd" x1="-1" x2="100%" y1="${y - 0.5}" y2="${y - 0.5}"/>`,
     r: (y, h) => `<line class="ss-bd" x1="100%" x2="100%" y1="${y - 1}" y2="${y + h}" transform="translate(-0.5)"/>`,
     b: (y, h) => `<line class="ss-bd" x1="-1" x2="100%" y1="${y + h - 0.5}" y2="${y + h - 0.5}"/>`,
     l: (y, h) => `<line class="ss-bd" x1="-0.5" x2="-0.5" y1="${y - 1}" y2="${y + h}"/>`,
+    T: (y, h) => `<line class="ss-bd ss-hv" x1="-2" x2="100%" y1="${y - 1}" y2="${y - 1}"/>`,
+    R: (y, h) => `<line class="ss-bd ss-hv" x1="100%" x2="100%" y1="${y - 2}" y2="${y + h}" transform="translate(-1)"/>`,
+    B: (y, h) => `<line class="ss-bd ss-hv" x1="-2" x2="100%" y1="${y + h - 1}" y2="${y + h - 1}"/>`,
+    L: (y, h) => `<line class="ss-bd ss-hv" x1="-1" x2="-1" y1="${y - 2}" y2="${y + h}"/>`,
   };
 
   // How far text in row r, column c may run past its own column before it reaches a cell that isn't
@@ -347,13 +365,13 @@
 
   // A cell's line: y is the top of its row and h the row's height; space is what room() gives.
   function cellLine(id, c, v, y, h, space) {
-    const text = display(v, c.fmt);
+    const text = display(v, c.fmt), f = fontSize(c);
     const align = c.align || (typeof v === 'number' ? 'r' : v && typeof v === 'object' || typeof v === 'boolean' ? 'c' : 'l');
     const x = align === 'r' ? ` x="100%" dx="-${PAD}"` : align === 'c' ? ' x="50%"' : ` x="${PAD}"`;
     const clip = cutOff(id, v, align, y, h, space);
     let s = c.bg ? `<rect y="${y}" width="100%" height="${h}" fill="${c.bg}"/>` : '';
     for (const k of c.border || '') s += BORDER[k](y, h);
-    s += clip + `<text id="${id}"${x} y="${y + BASELINE}"`;
+    s += clip + `<text id="${id}"${x} y="${y + baseline(f)}"`;
     if (align === 'r') s += ' text-anchor="end"';
     if (align === 'c') s += ' text-anchor="middle"';
     if (clip) s += ` clip-path="url(#clip-${id})"`;
@@ -362,7 +380,7 @@
     let down = 0;
     s += '>' + escText(lines[0]);
     for (const line of lines.slice(1)) {
-      down += LINE;
+      down += pitch(f);
       if (!line) { s += '<tspan/>'; continue; }
       s += `<tspan${x} dy="${down}">${escText(line)}</tspan>`;
       down = 0;
@@ -575,7 +593,8 @@
   let vals = {}, sel = { r: 1, c: 0, r2: 1, c2: 0 }, editing = null, active = null, pending = Promise.resolve(), drag = null, menuOpen = false, handle = null;
   // Whether the formula bar is expanded, and the most lines any cell's input has (render).
   let expanded = false, most = 1;
-  const undo = [];
+  // Ctrl+Z goes back through undo, and Ctrl+Y forward through redo, until the next change.
+  const undo = [], redo = [];
 
   const el = (name, attrs, parent, ns) => {
     const e = document.createElementNS(ns || NS, name);
@@ -590,10 +609,18 @@
     '.bar.x{align-items:flex-start;padding-top:3.5px}.bar.x>span{line-height:24px}.bar.x>button{margin-top:1.5px}.bar.x .f{overflow-y:auto}' +
     'button,select{font:inherit;padding:2px 8px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;cursor:pointer}button:hover{background:#eaeef2}' +
     '.ed{display:block;box-sizing:border-box;width:100%;height:100%;margin:0;border:2px solid #0969da;font:13px/15px Arial,Helvetica,sans-serif;padding:1px 3px 0;outline:none;resize:none;overflow:hidden;white-space:pre}' +
-    '.menu{display:inline-block;box-sizing:border-box;margin:0 6px 6px;padding:4px 10px 10px;background:#fff;border:1px solid #d5d9de;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
-    '.menu .h{margin:8px 0 4px;font-size:12px;font-weight:bold;color:#57606a}.menu .g{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:3px 0}' +
-    '.menu .sw{width:22px;height:22px;padding:0}.menu input[type=color]{width:30px;height:24px;padding:0 2px;border:1px solid #d5d9de;border-radius:4px}' +
-    '.menu [data-key]::after{content:attr(data-key);margin-left:6px;color:#6e7781;font-size:11px}.menu label{display:flex;align-items:center;gap:4px;margin-right:10px;cursor:pointer}' +
+    '.menus{display:inline-flex;align-items:flex-start;padding:0 6px 6px;font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
+    '.menu{pointer-events:auto;position:relative;box-sizing:border-box;min-width:140px;padding:4px 0;background:#fff;border:1px solid #d5d9de;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18)}.menu+.menu{margin-left:-2px}' +
+    '.mi{display:flex;align-items:center;width:100%;box-sizing:border-box;margin:0;padding:3px 12px 3px 0;border:0;border-radius:0;background:none;text-align:left;white-space:nowrap}' +
+    '.mi::before{content:"";flex:none;width:22px;text-align:center}.mi[aria-checked=true]::before{content:"✓"}' +
+    '.mi[data-key]::after,.mi.sub::after{margin-left:auto;padding-left:24px;color:#6e7781;font-size:11px}.mi[data-key]::after{content:attr(data-key)}.mi.sub::after{content:"▸"}' +
+    '.mi:hover,.mi:focus-visible,.mi.on{background:#eaeef2;outline:none}.mi:disabled{color:#8c959f;background:none;cursor:default}' +
+    '.menu .sep{height:1px;margin:4px 0;background:#d5d9de}.menu .cap{padding:2px 12px 4px 22px;color:#6e7781;font-size:11px;white-space:nowrap}' +
+    '.menu .sws{display:grid;gap:4px;padding:4px 12px 4px 22px}.menu .sw{width:22px;height:22px;padding:0}' +
+    '.menu .other{display:flex;align-items:center;gap:8px;padding:3px 12px 3px 22px;cursor:pointer}.menu input[type=color]{width:30px;height:22px;padding:0 2px;border:1px solid #d5d9de;border-radius:4px}' +
+    '.bgrid{display:block;margin:4px 12px 2px 22px}.bgrid .vis{stroke:#afb8c1;stroke-width:1;stroke-dasharray:3 3}.bgrid .on .vis{stroke:#1f2328;stroke-width:2;stroke-dasharray:none}' +
+    '.bgrid .heavy .vis{stroke:#1f2328;stroke-width:5;stroke-dasharray:none}.bgrid .mixed .vis{stroke:#8c959f;stroke-width:2.5;stroke-dasharray:4 2}.bgrid .na .vis{stroke:#eaeef2;stroke-dasharray:none}.bgrid .hit{stroke:transparent;stroke-width:12;cursor:pointer}' +
+    '.bgrid .na .hit{pointer-events:none}.bgrid g:not(.na):hover .vis{stroke:#0969da}.menu .radios{display:flex;gap:14px;padding:2px 12px 6px 22px}.radios label{display:flex;align-items:center;gap:4px;cursor:pointer}' +
     '#ss-ui .fh{fill:#0969da;stroke:#fff;stroke-width:1;cursor:crosshair}#ss-ui .ft{fill:none;stroke:#0969da;stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}';
   const selRect = el('rect', { class: 'sel' }, ui);
   // The fill handle at the selection's corner, and the outline of a fill being dragged.
@@ -612,8 +639,12 @@
   const status = el('span', { class: 'st' }, bar, XH);
   const edFo = el('foreignObject', { visibility: 'hidden' }, ui);
   const input = el('textarea', { rows: 1, wrap: 'off', spellcheck: 'false', class: 'ed' }, edFo, XH);
-  const menuFo = el('foreignObject', { x: 0, y: 0, width: 1, height: 1, visibility: 'hidden' }, ui);
-  const menu = el('div', { class: 'menu' }, menuFo, XH);
+  // While the menu is open, a transparent backdrop under it covers the sheet and the toolbar, so
+  // that a click outside the menu's lists only closes it, as in a desktop program, and a click that
+  // misses an item can't reach the sheet. The space between the lists is the backdrop's too.
+  const backdrop = el('rect', { fill: 'transparent', visibility: 'hidden' }, ui);
+  const menuFo = el('foreignObject', { x: 0, y: 0, width: 1, height: 1, visibility: 'hidden', 'pointer-events': 'none' }, ui);
+  const menus = el('div', { class: 'menus' }, menuFo, XH);
   const boxFo = el('foreignObject', { x: 0, y: -BAR, width: 1, height: 1 }, ui);
   // Keyboard focus lives in this hidden textarea while the grid is active, so that the browser's
   // own copy and paste fire: an SVG document has nothing else they can act on.
@@ -660,6 +691,7 @@
     clampSel();
     const b = box(sel.r, sel.c, sel.r2, sel.c2);
     for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.w, height: b.h })) selRect.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ x: 0, y: -bh, width: W, height: H + bh, visibility: menuOpen ? 'visible' : 'hidden' })) backdrop.setAttribute(k, v);
     handleRect.setAttribute('x', b.x + b.w - 4);
     handleRect.setAttribute('y', b.y + b.h - 4);
     const id = cellId(sel.r, sel.c);
@@ -675,8 +707,7 @@
     for (const n of [...root.childNodes]) if (n !== me && n !== ui) n.remove();
     for (const n of [...fresh.childNodes]) root.insertBefore(document.importNode(n, true), me);
     root.setAttribute('data-rows', fresh.getAttribute('data-rows'));
-    headBox.checked = model.headings;
-    gridBox.checked = model.grid;
+    if (menuOpen) refreshMenu();
     most = Object.values(model.cells).reduce((n, c) => Math.max(n, c.input.split('\n').length), 1);
     layout();
   }
@@ -692,18 +723,21 @@
 
   const snapshot = () => JSON.stringify({ rows: model.rows, widths: model.widths, headings: model.headings, grid: model.grid, cells: model.cells });
   // Every change goes through here, so Ctrl+Z can put back the model as it was.
+  const remember = s => { undo.push(s); if (undo.length > 100) undo.shift(); redo.length = 0; };
   function change(fn) {
-    undo.push(snapshot());
-    if (undo.length > 100) undo.shift();
+    remember(snapshot());
     fn();
     for (const [id, c] of Object.entries(model.cells)) if (!c.input && ATTRS.every(([, k]) => c[k] === undefined)) delete model.cells[id];
     return recalc();
   }
-  function undoLast() {
-    if (!undo.length) return say('nothing to undo');
-    Object.assign(model, JSON.parse(undo.pop()));
+  // Undo and redo each keep the model as it is on the other's list.
+  function travel(from, to, word) {
+    if (!from.length) return say(`nothing to ${word}`);
+    to.push(snapshot());
+    Object.assign(model, JSON.parse(from.pop()));
     return recalc();
   }
+  const undoLast = () => travel(undo, redo, 'undo'), redoLast = () => travel(redo, undo, 'redo');
   const cell = id => model.cells[id] || (model.cells[id] = { input: '' });
   const commit = changes => change(() => { for (const [id, s] of changes) cell(id).input = s; });
 
@@ -819,19 +853,64 @@
     if (value) d.push(prop + ':' + value);
     return d.length ? d.join(';') : undefined;
   };
+  // Bold and italic are declarations in the style, as are the font size and the text colour (fill).
   const isBold = c => /(^|;)\s*font-weight\s*:\s*(bold|[6-9]00)/.test(c.style || '');
-  function toggleBold() {
-    const on = !selected().every(id => model.cells[id] && isBold(model.cells[id]));
-    return styleCells(c => { c.style = setDecl(c.style, 'font-weight', on ? 'bold' : null); });
+  const isItalic = c => /(^|;)\s*font-style\s*:\s*(italic|oblique)/.test(c.style || '');
+  const allSelected = test => selected().every(id => model.cells[id] && test(model.cells[id]));
+  // Turns a declaration on in every selected cell, or off in all of them if every one has it.
+  const toggle = (test, prop, value) => { const on = !allSelected(test); return styleCells(c => { c.style = setDecl(c.style, prop, on ? value : null); }); };
+  const toggleBold = () => toggle(isBold, 'font-weight', 'bold'), toggleItalic = () => toggle(isItalic, 'font-style', 'italic');
+  const declare = (prop, value) => styleCells(c => { c.style = setDecl(c.style, prop, value); });
+  // Clear formatting leaves only the input, as Excel's Clear Formats does.
+  const clearFormat = () => styleCells(c => { for (const [, k] of ATTRS) delete c[k]; });
+
+  // Borders. An edge of the selection is one line, whichever cell draws it: a cell's top border and
+  // the bottom border of the cell above it are the same line. along(k) lists the line's pieces on
+  // edge k: [the cell in the selection that draws it, with which side; the cell across it, which
+  // draws it with the opposite side; and whether that cell is in the selection too]. The edges are
+  // the outline's top, bottom, left and right, and h and v, the lines between its rows and between
+  // its columns; one row has no h and one column no v.
+  const EDGES = ['t', 'b', 'l', 'r', 'h', 'v'], OPP = { t: 'b', b: 't', l: 'r', r: 'l' };
+  function along(k) {
+    const s = norm(sel), out = [];
+    const add = (r, c, side, r2, c2, inner) => out.push([cellId(r, c), side, r2 >= 1 && c2 >= 0 ? cellId(r2, c2) : null, inner]);
+    for (let r = s.r0; r <= s.r1; r++) {
+      for (let c = s.c0; c <= s.c1; c++) {
+        if (k === 't' && r === s.r0) add(r, c, 't', r - 1, c, false);
+        if (k === 'b' && r === s.r1) add(r, c, 'b', r + 1, c, false);
+        if (k === 'l' && c === s.c0) add(r, c, 'l', r, c - 1, false);
+        if (k === 'r' && c === s.c1) add(r, c, 'r', r, c + 1, false);
+        if (k === 'h' && r < s.r1) add(r, c, 'b', r + 1, c, true);
+        if (k === 'v' && c < s.c1) add(r, c, 'r', r, c + 1, true);
+      }
+    }
+    return out;
   }
-  function borders(kind) {
-    const [r0, r1] = span('r'), [c0, c1] = span('c');
-    return styleCells((c, p) => {
-      const edge = { t: p.r === r0, r: p.c === c1, b: p.r === r1, l: p.c === c0 };
-      let s = kind === 'none' ? '' : kind === 'all' ? 'trbl' : c.border || '';
-      if (kind === 'outline') s += Object.keys(edge).filter(k => edge[k]).join('');
-      else if (edge[kind]) s += kind;
-      c.border = sides(s);
+  // How a cell draws one side: 0 not at all, 1 a regular border, 2 a heavy one. A piece of a line
+  // weighs what the heavier of its two cells draws.
+  const weight = (id, side) => { const s = id && model.cells[id] && model.cells[id].border || ''; return s.includes(side.toUpperCase()) ? 2 : s.includes(side) ? 1 : 0; };
+  const withSide = (s, side, w) => sides((s || '').replace(side, '').replace(side.toUpperCase(), '') + ['', side, side.toUpperCase()][w]);
+  const STATES = ['off', 'on', 'heavy'];
+  // Each edge is off, on or heavy when all of its line is, mixed otherwise, and na when the
+  // selection has no such edge.
+  function edgeState() {
+    const st = {};
+    for (const k of EDGES) {
+      const ws = along(k).map(([a, side, b]) => Math.max(weight(a, side), weight(b, OPP[side])));
+      st[k] = !ws.length ? 'na' : ws.every(w => w === ws[0]) ? STATES[ws[0]] : 'mixed';
+    }
+    return st;
+  }
+  // Gives edges the weight w, 0 taking them off. The cells in the selection get it, on both sides
+  // of an inner line, as Borders All always has; a cell outside that draws the line too gets it
+  // as well, so that the line has the one weight whichever cell draws it.
+  function setEdges(keys, w) {
+    const parts = keys.flatMap(along);
+    return change(() => {
+      for (const [a, side, b, inner] of parts) {
+        if (w || model.cells[a]) cell(a).border = withSide(cell(a).border, side, w);
+        if (b && (inner ? w || model.cells[b] : weight(b, OPP[side]))) cell(b).border = withSide(cell(b).border, OPP[side], w);
+      }
     });
   }
 
@@ -887,84 +966,196 @@
   }
 
   // ---- the menu -----------------------------------------------------------------------------------
+  // ☰ opens a list of menus, File to Format, as a desktop spreadsheet has. Each opens a list to its
+  // right, and an item marked ▸ opens another list to the right of that one. Pointing at an item
+  // opens its list after a short pause; a click, or the right arrow key, opens it at once. An action
+  // closes the menu. The border grid doesn't, so that several edges can be set in turn.
 
   const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '\u2318' : 'Ctrl+';
   const FORMATS = ['', '0', '0.0', '0.00', '0.000', '#,##0', '#,##0.00', '0%', '0.0%', '0.00%'];
-  const SWATCHES = [['', 'No fill'], ['#fff2cc', 'Yellow'], ['#e2efda', 'Green'], ['#ddebf7', 'Blue'], ['#fce4d6', 'Orange'], ['#f8d7da', 'Red'], ['#ededed', 'Grey']];
-  const group = title => {
-    if (title) el('div', { class: 'h' }, menu, XH).textContent = title;
-    return el('div', { class: 'g' }, menu, XH);
-  };
-  const label = (g, s) => { el('span', {}, g, XH).textContent = s; };
-  const item = (g, name, fn, attrs) => {
-    const b = el('button', { type: 'button', ...attrs }, g, XH);
-    b.textContent = name;
-    b.addEventListener('click', () => { showMenu(false); fn(); });
-    return b;
-  };
-  let g = group('Edit');
-  item(g, 'Undo', undoLast, { 'data-key': MOD + 'Z' });
-  item(g, 'Cut', () => copyNow(true), { 'data-key': MOD + 'X' });
-  item(g, 'Copy', () => copyNow(false), { 'data-key': MOD + 'C' });
-  item(g, 'Paste', pasteNow, { 'data-key': MOD + 'V' });
-  item(g, 'Clear', clear, { 'data-key': 'Del' });
-  item(g, 'Fill down', fillDown, { 'data-key': MOD + 'D' });
-  item(g, 'Fill right', fillRight, { 'data-key': MOD + 'R' });
-  g = group('Rows and columns');
-  item(g, 'Insert rows above', () => insert('r', false));
-  item(g, 'Insert rows below', () => insert('r', true));
-  item(g, 'Delete rows', () => remove('r'));
-  g = group('');
-  item(g, 'Insert columns left', () => insert('c', false));
-  item(g, 'Insert columns right', () => insert('c', true));
-  item(g, 'Delete columns', () => remove('c'));
-  item(g, 'Fit column width', fitSelected);
-  g = group('Cell style');
-  item(g, 'Bold', toggleBold);
-  label(g, 'Number format');
-  const fmtSel = el('select', { title: 'Number format' }, g, XH);
-  for (const f of FORMATS) el('option', { value: f }, fmtSel, XH).textContent = f ? `${f}   (${fmtNum(f.includes('%') ? 0.1234 : 1234.5678, f)})` : 'General';
-  fmtSel.addEventListener('change', () => { const f = fmtSel.value; showMenu(false); styleCells(c => { c.fmt = f || undefined; }); });
-  g = group('');
-  label(g, 'Background');
-  for (const [color, name] of SWATCHES) {
-    item(g, color ? '' : '×', () => styleCells(c => { c.bg = color || undefined; }), { class: 'sw', title: name, style: color ? `background:${color}` : '' });
+  const SIZES = [9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36];
+  // Fills: nine soft colours, white, and two highlighters, in two rows of six. Text: black and six
+  // darker colours, in one row.
+  const FILLS = [['#f8d7da', 'Red'], ['#fce4d6', 'Orange'], ['#fff2cc', 'Yellow'], ['#e2efda', 'Green'], ['#daeef3', 'Teal'], ['#ddebf7', 'Blue'],
+    ['#e4dfec', 'Purple'], ['#fce4ec', 'Pink'], ['#ededed', 'Grey'], ['#ffffff', 'White'], ['#ffff00', 'Highlight yellow'], ['#00ff00', 'Highlight green']];
+  const INKS = [['#000000', 'Black'], ['#6e7781', 'Grey'], ['#cf222e', 'Red'], ['#bc4c00', 'Orange'], ['#1a7f37', 'Green'], ['#0969da', 'Blue'], ['#8250df', 'Purple']];
+  // The lists shown, from the list of menus outwards: each {list, from}, from being the item that
+  // opened it.
+  let lists = [], pause = 0;
+  const current = () => model.cells[cellId(sel.r, sel.c)] || {};
+  // The selected cell's font size as drawn, which a class may set too.
+  const drawnSize = () => { const t = document.getElementById(cellId(sel.r, sel.c)); return t ? parseFloat(getComputedStyle(t).fontSize) : FONT; };
+
+  function closeFrom(level) {
+    for (const o of lists.splice(level)) { o.list.remove(); if (o.from) o.from.classList.remove('on'); }
   }
-  const picker = el('input', { type: 'color', value: '#ffff99', title: 'Other colour' }, g, XH);
-  picker.addEventListener('change', () => { const v = picker.value.toLowerCase(); showMenu(false); styleCells(c => { c.bg = v; }); });
-  g = group('');
-  label(g, 'Borders');
-  for (const [k, name] of [['all', 'All'], ['outline', 'Outline'], ['t', 'Top'], ['b', 'Bottom'], ['l', 'Left'], ['r', 'Right'], ['none', 'None']]) item(g, name, () => borders(k));
-  // How the file looks where no script runs: in a document, an <img> or a converter.
-  g = group('Image view');
-  const option = (name, key) => {
-    const l = el('label', { title: 'How the saved file looks as a picture. While you edit, the headings and the grid always show.' }, g, XH);
-    const box = el('input', { type: 'checkbox', 'data-opt': key }, l, XH);
-    el('span', {}, l, XH).textContent = name;
-    box.addEventListener('change', () => change(() => { model[key] = box.checked; }));
-    return box;
-  };
-  const headBox = option('Show cell row/column headings', 'headings');
-  const gridBox = option('Show cell grid', 'grid');
-  g = group('File');
-  item(g, 'Save', save, { 'data-key': MOD + 'S' });
-  item(g, 'Save as…', () => saveTo(true));
-  item(g, 'Download a copy', downloadCopy);
-  item(g, 'Export CSV', exportCsv);
+  // Shows the list that build fills at depth level, its first item level with from.
+  function openList(level, build, from) {
+    clearTimeout(pause);
+    if (from && lists[level] && lists[level].from === from) return lists[level].list;
+    closeFrom(level);
+    const list = el('div', { class: 'menu', role: 'menu' }, menus, XH);
+    list.level = level;
+    if (from) {
+      from.classList.add('on');
+      list.style.marginTop = (parseFloat(lists[level - 1].list.style.marginTop) || 0) + from.offsetTop - 4 + 'px';
+    }
+    build(list);
+    lists.push({ list, from });
+    refreshMenu();
+    sizeMenu();
+    return list;
+  }
+  // The foreignObject is made large, so that nothing wraps, then fitted to the lists.
+  function sizeMenu() {
+    menuFo.setAttribute('width', 3000);
+    menuFo.setAttribute('height', 3000);
+    menuFo.setAttribute('width', menus.offsetWidth);
+    menuFo.setAttribute('height', menus.offsetHeight);
+    layout();
+  }
+  // Ticks, and the border grid, follow the sheet while the menu is open.
+  function refreshMenu() {
+    for (const { list } of lists) {
+      for (const b of list.querySelectorAll('.mi')) if (b.ticked) b.setAttribute('aria-checked', b.ticked() ? 'true' : 'false');
+      if (list.update) list.update();
+    }
+  }
+  // An item runs act, or, with o.sub, opens the list o.sub builds. o.key shows its key, o.ticked
+  // says when it shows a tick, and o.attrs are more attributes.
+  function item(list, name, act, o) {
+    o = o || {};
+    const b = el('button', { type: 'button', class: o.sub ? 'mi sub' : 'mi', role: o.ticked ? 'menuitemcheckbox' : 'menuitem', ...o.attrs }, list, XH);
+    b.textContent = name;
+    if (o.key) b.dataset.key = o.key;
+    if (o.ticked) b.ticked = o.ticked;
+    if (o.disabled) b.disabled = true;
+    const level = list.level;
+    const go = () => o.sub ? openList(level + 1, o.sub, b) : (closeFrom(level + 1), sizeMenu());
+    b.addEventListener('click', () => { if (o.sub) go(); else { showMenu(false); act(); } });
+    b.addEventListener('mouseenter', () => { clearTimeout(pause); pause = setTimeout(go, 150); });
+    return b;
+  }
+  const rule = list => el('div', { class: 'sep' }, list, XH);
+  // A list of choices, one of which is ticked: [name, value, key].
+  const choices = (list, all, now, set) => { for (const [name, v, key] of all) item(list, name, () => set(v), { key, ticked: () => now() === v }); };
+  // Swatches in rows of cols, a choice for none, and the browser's colour picker.
+  function colours(list, none, swatches, cols, set, other) {
+    item(list, none, () => set(undefined));
+    const g = el('div', { class: 'sws', style: `grid-template-columns:repeat(${cols},22px)` }, list, XH);
+    for (const [color, name] of swatches) {
+      el('button', { type: 'button', class: 'sw', title: name, style: 'background:' + color }, g, XH).addEventListener('click', () => { showMenu(false); set(color); });
+    }
+    const l = el('label', { class: 'other' }, list, XH);
+    el('span', {}, l, XH).textContent = 'Other colour';
+    const p = el('input', { type: 'color', value: other, title: 'Other colour' }, l, XH);
+    p.addEventListener('change', () => { const v = p.value.toLowerCase(); showMenu(false); set(v); });
+  }
+  // The border grid: the selection drawn as 2 × 2 cells, whose six lines each set one edge of it
+  // (along). A click takes an edge from off to regular, to heavy and back to off; an edge that is
+  // partly drawn goes to regular. A line is thin and dashed when its edge is off, solid when it is
+  // regular, thick when it is heavy, grey and dashed when it is mixed, and pale when the selection
+  // has no such edge. Each line is drawn in two halves, one per cell it borders, and either half
+  // sets the whole edge. All and None are a radio pair, ticked when every edge is regular or off;
+  // either sets every edge.
+  function borderGrid(list) {
+    const g = el('svg', { class: 'bgrid', width: 88, height: 88, viewBox: '0 0 88 88' }, list);
+    el('rect', { x: 8, y: 8, width: 72, height: 72, fill: '#fff' }, g);
+    const halves = { t: [8, 8, 1, 0], h: [8, 44, 1, 0], b: [8, 80, 1, 0], l: [8, 8, 0, 1], v: [44, 8, 0, 1], r: [80, 8, 0, 1] };
+    for (const [k, [x, y, dx, dy]] of Object.entries(halves)) {
+      const e = el('g', { 'data-edge': k }, g);
+      for (const n of [0, 1]) {
+        const x1 = x + 36 * n * dx, y1 = y + 36 * n * dy, x2 = x1 + 36 * dx, y2 = y1 + 36 * dy;
+        el('line', { class: 'vis', x1, y1, x2, y2 }, e);
+        // A wider line takes the clicks, stopping short of the corners so that each finds one edge.
+        el('line', { class: 'hit', x1: x1 + 6 * dx, y1: y1 + 6 * dy, x2: x2 - 6 * dx, y2: y2 - 6 * dy }, e);
+      }
+      e.addEventListener('click', () => { const st = edgeState()[k]; if (st !== 'na') setEdges([k], { off: 1, on: 2, heavy: 0, mixed: 1 }[st]); });
+    }
+    const row = el('div', { class: 'radios' }, list, XH);
+    for (const [name, w] of [['All', 1], ['None', 0]]) {
+      const l = el('label', {}, row, XH);
+      el('input', { type: 'radio', name: 'ss-borders', 'data-borders': name.toLowerCase() }, l, XH).addEventListener('click', () => setEdges(EDGES, w));
+      el('span', {}, l, XH).textContent = name;
+    }
+    list.update = () => {
+      const st = edgeState(), real = EDGES.filter(k => st[k] !== 'na');
+      for (const e of g.querySelectorAll('[data-edge]')) e.setAttribute('class', st[e.getAttribute('data-edge')]);
+      for (const r of row.querySelectorAll('input')) r.checked = real.every(k => st[k] === (r.getAttribute('data-borders') === 'all' ? 'on' : 'off'));
+    };
+  }
+  const MENUS = [
+    ['File', l => {
+      item(l, 'Save', save, { key: MOD + 'S' });
+      item(l, 'Save as…', () => saveTo(true));
+      item(l, 'Download a copy', downloadCopy);
+      item(l, 'Export CSV', exportCsv);
+    }],
+    ['Edit', l => {
+      item(l, 'Undo', undoLast, { key: MOD + 'Z', disabled: !undo.length });
+      item(l, 'Redo', redoLast, { key: MOD === 'Ctrl+' ? 'Ctrl+Y' : '\u21e7\u2318Z', disabled: !redo.length });
+      rule(l);
+      item(l, 'Cut', () => copyNow(true), { key: MOD + 'X' });
+      item(l, 'Copy', () => copyNow(false), { key: MOD + 'C' });
+      item(l, 'Paste', pasteNow, { key: MOD + 'V' });
+      rule(l);
+      item(l, 'Fill', null, { sub: m => { item(m, 'Down', fillDown, { key: MOD + 'D' }); item(m, 'Right', fillRight, { key: MOD + 'R' }); } });
+      item(l, 'Clear contents', clear, { key: 'Del' });
+      item(l, 'Delete rows', () => remove('r'));
+      item(l, 'Delete columns', () => remove('c'));
+    }],
+    ['View', l => {
+      item(l, expanded ? 'Collapse formula bar' : 'Expand formula bar', toggleBar, { key: MOD + 'Shift+U' });
+      // How the file looks where no script runs: in a document, an <img> or a converter.
+      item(l, 'Image view', null, { sub: m => {
+        el('div', { class: 'cap' }, m, XH).textContent = 'How the saved file looks as a picture';
+        for (const [name, k] of [['Show cell row/column headings', 'headings'], ['Show cell grid', 'grid']]) {
+          item(m, name, () => change(() => { model[k] = !model[k]; }), { ticked: () => model[k], attrs: { 'data-opt': k } });
+        }
+      } });
+    }],
+    ['Insert', l => {
+      item(l, 'Rows above', () => insert('r', false));
+      item(l, 'Rows below', () => insert('r', true));
+      item(l, 'Columns left', () => insert('c', false));
+      item(l, 'Columns right', () => insert('c', true));
+    }],
+    ['Format', l => {
+      item(l, 'Bold', toggleBold, { key: MOD + 'B', ticked: () => allSelected(isBold) });
+      item(l, 'Italic', toggleItalic, { key: MOD + 'I', ticked: () => allSelected(isItalic) });
+      item(l, 'Font size', null, { sub: m => choices(m, SIZES.map(f => [String(f), f, f === FONT ? 'default' : '']), drawnSize, f => declare('font-size', f + 'px')) });
+      item(l, 'Text colour', null, { sub: m => colours(m, 'Automatic', INKS, 7, v => declare('fill', v), '#cf222e') });
+      item(l, 'Fill colour', null, { sub: m => colours(m, 'No fill', FILLS, 6, v => styleCells(c => { c.bg = v; }), '#ffff99') });
+      rule(l);
+      item(l, 'Alignment', null, { sub: m => choices(m, [['General', undefined], ['Left', 'l'], ['Centre', 'c'], ['Right', 'r']], () => current().align, a => styleCells(c => { c.align = a; })) });
+      item(l, 'Number', null, { sub: m => choices(m, FORMATS.map(f => [f || 'General', f, fmtNum(f.includes('%') ? 0.1234 : 1234.5678, f)]), () => current().fmt || '', f => styleCells(c => { c.fmt = f || undefined; })) });
+      item(l, 'Borders', null, { sub: borderGrid });
+      rule(l);
+      item(l, 'Fit column width', fitSelected);
+      item(l, 'Clear formatting', clearFormat, { key: MOD + '\\' });
+    }],
+  ];
 
   function showMenu(on) {
     menuOpen = on;
+    clearTimeout(pause);
+    closeFrom(0);
     menuFo.setAttribute('visibility', on ? 'visible' : 'hidden');
-    if (on) {
-      const c = model.cells[cellId(sel.r, sel.c)];
-      fmtSel.value = c && FORMATS.includes(c.fmt) ? c.fmt : '';
-      menuFo.setAttribute('width', 900);
-      menuFo.setAttribute('height', 900);
-      menuFo.setAttribute('width', menu.offsetWidth + 12);
-      menuFo.setAttribute('height', menu.offsetHeight + 6);
-    } else focusGrid();
-    layout();
+    if (on) openList(0, l => { for (const [name, build] of MENUS) item(l, name, null, { sub: build }); }).firstChild.focus({ preventScroll: true });
+    else { focusGrid(); layout(); }
   }
+  // Up and down move through a list, right opens an item's list and left closes it again.
+  menus.addEventListener('keydown', e => {
+    const b = e.target.closest('.mi');
+    if (!b) return;
+    const list = b.parentNode, items = [...list.querySelectorAll('.mi:not(:disabled)')], i = items.indexOf(b);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    else if (e.key === 'ArrowRight' && b.classList.contains('sub')) { b.click(); const n = lists[list.level + 1].list.querySelector('.mi'); if (n) n.focus(); }
+    else if (e.key === 'ArrowLeft' && list.level) { const from = lists[list.level].from; closeFrom(list.level); sizeMenu(); from.focus(); }
+    else return;
+    e.preventDefault();
+  });
+  menus.addEventListener('mouseenter', () => clearTimeout(pause), true);
   menuBtn.addEventListener('click', () => showMenu(!menuOpen));
 
   // ---- editing ------------------------------------------------------------------------------------
@@ -972,11 +1163,15 @@
   // A cell is edited in one of two places: a box over the cell, or the formula bar. active is the
   // one in use. The box mirrors what is typed into the bar, and a click on the bar carries an edit
   // over from the box.
-  let edH = ROW;
+  let edH = ROW, edLine = LINE;
   // The box covers the cell, and grows downwards when what is typed has more lines than the row.
-  const fitBox = () => edFo.setAttribute('height', Math.max(edH, ROW + LINE * (input.value.split('\n').length - 1)));
+  const fitBox = () => edFo.setAttribute('height', Math.max(edH, ROW - LINE + edLine * input.value.split('\n').length));
   function startEdit(s) {
     const b = box(sel.r, sel.c, sel.r, sel.c);
+    // The box takes the cell's font size, weight and slant, as drawn, and spaces its lines as the cell does.
+    const t = document.getElementById(cellId(sel.r, sel.c)), cs = t && getComputedStyle(t), f = cs ? parseFloat(cs.fontSize) : FONT;
+    edLine = pitch(f);
+    Object.assign(input.style, { fontSize: f + 'px', lineHeight: edLine + 'px', fontWeight: cs ? cs.fontWeight : '', fontStyle: cs ? cs.fontStyle : '' });
     for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: Math.max(b.w, 160) })) edFo.setAttribute(k, v);
     edH = b.h;
     edFo.setAttribute('visibility', 'visible');
@@ -1053,12 +1248,18 @@
       return;
     }
     if (menuOpen && e.key === 'Escape') { showMenu(false); return; }
-    if (barFo.contains(e.target) || menuFo.contains(e.target)) return;
+    // With the focus in the menu, which the border grid leaves open, Ctrl+Z and the other Ctrl
+    // letter keys still work; the menu takes the rest, such as the arrow keys.
+    if (barFo.contains(e.target) || menuFo.contains(e.target) && (!mod || e.key.length > 1)) return;
     const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
     if (arrows[e.key]) { e.preventDefault(); move(...arrows[e.key], e.shiftKey); }
     else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); const c = model.cells[cellId(sel.r, sel.c)]; startEdit(c ? c.input : ''); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); clear(); }
-    else if (mod && k === 'z') { e.preventDefault(); undoLast(); }
+    else if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); }
+    else if (mod && k === 'y') { e.preventDefault(); redoLast(); }
+    else if (mod && k === 'b') { e.preventDefault(); toggleBold(); }
+    else if (mod && k === 'i') { e.preventDefault(); toggleItalic(); }
+    else if (mod && k === '\\') { e.preventDefault(); clearFormat(); }
     else if (mod && k === 'd') { e.preventDefault(); fillDown(); }
     else if (mod && k === 'r') { e.preventDefault(); fillRight(); }
     else if (mod && (k === 'c' || k === 'x')) { clip.value = copyText(); clip.focus(); clip.select(); }
@@ -1069,6 +1270,9 @@
   // Where a pointer is: r 0 is the column letters, gutter is the row numbers. cellOf keeps counting
   // past the last row and column, since a fill may run off the edge; hit stops at the edge.
   const point = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(root.getScreenCTM().inverse());
+  // Whether a pointer event is on the toolbar, the edit box or the menu, which the sheet's own
+  // handlers leave alone: a click, a double click or a hover there never acts on the cells under it.
+  const onUi = e => [barFo, edFo, menuFo, backdrop].some(n => n.contains(e.target));
   const cellOf = p => {
     const g = geom(), k = g.lefts.findIndex((x, i) => p.x < x + g.widths[i]);
     const r = p.y < 0 ? Math.floor(p.y / ROW) : p.y < g.H ? g.tops.findIndex(y => y > p.y) - 1 : g.rows + 1 + Math.floor((p.y - g.H) / ROW);
@@ -1086,7 +1290,8 @@
   let sizing = null, filling = null;
 
   root.addEventListener('mousedown', e => {
-    if (barFo.contains(e.target) || edFo.contains(e.target) || menuFo.contains(e.target)) return;
+    if (e.target === backdrop) { e.preventDefault(); showMenu(false); return; }
+    if (onUi(e)) return;
     if (menuOpen) showMenu(false);
     if (e.target === handleRect) {
       if (editing) endEdit(true, 0, 0);
@@ -1136,7 +1341,7 @@
       for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.w, height: b.h, visibility: 'visible' })) fillRect.setAttribute(k, v);
       return;
     }
-    if (!drag) { root.style.cursor = edgeAt(e) >= 0 ? 'col-resize' : ''; return; }
+    if (!drag) { root.style.cursor = !onUi(e) && edgeAt(e) >= 0 ? 'col-resize' : ''; return; }
     const h = hit(e);
     if (!h) return;
     if (drag === 'col' || drag === 'cell') sel.c2 = h.c;
@@ -1144,7 +1349,7 @@
     layout();
   });
   addEventListener('mouseup', () => {
-    if (drag === 'width' && sizing.moved) { undo.push(sizing.before); if (undo.length > 100) undo.shift(); }
+    if (drag === 'width' && sizing.moved) remember(sizing.before);
     if (drag === 'fill') {
       fillRect.setAttribute('visibility', 'hidden');
       const { src, dst } = filling;
@@ -1153,6 +1358,7 @@
     drag = sizing = filling = null;
   });
   root.addEventListener('dblclick', e => {
+    if (onUi(e)) return;
     const edge = edgeAt(e);
     if (edge >= 0) { fitColumns(widthCols(edge)); return; }
     const h = hit(e);

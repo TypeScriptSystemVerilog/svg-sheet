@@ -85,10 +85,13 @@ const POINTS = [
   ['total fill in C12', 269, 254, '#fff2cc'], ['total top border', 269, 242, '#1f2328'], ['total bottom border', 269, 264, '#1f2328'],
   ['empty cell E11', 549, 229, '#ffffff'],
 ];
-// The loan's static view shows the headings and no grid.
+// The loan's static view shows the headings and no grid. Its header's bottom border is heavy, 2 px:
+// rows 174 and 175, with the header's fill above them and an empty row below.
 const LOAN_POINTS = [
   ['header corner', 5, 5, '#f0f2f5'], ['column letter band', 250, 3, '#f0f2f5'], ['row number band', 4, 300, '#f0f2f5'],
-  ['header fill in C7', 300, 165, '#ddebf7'], ['header bottom border', 300, 175, '#1f2328'], ['total top border', 300, 461, '#1f2328'],
+  ['header fill in C7', 300, 165, '#ddebf7'], ['header fill, just above its heavy bottom border', 300, 173, '#ddebf7'],
+  ['heavy header bottom border, upper pixel', 300, 174, '#1f2328'], ['heavy header bottom border, lower pixel', 300, 175, '#1f2328'],
+  ['row 8, just below the heavy border', 300, 176, '#ffffff'], ['total top border', 300, 461, '#1f2328'],
   ['no row line under row 9', 300, 219, '#ffffff'], ['no column line left of C8', 293, 187, '#ffffff'],
 ];
 const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
@@ -237,16 +240,16 @@ console.log('# command line');
 }
 {
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
-  // text off, and by 0.4, which writes what 0.5 does: 0.5 changed only the editor.
+  // text off, and by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
-    const f = copy(`v${v}.svg`), cuts = v !== '0.4';
+    const f = copy(`v${v}.svg`), cuts = v === '0.2' || v === '0.3';
     fs.writeFileSync(f, read(f).split('\n').map(l => l.startsWith('<script') ? line : l).join('\n'));
     let r = cli('recalc', f);
     const was = read(f);
@@ -255,8 +258,8 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget byte for byte, and changes only the root line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
-       r.status === 0 && read(f) === read(EXAMPLE) && diff.length === 4, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget byte for byte, and changes only the root line, the base style line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
+       r.status === 0 && read(f) === read(EXAMPLE) && diff.length === 6, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
 }
 
@@ -314,17 +317,18 @@ function chromeDriver(page) {
     cell: id => page.eval(`SvgSheet.model.cells[${JSON.stringify(id)}] ?? null`),
     idle: () => page.eval('SvgSheet.idle().then(() => 1)'),
     sel: () => page.eval('SvgSheet.selection()'),
-    click: async (what, o = {}) => { const p = await at(what); await mouse('mousePressed', p, o); await mouse('mouseReleased', p, o); await sleep(30); },
+    click: async (what, o = {}) => { const p = Array.isArray(what) ? what : await at(what); await mouse('mousePressed', p, o); await mouse('mouseReleased', p, o); await sleep(30); },
     drag: async (a, b) => { const p = await at(a), q = await at(b); await mouse('mousePressed', p); await mouse('mouseMoved', q, { buttons: 1 }); await mouse('mouseReleased', q); },
     dragBy: async (a, dx) => { const p = await at(a), q = [p[0] + dx, p[1]]; await mouse('mousePressed', p); await mouse('mouseMoved', [p[0] + dx / 2, p[1]], { buttons: 1 }); await mouse('mouseMoved', q, { buttons: 1 }); await mouse('mouseReleased', q); },
     dblclick: async what => { const p = await at(what); for (const n of [1, 2]) { await mouse('mousePressed', p, { clickCount: n }); await mouse('mouseReleased', p, { clickCount: n }); } await sleep(50); },
-    hover: async what => { await mouse('mouseMoved', await at(what)); },
+    hover: async what => { await mouse('mouseMoved', Array.isArray(what) ? what : await at(what)); },
     pick: async (a, b) => { await d.click(a); await d.click(b, { modifiers: 8 }); },
     key,
     type: async s => { for (const ch of s) await key(ch, { text: ch }); },
     enter: () => key('Enter', { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }),
     ctrl: (k, command) => key(k, { code: 'Key' + k.toUpperCase(), windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0), modifiers: 2, ...(command ? { commands: [command] } : {}) }),
-    menu: async name => { await d.click('.mb'); await d.click('menu:' + name); await sleep(50); await d.idle(); },
+    // Opens the menu and clicks each item in turn, such as 'Format', 'Font size', '24'.
+    menu: async (...names) => { await d.click('.mb'); for (const name of names) await d.click('menu:' + name); await sleep(50); await d.idle(); },
     entry: async (id, s) => { await d.click(id); await d.type(s); await d.enter(); await d.idle(); },
   };
   return d;
@@ -394,7 +398,7 @@ console.log('# editing in Chrome');
     ok('clicking the corner selects everything', same(await d.sel(), { r: 1, c: 0, r2: 12, c2: 4 }), JSON.stringify(await d.sel()));
 
     await d.click('row:7');
-    await d.menu('Insert rows above');
+    await d.menu('Insert', 'Rows above');
     ok('Insert rows above moves the rows down and the formulas with them',
        await d.input('A8') === 'Desk lamp' && await d.input('D10') === '=SUM(D4_D9)' && await d.input('E4') === '=D4 / $D$10' &&
        await d.text('D13') === '1,428.71' && await page.eval(`document.documentElement.getAttribute('data-rows')`) === '13',
@@ -408,48 +412,247 @@ console.log('# editing in Chrome');
     await d.idle();
     ok('Ctrl+Z undoes the last edit', await d.input('D7') === null && await d.text('D10') === '1,466.47', await d.text('D10'));
     await d.click('row:7');
-    await d.menu('Delete rows');
+    await d.menu('Edit', 'Delete rows');
     ok('Delete rows moves them back up, and the formulas with them',
        await d.input('D9') === '=SUM(D4_D8)' && await d.input('E4') === '=D4 / $D$9' && await d.text('D12') === '1,428.71' && await d.input('A7') === 'Desk lamp');
 
     const before = await page.eval('SvgSheet.text()');
     await d.click('col:C');
-    await d.menu('Insert columns left');
+    await d.menu('Insert', 'Columns left');
     ok('Insert columns left moves the columns right and the formulas with them',
        await d.input('E4') === '=B4 * D4' && same(await page.eval('SvgSheet.model.widths.slice(1, 4)'), [64, 80, 112]), await d.input('E4'));
-    await d.menu('Delete columns');
+    await d.menu('Edit', 'Delete columns');
     ok('and Delete columns gives back the file byte for byte', await page.eval('SvgSheet.text()') === before);
 
     await d.click('row:11');
-    await d.menu('Delete rows');
+    await d.menu('Edit', 'Delete rows');
     ok('a formula that used a deleted cell shows #REF', await d.input('D11') === '=D9 + D10 + REF_ERROR' && await d.text('D11') === '#REF', `${await d.input('D11')} ${await d.text('D11')}`);
     await d.ctrl('z');
     await d.idle();
     ok('and Ctrl+Z puts the row back', await d.text('D12') === '1,428.71' && await d.input('A11') === 'Sales tax');
 
     await d.drag('A10', 'B11');
-    await d.menu('Yellow');
+    await d.click('.mb');
+    const tops = await page.eval(`[...document.querySelectorAll('.menu .mi')].map(b => b.textContent).join()`);
+    await d.click('menu:Format');
+    const geo = await page.eval(`(() => { const [a, b] = document.querySelectorAll('.menu'), f = [...a.children].find(x => x.textContent === 'Format').getBoundingClientRect();
+      const r = b.getBoundingClientRect(), first = b.querySelector('.mi').getBoundingClientRect(); return [Math.round(r.left - f.right), Math.round(first.top - f.top)]; })()`);
+    ok('☰ opens File, Edit, View, Insert and Format, and Format opens its list to its right, the first item level with it',
+       tops === 'File,Edit,View,Insert,Format' && Math.abs(geo[0]) <= 2 && geo[1] === 0, `${tops} ${JSON.stringify(geo)}`);
+    // Pointing, with no click: each list is named by its first item.
+    const open = () => page.eval(`[...document.querySelectorAll('.menu')].map(l => l.querySelector('.mi')?.textContent ?? '').join(' | ')`);
+    const seen = [];
+    for (const name of ['Edit', 'Format', 'Font size', 'Bold']) {
+      await d.hover('menu:' + name);
+      await sleep(40);
+      seen.push(await open());
+      await sleep(260);
+      seen.push(await open());
+    }
+    ok('pointing at an item opens its list after a short pause, and pointing at another item closes it',
+       seen.join(' / ') === 'File | Bold / File | Undo / File | Undo / File | Bold / File | Bold / File | Bold | 9 / File | Bold | 9 / File | Bold', seen.join(' / '));
+    await d.key('Escape');
+    await d.menu('Format', 'Fill colour', 'Yellow');
     const bgs = [];
     for (const id of ['A10', 'B10', 'A11', 'B11']) bgs.push((await d.cell(id))?.bg);
-    ok('a background swatch fills the selected cells', same(bgs, Array(4).fill('#fff2cc')) &&
+    ok('a fill colour swatch fills the selected cells', same(bgs, Array(4).fill('#fff2cc')) &&
        await page.eval(`(e => { while ((e = e.previousElementSibling) && e.localName !== 'text') if (e.localName === 'rect') return e.getAttribute('fill'); return null; })(document.getElementById('A10'))`) === '#fff2cc',
        JSON.stringify(bgs));
-    await d.menu('Bold');
+    await d.menu('Format', 'Bold');
     const bold = [];
     for (const id of ['A10', 'B11']) bold.push((await d.cell(id))?.style);
-    await d.menu('Bold');
-    ok('Bold sets font-weight on the cells, and a second Bold takes it off', same(bold, ['font-weight:bold', 'font-weight:bold']) && (await d.cell('A10')).style === undefined, JSON.stringify(bold));
-    await d.menu('Outline');
-    const sides = [];
-    for (const id of ['A10', 'B10', 'A11', 'B11']) sides.push((await d.cell(id))?.border);
-    ok('Borders: Outline draws the edge of the selection', same(sides, ['tl', 'tr', 'bl', 'rb']), JSON.stringify(sides));
-    await d.menu('None');
-    ok('Borders: None takes them off', (await d.cell('A10')).border === undefined && (await d.cell('B11')).border === undefined);
-    await d.click('B10');
-    await d.click('.mb');
-    await page.eval(`(s => { s.value = '0.00%'; s.dispatchEvent(new Event('change')); return 1; })(document.querySelector('.menu select'))`);
+    await d.ctrl('b');
     await d.idle();
-    ok('Number format sets data-fmt', await d.text('B10') === '10.00%' && (await d.cell('B10')).fmt === '0.00%', await d.text('B10'));
+    ok('Format > Bold sets font-weight on the cells, and Ctrl+B takes it off', same(bold, ['font-weight:bold', 'font-weight:bold']) && (await d.cell('A10')).style === undefined, JSON.stringify(bold));
+
+    // The border grid, over A10:B11. Its bottom edge starts on: the total row draws that line, as its top border.
+    const QUAD = ['A10', 'B10', 'A11', 'B11'];
+    const grid = () => page.eval(`[...document.querySelectorAll('.bgrid [data-edge]')].map(e => e.getAttribute('data-edge') + '=' + e.getAttribute('class')).join(' ') + ' ' +
+      [...document.querySelectorAll('[data-borders]')].filter(r => r.checked).map(r => r.getAttribute('data-borders')).join()`);
+    const borders = async ids => { const v = []; for (const id of ids) v.push((await d.cell(id))?.border ?? null); return v; };
+    await d.menu('Format', 'Borders');
+    const first = await grid();
+    ok('Format > Borders draws the selection as 2 × 2 cells: A10:B11\'s bottom edge is on, drawn by the total row\'s top border, and the rest off',
+       first === 't=off h=off b=on l=off v=off r=off ', first);
+    await d.click('[data-edge=t] .hit');
+    await d.idle();
+    ok('clicking an edge turns it on, and the grid stays open to show it', same(await borders(QUAD), ['t', 't', null, null]) && (await grid()).startsWith('t=on h=off '),
+       `${JSON.stringify(await borders(QUAD))} ${await grid()}`);
+    await d.click('[data-borders=all]');
+    await d.idle();
+    ok('All draws every edge, inner ones too, and shows ticked', same(await borders(QUAD), Array(4).fill('trbl')) && await grid() === 't=on h=on b=on l=on v=on r=on all',
+       `${JSON.stringify(await borders(QUAD))} ${await grid()}`);
+    await d.click('[data-edge=v] .hit');
+    await d.idle();
+    const heavyV = [await borders(QUAD), await grid()];
+    await d.click('[data-edge=v] .hit');
+    await d.idle();
+    ok('a second click makes an edge heavy on both sides of an inner line, and All no longer shows ticked; a third takes it off',
+       same(heavyV, [['tRbl', 'trbL', 'tRbl', 'trbL'], 't=on h=on b=on l=on v=heavy r=on ']) &&
+       same(await borders(QUAD), ['tbl', 'trb', 'tbl', 'trb']) && await grid() === 't=on h=on b=on l=on v=off r=on ', `${JSON.stringify(heavyV)} ${JSON.stringify(await borders(QUAD))} ${await grid()}`);
+    await d.click('[data-edge=b] .hit');
+    await d.idle();
+    ok('making the bottom edge heavy makes the total row\'s top border heavy too, since it draws the same line',
+       same(await borders(['A11', 'B11', 'A12', 'B12', 'C12']), ['tBl', 'trB', 'Tb', 'Tb', 'tb']) && await grid() === 't=on h=on b=heavy l=on v=off r=on ',
+       `${JSON.stringify(await borders(['A11', 'B11', 'A12', 'B12', 'C12']))} ${await grid()}`);
+    await d.click('[data-borders=none]');
+    await d.idle();
+    ok('None takes every edge off, and the total row\'s top border with them, since it is the bottom edge',
+       same(await borders([...QUAD, 'A12', 'B12', 'C12']), [null, null, null, null, 'b', 'b', 'tb']) && (await grid()).endsWith(' none'),
+       `${JSON.stringify(await borders([...QUAD, 'A12', 'B12', 'C12']))} ${await grid()}`);
+    await d.ctrl('z');
+    await d.idle();
+    ok('Ctrl+Z works with the grid open, and the grid follows it', same(await borders([...QUAD, 'A12']), ['tbl', 'trb', 'tBl', 'trB', 'Tb']) &&
+       await grid() === 't=on h=on b=heavy l=on v=off r=on ', `${JSON.stringify(await borders([...QUAD, 'A12']))} ${await grid()}`);
+    await d.key('Escape');
+    // Inner edges exist only across more than one row or column. C10 has no borders, so A10:C10's top and bottom edges are partly on.
+    const shapeOf = async (a, b) => { await d.drag(a, b); await d.menu('Format', 'Borders'); const g = await grid(); return g; };
+    const one = await shapeOf('B10', 'B10');
+    await d.click('[data-edge=h] .hit');
+    await d.idle();
+    const still = await borders(QUAD);
+    await d.key('Escape');
+    const across = await shapeOf('A10', 'C10');
+    await d.click('[data-edge=t] .hit');
+    await d.idle();
+    const filled = await borders(['A10', 'B10', 'C10']);
+    await d.key('Escape');
+    const down = await shapeOf('A10', 'A11');
+    await d.key('Escape');
+    ok('one cell has no inner edges, and clicking one does nothing', one === 't=on h=na b=on l=off v=na r=on ' && same(still, ['tbl', 'trb', 'tBl', 'trB']), `${one} ${JSON.stringify(still)}`);
+    ok('one row has no line between rows, and its top edge, on in A10 and B10 but not C10, shows partly on; a click turns it on all along',
+       across === 't=mixed h=na b=mixed l=on v=mixed r=off ' && same(filled, ['tbl', 'trb', 't']), `${across} ${JSON.stringify(filled)}`);
+    ok('one column has no line between columns', down === 't=on h=on b=heavy l=on v=na r=off ', down);
+
+    await d.click('B10');
+    await d.menu('Format', 'Number', '0.00%');
+    ok('Format > Number sets data-fmt', await d.text('B10') === '10.00%' && (await d.cell('B10')).fmt === '0.00%', await d.text('B10'));
+    // Italic, font size, text colour and alignment.
+    await d.click('A10');
+    await d.ctrl('i');
+    await d.idle();
+    const slant = (await d.cell('A10')).style;
+    await d.menu('Format', 'Italic');
+    ok('Ctrl+I sets font-style:italic, and Format > Italic takes it off', slant === 'font-style:italic' && (await d.cell('A10')).style === undefined, slant);
+    const rowTops = () => page.eval(`[...document.querySelectorAll('.ss-gutter text')].slice(9, 12).map(t => t.getAttribute('y') - 15)`);
+    const was = await rowTops();
+    await d.menu('Format', 'Font size', '24');
+    const now = await rowTops(), big = await page.eval(`(t => t.getAttribute('y') + ' ' + getComputedStyle(t).fontSize)(document.getElementById('A10'))`);
+    await d.click('.mb');
+    await d.click('menu:Format');
+    await d.click('menu:Font size');
+    const ticked = await page.eval(`[...document.querySelectorAll('.mi[aria-checked=true]')].map(b => b.textContent).join()`);
+    await d.key('Escape');
+    ok('Format > Font size > 24 sets font-size:24px and grows row 10 from 22 to 35 px, its text 25 px below the top of the row, and the list ticks 24',
+       (await d.cell('A10')).style === 'font-size:24px' && was[1] - was[0] === 22 && now[1] - now[0] === 35 && now[2] - now[1] === 22 && big === `${now[0] + 25} 24px` && ticked === '24',
+       `${JSON.stringify([was, now])} ${big} ${ticked}`);
+    await d.menu('Format', 'Text colour', 'Red');
+    const red = [(await d.cell('A10')).style, await page.eval(`getComputedStyle(document.getElementById('A10')).fill`)];
+    await d.menu('Format', 'Text colour', 'Automatic');
+    ok('Format > Text colour sets the fill in the style, and Automatic takes it off', same(red, ['font-size:24px;fill:#cf222e', 'rgb(207, 34, 46)']) &&
+       (await d.cell('A10')).style === 'font-size:24px', JSON.stringify(red));
+    // The swatches, by name, each with the top of its row.
+    const swatches = async name => {
+      await d.menu('Format', name);
+      const v = await page.eval(`[...[...document.querySelectorAll('.menu')].pop().querySelectorAll('.sw')].map(b => [b.title, Math.round(b.getBoundingClientRect().top)])`);
+      await d.key('Escape');
+      return v;
+    };
+    const fills = await swatches('Fill colour'), inks = await swatches('Text colour');
+    await d.menu('Format', 'Text colour', 'Black');
+    await d.menu('Format', 'Fill colour', 'Highlight green');
+    const applied = [(await d.cell('A10')).style, (await d.cell('A10')).bg];
+    await d.ctrl('z');
+    await d.ctrl('z');
+    await d.idle();
+    ok('Fill colour has twelve swatches in two rows of six: nine soft colours, white and two highlighters; Text colour has seven in a row, Black first; both apply',
+       fills.map(([t]) => t).join() === 'Red,Orange,Yellow,Green,Teal,Blue,Purple,Pink,Grey,White,Highlight yellow,Highlight green' &&
+       new Set(fills.slice(0, 6).map(([, y]) => y)).size === 1 && new Set(fills.slice(6).map(([, y]) => y)).size === 1 && fills[6][1] > fills[0][1] &&
+       inks.map(([t]) => t).join() === 'Black,Grey,Red,Orange,Green,Blue,Purple' && new Set(inks.map(([, y]) => y)).size === 1 &&
+       same(applied, ['font-size:24px;fill:#000000', '#00ff00']) && (await d.cell('A10')).bg === '#fff2cc', JSON.stringify([fills, inks, applied]));
+    await d.menu('Format', 'Alignment', 'Centre');
+    const mid = [(await d.cell('A10')).align, await page.eval(`document.getElementById('A10').getAttribute('text-anchor')`)];
+    await d.menu('Format', 'Alignment', 'General');
+    ok('Format > Alignment > Centre sets data-align="c" and centres the text, and General takes it off', same(mid, ['c', 'middle']) && (await d.cell('A10')).align === undefined, JSON.stringify(mid));
+    const kept = await d.cell('A10');
+    await d.key('\\', { code: 'Backslash', windowsVirtualKeyCode: 220, modifiers: 2 });
+    await d.idle();
+    const plain = await d.cell('A10'), short = await rowTops();
+    await d.ctrl('z');
+    await d.idle();
+    const back = await d.cell('A10');
+    await d.ctrl('y');
+    await d.idle();
+    const again = await d.cell('A10');
+    await d.menu('Edit', 'Undo');
+    await d.menu('Edit', 'Redo');
+    ok('Ctrl+\\ clears formatting, leaving the input, and the row shrinks back; Ctrl+Z puts it back, and Ctrl+Y and Edit > Redo clear it again',
+       kept.style === 'font-size:24px' && kept.bg === '#fff2cc' && same(plain, { input: 'Discount on orders over $1,000' }) && short[1] - short[0] === 22 && same(back, kept) &&
+       same(again, plain) && same(await d.cell('A10'), plain), JSON.stringify([kept, plain, back, again]));
+    // The keys move through the menu: down, right into a list, left out of it, and Enter runs an item.
+    await d.click('.mb');
+    const focus = () => page.eval('document.activeElement.textContent');
+    const walk = [await focus()];
+    const arrow = async k => { await d.key(k, { code: k, windowsVirtualKeyCode: { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[k] }); walk.push(await focus()); };
+    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowDown']) await arrow(k);
+    await d.enter();
+    await d.idle();
+    ok('the arrow keys move through the menu and its lists, and Enter runs an item and closes the menu',
+       walk.join() === 'File,Edit,View,Insert,Format,Bold,Italic,Format,Bold,Italic' && (await d.cell('A10')).style === 'font-style:italic' &&
+       await page.eval(`document.querySelector('.menus').parentNode.getAttribute('visibility')`) === 'hidden', `${walk.join()} ${JSON.stringify(await d.cell('A10'))}`);
+    await d.ctrl('z');
+    await d.idle();
+
+    // No click, double click or hover on the menu or the edit box reaches the cells under it.
+    const menuShown = () => page.eval(`document.querySelector('.menus').parentNode.getAttribute('visibility')`);
+    const boxShown = () => page.eval(`document.querySelector('.ed').parentNode.getAttribute('visibility')`);
+    const dbl = async ([x, y]) => {
+      for (const n of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: n });
+      await sleep(100);
+    };
+    await d.menu('Format', 'Borders');
+    await dbl(await d.at('[data-edge=t] .hit'));
+    await d.idle();
+    ok('a quick double click on an edge counts as two clicks, making it heavy, and doesn\'t reach the cell under it',
+       (await d.cell('A10')).border === 'T' && same(await d.sel(), { r: 10, c: 0, r2: 10, c2: 0 }) && await boxShown() === 'hidden' && await menuShown() === 'visible',
+       `${JSON.stringify(await d.cell('A10'))} ${JSON.stringify(await d.sel())} ${await boxShown()} ${await menuShown()}`);
+    await d.ctrl('z');
+    await d.ctrl('z');
+    await d.idle();
+    // Below the list of menus, beside the Format list: inside the menu's box, but on no list.
+    const gap = await page.eval(`(r => [Math.round(r.left + r.width / 2), Math.round(r.bottom + 20)])(document.querySelector('.menu').getBoundingClientRect())`);
+    const gapFree = await page.eval(`(e => !e.closest('.menu'))(document.elementFromPoint(${gap[0]}, ${gap[1]}))`);
+    await d.click(gap);
+    const afterGap = [await menuShown(), await d.sel()];
+    await d.menu('Edit');
+    const clear = await page.eval(`(e => !e.closest('.menu'))(document.elementFromPoint(...${JSON.stringify(await d.at('E12'))}))`);
+    await d.click('E12');
+    const afterCell = [await menuShown(), await d.sel(), await boxShown()];
+    await d.menu('Edit');
+    await d.click('.mb');
+    const afterMb = await menuShown();
+    ok('a click between the lists, on a cell or on ☰ only closes the menu, leaving the selection',
+       gapFree && clear && same(afterGap, ['hidden', { r: 10, c: 0, r2: 10, c2: 0 }]) && same(afterCell, ['hidden', { r: 10, c: 0, r2: 10, c2: 0 }, 'hidden']) && afterMb === 'hidden',
+       JSON.stringify([gapFree, clear, afterGap, afterCell, afterMb]));
+    // A column edge under the File list: the pointer there is over the menu, not the edge.
+    await d.click('.mb');
+    await d.click('menu:File');
+    const edgeA = await d.at('edge:A');
+    const under = await page.eval(`(r => ${edgeA[0]} > r.left + 4 && ${edgeA[0]} < r.right - 4 && ${edgeA[1]} > r.top && ${edgeA[1]} < r.bottom)([...document.querySelectorAll('.menu')].pop().getBoundingClientRect())`) ? edgeA : null;
+    await d.hover(under);
+    const overMenu = await page.eval('document.documentElement.style.cursor');
+    await d.key('Escape');
+    await d.hover(under);
+    ok('the pointer over the menu shows no resize cursor, though a column edge is under it, and shows one there once the menu is closed',
+       under && overMenu === '' && await page.eval('document.documentElement.style.cursor') === 'col-resize', JSON.stringify([under, overMenu]));
+    await d.click('A4');
+    await d.type('Standing desk');
+    const [bx, by] = await page.eval(`(r => [Math.round(r.x + 75), Math.round(r.y + r.height / 2)])(document.querySelector('.ed').getBoundingClientRect())`);
+    await dbl([bx, by]);
+    const word = await page.eval(`(t => [t.value, t.value.slice(t.selectionStart, t.selectionEnd)])(document.querySelector('.ed'))`);
+    await d.key('Escape', { code: 'Escape', windowsVirtualKeyCode: 27 });
+    await d.idle();
+    ok('a double click in the edit box selects a word and keeps the edit going', same(word, ['Standing desk', 'desk']) && await d.input('A4') === 'Desk', JSON.stringify(word));
 
     await page.eval(`(['copy', 'cut'].forEach(t => addEventListener(t, e => { window.copied = e.clipboardData.getData('text/plain'); })), 1)`);
     await d.drag('A4', 'B5');
@@ -466,21 +669,29 @@ console.log('# editing in Chrome');
     await browser.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
     const board = () => page.eval('navigator.clipboard.readText()');
     await page.eval(`navigator.clipboard.writeText('').then(() => 1)`);
-    await d.menu('Cut');
+    await d.menu('Edit', 'Cut');
     ok('Edit > Cut copies the selection and clears it', await board() === 'Desk\t1\nChair\t1' && same(await block(), [null, null, null, null]), `${JSON.stringify(await board())} ${JSON.stringify(await block())}`);
-    await d.menu('Paste');
+    await d.menu('Edit', 'Paste');
     await sleep(200);
     await d.idle();
     ok('Edit > Paste reads the clipboard and pastes it', same(await block(), ['Desk', '1', 'Chair', '1']), `${JSON.stringify(await block())} ${await page.eval(`document.querySelector('.st').textContent`)}`);
     await page.eval(`navigator.clipboard.writeText('').then(() => 1)`);
-    await d.menu('Copy');
+    await d.menu('Edit', 'Copy');
     ok('Edit > Copy copies the selection', await board() === 'Desk\t1\nChair\t1', JSON.stringify(await board()));
-    await d.menu('Clear');
+    await d.menu('Edit', 'Clear contents');
     const cleared = await block();
-    await d.menu('Undo');
-    ok('Edit > Clear empties the selection, and Edit > Undo puts it back', same(cleared, [null, null, null, null]) && same(await block(), ['Desk', '1', 'Chair', '1']), JSON.stringify(cleared));
-    const keys = await page.eval(`[...document.querySelectorAll('.menu [data-key]')].map(b => b.textContent + ' ' + b.dataset.key).join(', ')`);
-    ok('the Edit items and Save show their keys', keys === 'Undo Ctrl+Z, Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V, Clear Del, Fill down Ctrl+D, Fill right Ctrl+R, Save Ctrl+S', keys);
+    await d.menu('Edit', 'Undo');
+    ok('Edit > Clear contents empties the selection, and Edit > Undo puts it back', same(cleared, [null, null, null, null]) && same(await block(), ['Desk', '1', 'Chair', '1']), JSON.stringify(cleared));
+    const keysIn = async (...names) => {
+      await d.click('.mb');
+      for (const n of names) await d.click('menu:' + n);
+      const k = await page.eval(`[...[...document.querySelectorAll('.menu')].pop().querySelectorAll('[data-key]')].map(b => b.textContent + ' ' + b.dataset.key).join(', ')`);
+      await d.key('Escape');
+      return k;
+    };
+    const keys = [await keysIn('File'), await keysIn('Edit'), await keysIn('Edit', 'Fill'), await keysIn('View'), await keysIn('Format')].join(' | ');
+    ok('the menu shows the keys for its items', keys === 'Save Ctrl+S | Undo Ctrl+Z, Redo Ctrl+Y, Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V, Clear contents Del | ' +
+       'Down Ctrl+D, Right Ctrl+R | Expand formula bar Ctrl+Shift+U | Bold Ctrl+B, Italic Ctrl+I, Clear formatting Ctrl+\\', keys);
     await d.click('E12');
     await page.eval(`(() => { const t = new DataTransfer(); t.setData('text/plain', 'Name\\tValue\\tShare\\r\\n"Two\\tparts"\\t1,234.5\\t12.5%\\r\\n');
       document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: t, bubbles: true })); return 1; })()`);
@@ -490,11 +701,11 @@ console.log('# editing in Chrome');
     ok('pasting Excel-style text (quoted tab, thousands separator, percent) fills cells, growing the sheet',
        same(excel, ['Name', 'Value', 'Share', 'Two\tparts', '1234.5', '0.125']) && await d.text('G13') === '0.125', JSON.stringify(excel));
 
-    await d.menu('Export CSV');
+    await d.menu('File', 'Export CSV');
     const csvFile = path.join(downloads, 'live.csv');
     ok('Export CSV downloads the values as shown', await waitFile(csvFile) && read(csvFile) === await page.eval('SvgSheet.csv()') &&
        read(csvFile).startsWith('Home office budget,'), fs.readdirSync(downloads).join(', '));
-    await d.menu('Download a copy');
+    await d.menu('File', 'Download a copy');
     const saved = path.join(downloads, 'live.svg');
     if (await waitFile(saved)) {
       const s = read(saved);
@@ -510,9 +721,9 @@ console.log('# editing in Chrome');
     await page.eval(`(window.picks = 0, window.writes = [], window.showSaveFilePicker = async o => (window.picks++, window.suggested = o.suggestedName,
       { name: 'picked.svg', createWritable: async () => ({ write: async s => { window.writes.push(s); }, close: async () => {} }) }), 1)`);
     ok('the toolbar has no Save button: Save is in the menu', await page.eval(`[...document.querySelectorAll('.bar button')].map(b => b.title).join()`) === 'Menu,Expand the formula bar (Ctrl+Shift+U)');
-    await d.menu('Save as…');
+    await d.menu('File', 'Save as…');
     await sleep(100);
-    await d.menu('Save');
+    await d.menu('File', 'Save');
     await sleep(100);
     await d.ctrl('s');
     await sleep(200);
@@ -534,25 +745,29 @@ console.log('# image view in Chrome');
     await page.goto('file://' + f);
     await page.eval('SvgSheet.ready.then(() => 1)');
     const d = chromeDriver(page);
-    const boxes = () => page.eval(`[...document.querySelectorAll('input[data-opt]')].map(b => b.dataset.opt + '=' + b.checked).join()`);
+    // What View > Image view ticks, read with the menu open, which this then closes.
+    const boxes = async () => {
+      await d.menu('View', 'Image view');
+      const v = await page.eval(`[...document.querySelectorAll('.mi[data-opt]')].map(b => b.dataset.opt + '=' + b.getAttribute('aria-checked')).join()`);
+      await d.key('Escape');
+      return v;
+    };
     const shown = () => page.eval(`document.querySelectorAll('.ss-head').length + ',' + document.querySelectorAll('path.ss-line').length`);
     const rootLine = () => page.eval('SvgSheet.text().split("\\n")[1]');
-    await d.click('.mb');
-    ok('the menu\'s Image view shows the budget\'s settings: headings off, grid on', await boxes() === 'headings=false,grid=true', await boxes());
+    ok('View > Image view ticks the budget\'s settings: headings off, grid on', await boxes() === 'headings=false,grid=true', await boxes());
     ok('the editor shows the headings and the grid although the picture has no headings', await shown() === '2,1', await shown());
-    await d.click('input[data-opt=headings]');
-    await d.idle();
+    await d.menu('View', 'Image view', 'Show cell row/column headings');
     ok('Show cell row/column headings writes data-headings="on" and shows the whole sheet, letters and numbers included',
        /data-headings="on" width="616" height="286" viewBox="0 0 616 286"/.test(await rootLine()), await rootLine());
     const withHeads = await page.eval('SvgSheet.text()');
     const diff = changed(original, withHeads);
     ok('turning headings on changes only the root line and the shapes behind the cells (2 lines out, 4 in, two of them the heading bands)',
        diff.length === 6 && diff.every(l => /^(<svg xmlns|<rect )/.test(l)) && diff.filter(l => l.startsWith('<rect class="ss-head"')).length === 2, diff.join('\n'));
-    await d.click('input[data-opt=grid]');
-    await d.idle();
+    await d.menu('View', 'Image view', 'Show cell grid');
     const noGrid = await page.eval('SvgSheet.text()');
     ok('clearing Show cell grid writes data-grid="off" and drops the grid lines from the file', noGrid.includes(' data-grid="off" ') && !/ss-line|ss-rows/.test(sheetPart(noGrid)));
-    ok('the menu stays open while you set them, and still shows both', await page.eval(`document.querySelector('.menu').parentNode.getAttribute('visibility')`) === 'visible' && await boxes() === 'headings=true,grid=false', await boxes());
+    ok('the menu closes after each, as after any action, and ticks both when opened again', await page.eval(`document.querySelector('.menus').parentNode.getAttribute('visibility')`) === 'hidden' &&
+       await boxes() === 'headings=true,grid=false', await boxes());
     ok('and the editor still shows the headings and the grid', await shown() === '2,1', await shown());
     const g = path.join(tmp, 'view-saved.svg');
     fs.writeFileSync(g, noGrid);
@@ -560,13 +775,11 @@ console.log('# image view in Chrome');
     ok('a sheet with both settings changed passes check', r.status === 0, r.out);
     r = cli('recalc', g);
     ok('and recalc keeps them', r.status === 0 && read(g) === noGrid, r.out);
-    await d.key('Escape');
     await d.ctrl('z');
     await d.idle();
     ok('Ctrl+Z puts the grid back', (await page.eval('SvgSheet.text()')) === withHeads);
     await d.ctrl('z');
     await d.idle();
-    await d.click('.mb');
     ok('and a second Ctrl+Z the headings, with the menu showing it', (await page.eval('SvgSheet.text()')) === original && await boxes() === 'headings=false,grid=true', await boxes());
     await page.eval(`SvgSheet.commit(${JSON.stringify(TRICKY)}).then(() => 1)`);
     const t = await page.eval('SvgSheet.text()');
@@ -593,6 +806,38 @@ console.log('# image view in Chrome');
 }
 
 // ---- line breaks ----------------------------------------------------------------------------------
+
+console.log('# font sizes');
+{
+  // A font size in a cell's style makes its row taller: 24 px in A1, two lines at 18 px in A2, and
+  // 10 px in A3, which leaves its row at 22 px.
+  const f = path.join(tmp, 'sizes.svg');
+  let r = cli('new', f, '--cols', '2', '--rows', '4');
+  const cells = ['<metadata class="ss-inputs"><![CDATA[', 'A2 two\n\tlines', ']]></metadata>', '<text id="A1" style="font-size:24px">Big</text>',
+                 '<text id="A2" style="font-weight:bold;font-size:18px"/>', '<text id="B2">plain</text>', '<text id="A3" style="font-size:10px">small</text>'];
+  edit(f, /(<style class="ss-base">[^\n]*\n)/, '$1' + cells.join('\n') + '\n');
+  r = cli('recalc', f);
+  const t = read(f), line = id => t.split('\n').find(l => l.includes(`<text id="${id}"`)) ?? '';
+  const numbers = s => [...s.matchAll(/<text class="ss-hd" x="50%" y="(\d+)">\d/g)].map(m => +m[1]);
+  ok('rows fit their font: 24 px makes row 1 35 px tall, two lines at 18 px make row 2 49, and 10 px leaves row 3 at 22',
+     r.status === 0 && same(numbers(t), [37, 72, 121, 143]), r.out + JSON.stringify(numbers(t)));
+  ok('a larger font\'s first baseline sits lower in its row, and its lines are further apart',
+     line('A1').includes(' y="47"') && line('A2').includes(' y="77"') && line('A2').endsWith('>two<tspan x="4" dy="21">lines</tspan></text>') &&
+     line('B2').includes(' y="72"') && line('A3').includes(' y="121"'), [line('A1'), line('A2'), line('B2'), line('A3')].join('\n'));
+  const again = cli('recalc', f).status === 0 && read(f) === t;
+  r = cli('check', f);
+  ok('check passes it, and a second recalc leaves it byte-identical', r.status === 0 && again, r.out);
+  // The same sheet under 0.5, which didn't read font sizes: upgrade makes its rows taller.
+  const old = path.join(tmp, 'sizes-0.5.svg'), pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/0.5'];
+  const engine05 = `<script data-engine="svg-sheet/0.5" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases/0.5.min.js'))}]]></script>`;
+  fs.writeFileSync(old, t.split('\n').map(l => l.startsWith('<script') ? engine05 : l).join('\n'));
+  r = cli('recalc', old);
+  const was = read(old);
+  ok('under 0.5 the same sheet\'s rows are 22 px, plus 15 for a line break', r.status === 0 && was.includes('data-sheet="svg-sheet/0.5"') && same(numbers(was), [37, 59, 96, 118]),
+     r.out + JSON.stringify(numbers(was)));
+  r = cli('upgrade', old);
+  ok(`and upgrade gives the ${CURRENT.split('/')[1]} sheet byte for byte`, r.status === 0 && read(old) === t, r.out);
+}
 
 console.log('# line breaks');
 // Column A is left-aligned, C right-aligned and D centred. Each two-line cell has a cell holding its
@@ -866,6 +1111,10 @@ const cutMisses = (px, dx, dy) => CUT_BOXES.filter(([, row, x0, x1, want]) => in
   else {
     const wrong = cutMisses(pixels(fs.readFileSync(png)), -31, -21);
     ok('librsvg cuts the text off where the file says, in all 15 boxes', !wrong.length, wrong.join('\n'));
+    const loanPng = path.join(tmp, 'loan.png');
+    spawnSync('python3', [path.join(HERE, 'tools/render-librsvg.py'), path.join(HERE, 'examples/loan-schedule.svg'), loanPng, path.join(tmp, 'loan.pdf')]);
+    const m = misses(fs.readFileSync(loanPng), LOAN_POINTS);
+    ok('librsvg draws the loan\'s heavy border 2 px wide, and its headings, fills and borders where the browsers do', !m.length, m.join('\n'));
   }
 }
 {
@@ -964,7 +1213,7 @@ console.log('# column widths and fill in Chrome');
     await d.ctrl('z');
     await d.idle();
     await d.click('col:D');
-    await d.menu('Fit column width');
+    await d.menu('Format', 'Fit column width');
     ok('Fit column width fits the selected column', await fits(3) === 'fits' && (await widths())[3] < 116, await fits(3));
     await d.ctrl('z');
     await d.idle();
@@ -995,7 +1244,7 @@ console.log('# column widths and fill in Chrome');
     await d.idle();
     ok('Ctrl+D with one cell selected copies the cell above into it', await d.input('D5') === '=B5 * C5' && await text() === original, await d.input('D5'));
     await d.pick('D9', 'E9');
-    await d.menu('Fill right');
+    await d.menu('Edit', 'Fill', 'Right');
     ok('Fill right copies D9 into E9 with its reference moved and its format', await d.input('E9') === '=SUM(E4_E8)' && await d.text('E9') === '1.00', `${await d.input('E9')} ${await d.text('E9')}`);
     await d.ctrl('z');
     await d.idle();
@@ -1127,7 +1376,8 @@ console.log('# Firefox');
       ok('typing 3 into B6 recalculates the totals', await ff.eval(`document.getElementById('D12').textContent`) === '1,428.71');
       await click('row:7');
       await click('.mb');
-      await click('menu:Insert rows above');
+      await click('menu:Insert');
+      await click('menu:Rows above');
       await idle();
       ok('the menu inserts a row, moving the formulas', await input('D10') === '=SUM(D4_D9)' && await input('A8') === 'Desk lamp', await input('D10'));
       await ctrl('z');
@@ -1185,6 +1435,7 @@ console.log('# Firefox');
       for (const id of ['E10', 'F10', 'E11', 'F11']) cut.push(await input(id));
       ok('Ctrl+X cuts the selection', await ff.eval('window.copied ?? null') === 'Desk\t1\nChair\t1' && same(cut, [null, null, null, null]), JSON.stringify(cut));
       await click('.mb');
+      await click('menu:Edit');
       await click('menu:Paste');
       await sleep(300);
       await idle();
@@ -1194,23 +1445,65 @@ console.log('# Firefox');
          `${JSON.stringify(back)} ${await ff.eval(`document.querySelector('.st').textContent`)}`);
       await ff.eval(`navigator.clipboard.writeText('').then(() => 1)`);
       await click('.mb');
+      await click('menu:Edit');
       await click('menu:Copy');
       await sleep(300);
       const board = await ff.eval('navigator.clipboard.readText()');
       ok('Edit > Copy copies the selection', board === 'Desk\t1\nChair\t1', JSON.stringify(board));
       await click('.mb');
+      await click('menu:File');
       await click('menu:Save as…');
       await sleep(200);
       const st = await ff.eval(`document.querySelector('.st').textContent`);
       ok('Save as… says it needs Chrome or Edge (Firefox has no File System Access API)', st.includes('needs Chrome or Edge'), st);
-      await click('.mb');
-      await click('input[data-opt=headings]');
-      await click('input[data-opt=grid]');
+      for (const name of ['Show cell row/column headings', 'Show cell grid']) {
+        for (const what of ['.mb', 'menu:View', 'menu:Image view', 'menu:' + name]) await click(what);
+      }
       await idle();
       const pic = await ff.eval('SvgSheet.text()');
-      ok('the Image view boxes turn headings on and the grid off in the file, and the editor still shows both',
+      ok('View > Image view turns headings on and the grid off in the file, and the editor still shows both',
          pic.includes(' data-headings="on" data-grid="off" ') && !/ss-line|ss-rows/.test(sheetPart(pic)) &&
          await ff.eval(`document.querySelectorAll('.ss-head').length + ',' + document.querySelectorAll('path.ss-line').length`) === '2,1');
+      const bordersOf = async ids => { const v = []; for (const id of ids) v.push(await ff.eval(`SvgSheet.model.cells[${q(id)}]?.border ?? null`)); return v; };
+      const [p1x, p1y] = await at('A10'), [p2x, p2y] = await at('B11');
+      await ff.pointer([{ type: 'pointerMove', x: p1x, y: p1y }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', x: p2x, y: p2y }, { type: 'pointerUp', button: 0 }]);
+      for (const what of ['.mb', 'menu:Format', 'menu:Borders', '[data-edge=t] .hit']) await click(what);
+      await idle();
+      const topEdge = await bordersOf(['A10', 'B10', 'A11', 'B11']);
+      await click('[data-borders=all]');
+      await idle();
+      const every = await bordersOf(['A10', 'B10', 'A11', 'B11']);
+      await click('[data-edge=t] .hit');
+      await idle();
+      const heavyTop = await bordersOf(['A10', 'B10']);
+      ok('Format > Borders: clicking an edge turns it on, All draws every edge, and a click on an edge that is on makes it heavy',
+         same(topEdge, ['t', 't', null, null]) && same(every, Array(4).fill('trbl')) && same(heavyTop, ['Trbl', 'Trbl']), JSON.stringify([topEdge, every, heavyTop]));
+      const [lx, ly] = await at('[data-edge=l] .hit');
+      await ff.pointer([{ type: 'pointerMove', x: lx, y: ly }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]);
+      await sleep(200);
+      await idle();
+      const shown = what => ff.eval(`document.querySelector(${q(what)}).parentNode.getAttribute('visibility')`);
+      const dblLeft = [await bordersOf(['A10', 'A11']), await ff.eval('SvgSheet.selection()'), await shown('.ed'), await shown('.menus')];
+      const [gx, gy] = await ff.eval(`(r => [Math.round(r.left + r.width / 2), Math.round(r.bottom + 20)])(document.querySelector('.menu').getBoundingClientRect())`);
+      await ff.pointer([{ type: 'pointerMove', x: gx, y: gy }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]);
+      await sleep(100);
+      const gapClick = [await ff.eval('SvgSheet.selection()'), await shown('.menus')];
+      for (const what of ['.mb', 'menu:Edit']) await click(what);
+      await click('E12');
+      const cellClick = [await ff.eval('SvgSheet.selection()'), await shown('.menus')];
+      await click('.mb');
+      const reopened = await shown('.menus');
+      await click('.mb');
+      ok('a double click on an edge counts as two clicks and doesn\'t reach the cell under it; a click between the lists, on a cell or on ☰ only closes the menu',
+         same(dblLeft, [['Trb', 'trb'], { r: 10, c: 0, r2: 11, c2: 1 }, 'hidden', 'visible']) && same(gapClick, [{ r: 10, c: 0, r2: 11, c2: 1 }, 'hidden']) &&
+         same(cellClick, [{ r: 10, c: 0, r2: 11, c2: 1 }, 'hidden']) && reopened === 'visible' && await shown('.menus') === 'hidden', JSON.stringify([dblLeft, gapClick, cellClick, reopened]));
+      await ff.keys([{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }]);
+      await click('A10');
+      for (const what of ['.mb', 'menu:Format', 'menu:Font size', 'menu:24']) await click(what);
+      await idle();
+      const rows = await ff.eval(`[...document.querySelectorAll('.ss-gutter text')].slice(9, 12).map(t => +t.getAttribute('y'))`);
+      ok('Format > Font size > 24 sets font-size:24px and grows row 10 to 35 px', await ff.eval('SvgSheet.model.cells.A10.style') === 'font-size:24px' &&
+         rows[1] - rows[0] === 35 && rows[2] - rows[1] === 22, JSON.stringify(rows));
       await ff.keys([{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }]);
       await ff.eval(`SvgSheet.commit(${JSON.stringify(TRICKY)}).then(() => 1)`);
       const ids = JSON.stringify(TRICKY.map(([id]) => id));

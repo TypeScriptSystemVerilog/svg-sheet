@@ -24,7 +24,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.5. It is young: the file format may still change between versions, but every
+This is version 0.6. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 ## Contents
@@ -107,7 +107,7 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | Example | What it shows |
 | --- | --- |
 | [home-office-budget.svg](examples/home-office-budget.svg) | Inputs and formulas, `SUM` over a range, a share of a total with `$D$9`, a discount written with `? :`, number formats, a header fill, a total row with a fill and borders. Its picture has the default image view: the grid, and no headings. |
-| [loan-schedule.svg](examples/loan-schedule.svg) | A monthly payment with `**`, and a schedule whose rows 10 to 20 are row 9 filled down: references to the row above move, and `$B$4` and `$B$6` stay put. Its picture shows the headings and no grid. |
+| [loan-schedule.svg](examples/loan-schedule.svg) | A monthly payment with `**`, and a schedule whose rows 10 to 20 are row 9 filled down: references to the row above move, and `$B$4` and `$B$6` stay put. A heavy border separates the header from the schedule. Its picture shows the headings and no grid. |
 | [test-scores.svg](examples/test-scores.svg) | A row filled down and a column filled right, `AVERAGE`, `MAX` and `MIN`, a grade picked with a chain of `? :`, a range used as a JavaScript array (`.filter`, `.indexOf`, `.map`), and a text result that spills into empty cells. |
 | [formula-tour.svg](examples/formula-tour.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, line breaks in text and in a formula's value, and each error value. Its picture shows the headings, so you can find the cells its formulas name. |
 
@@ -138,7 +138,7 @@ is present, `build.mjs` checks that minifying left the token stream unchanged.
 
 ## 2. The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.5"` and `data-rows`, and the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.6"` and `data-rows`, and the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults. The
 file has three parts, in this order, after the title and description:
 
@@ -206,10 +206,16 @@ B6 =B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)
 - **`data-fmt`** is the number format: `0`, `0.00`, `#,##0.00`, `0%`, `0.0%` and the like. Without
   one, a number shows up to 10 significant digits.
 - **`class` and `style`** are ordinary SVG styling. The file's `<style class="ss-user">` block holds
-  the sheet's own classes, such as `.in` for inputs in the examples.
+  the sheet's own classes, such as `.in` for inputs in the examples. The Format menu
+  ([§4](#4-editing-in-a-browser)) writes bold, italic, the font size and the text colour into
+  `style`, as `font-weight:bold`, `font-style:italic`, `font-size:24px` and `fill:#cf222e`.
 - **`data-align`** (`l`, `c` or `r`) overrides the alignment: numbers align right and text left.
 - **`data-bg`** is the cell's background, a `#rgb` or `#rrggbb` colour.
 - **`data-border`** lists the cell's borders, from `t`, `r`, `b` and `l` (top, right, bottom, left).
+  A capital letter is a heavy border: `data-border="tB"` is a regular top border and a heavy bottom
+  one. A regular border is 1 px wide, on the grid line. A heavy one is 2 px wide: the grid line and
+  the pixel above it or left of it, so that it is the same line whichever of the two cells beside
+  it draws it.
 
 A `<text>` can't draw a background or a border, so the engine writes them as a `<rect>` and
 `<line>` elements at the start of the cell's own line, before its `<text>`. The `data-` attributes
@@ -277,9 +283,21 @@ where D9 starts:
   there. A PDF that librsvg makes from the picture leaves out most of the text past the clip, so
   the cut-off part can't be copied from it.
 
-**Row heights** follow the values. A row is 22 px tall, plus 15 px for each line break in the value
-with the most of them in that row. There is no row height in the file to keep in step: the engine
-works the heights out each time it writes the file, from the values it shows.
+**Row heights** follow the values and their font sizes. At the base size, 13 px, a row is 22 px
+tall, plus 15 px for each line break in the value with the most of them in that row. As in Excel,
+a larger font spaces a cell's lines further apart and makes its row taller:
+
+- **The pitch,** the distance from one line of a cell to the next, is 15 px × the font size / 13,
+  rounded, and never less than 15 px. At 24 px it is 28 px.
+- **A cell needs** 7 px plus one pitch for each of its lines, and its row is as tall as the cell in
+  it that needs the most, and at least 22 px. One line at 24 px makes a row 35 px tall.
+- **The first baseline** is 15 px below the top of the row, plus four fifths of what the pitch adds
+  to 15 px, rounded: 25 px at 24 px. Each `<tspan>` after it is one pitch lower.
+
+The font size is the `font-size` in px in the cell's `style`. A font size set by a class, such as
+the examples' 16 px `.title`, is drawn, but it doesn't change the row: the engine reads only the
+`style`. There is no row height in the file to keep in step: the engine works the heights out each
+time it writes the file, from the values it shows and their font sizes.
 
 **The image view.** Where no script runs, the file shows what its root's `width`, `height` and
 `viewBox` frame, with or without the column letters, row numbers and grid lines:
@@ -305,7 +323,7 @@ A diff then reads like this:
 | A row is added at the end | The root line, the grid path, and one row number. The table gains a row once something in the new row shows. |
 | A value shows in a column past the table's last | The table's every line, which each gain a cell. |
 | An image view setting changes | The root line, and the shapes behind the cells: the background, and the heading bands or the grid path, added or removed. No cell changes. |
-| A row gets taller or shorter, because a value gains or loses a line break | The cell, the root line, the grid path, and every row number and cell below it, whose `y` changes. |
+| A row gets taller or shorter, because a value gains or loses a line break, or a cell's font size changes | The cell, the root line, the grid path, and every row number and cell below it, whose `y` changes. |
 | A row is inserted in the middle | Also every cell below it, whose `y` changes, the inputs block's lines for those cells, whose coordinates change, every formula whose references move, and the table's rows below it, which are renumbered. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
@@ -313,7 +331,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.5" data-sha256="a3af…cc7b"><![CDATA[/*! svg-sheet engine 0.5 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.6" data-sha256="74be…604d"><![CDATA[/*! svg-sheet engine 0.6 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -327,8 +345,10 @@ cells. It writes the table from the values. Anything else is dropped. The reader
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.5 changed only the editor, so `upgrade` changes only a 0.4 sheet's
-root line and engine line. A version 0.3 sheet also cuts no text off, so `upgrade` also changes
+**Older versions.** Version 0.6 makes a row taller for a font size above 13 px in a cell's style,
+which no earlier version did, and adds heavy borders, whose rule is in the base style. Version 0.5
+changed only the editor. So `upgrade` changes a 0.4 or 0.5 sheet's root line, base style line and
+engine line and, if a cell has such a font size, the lines that its taller row moves. A version 0.3 sheet also cuts no text off, so `upgrade` also changes
 the line of each cell whose text it cuts off. A version 0.2 sheet also has no licence notice,
 which changes no other line. The engine reads a
 version 0.1 sheet too, whose column widths left out a 4 px inset on each side, and `upgrade`
@@ -336,7 +356,7 @@ rewrites it at the same widths. Version 0.1, and
 0.2 before the inputs block, kept each input in a `data-f` attribute on its cell. The engine still
 reads that, and `upgrade` moves the inputs into the block. A 0.1 sheet has
 no image view settings, so it gets the defaults, and its picture loses the headings. To keep them,
-turn them on in the menu, or add `data-headings="on"` to the root and run `recalc`.
+turn them on under View > Image view, or add `data-headings="on"` to the root and run `recalc`.
 
 ## 3. Formulas
 
@@ -371,7 +391,7 @@ becomes `REF_ERROR`.
 
 Open the file from disk in Chrome, Edge or Firefox. A toolbar above the grid holds the menu button
 (☰), the selected cell's name, the formula bar, the button that expands it (▾) and a status line.
-Save is in the menu.
+Save is in the File menu.
 
 **Selecting.** Click a cell to select it, and drag or shift-click to select a range. Click a column
 letter or a row number to select the whole column or row, and drag or shift-click across letters or
@@ -404,7 +424,7 @@ a character as it does elsewhere, so use the button there.
 **Column widths.** Drag the edge between two column letters to change the width of the column to
 its left. If whole columns are selected and the column is one of them, they all take the new
 width. Double-click the edge to fit the column to its widest line of text, as drawn, counting
-text that is cut off in full; Fit column width in the menu does the same for the selected columns.
+text that is cut off in full; Format > Fit column width does the same for the selected columns.
 Row heights follow the values ([§2](#2-the-file-format)); they can't be set by hand.
 
 **Fill.** Fill copies cells, with their styles, and moves the references in their formulas
@@ -419,27 +439,66 @@ Row heights follow the values ([§2](#2-the-file-format)); they can't be set by 
 
 Fill copies; it doesn't continue a series such as 1, 2, 3.
 
-**The menu** acts on the selection:
+**The menu.** ☰ opens a list of menus: File, Edit, View, Insert and Format. Pointing at one, or
+clicking it, opens its items in a list to its right, and an item marked ▸ opens another list to
+the right of that one. An item acts on the selection, then closes the menu. The arrow keys move
+through the lists: up and down within one, right into an item's list and left back out of it.
+Enter runs the item, and Escape closes the menu.
 
-| Group | Items |
+While the menu is open, a click anywhere outside its lists only closes it, as in a desktop
+program: it doesn't select a cell, so a click that misses an item never changes the selection. A
+click or double click inside a list never reaches the sheet under it either; a quick double click
+on a border edge counts as two clicks on the edge.
+
+| Menu | Items |
 | --- | --- |
-| Edit | Undo (Ctrl+Z), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Clear (Delete), Fill down (Ctrl+D), Fill right (Ctrl+R). |
-| Rows and columns | Insert rows above or below, Delete rows, Insert columns left or right, Delete columns, Fit column width. Inserting or deleting acts on as many rows or columns as are selected, and moves the references in every formula to match. |
-| Cell style | Bold, which toggles; Number format; Background, from six swatches, no fill or a colour picker; Borders: All, Outline, Top, Bottom, Left, Right or None. |
-| Image view | Show cell row/column headings, Show cell grid. They set how the saved file looks as a picture (below). |
 | File | Save (Ctrl+S), Save as…, Download a copy, Export CSV. |
+| Edit | Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Fill ▸ Down (Ctrl+D) or Right (Ctrl+R), Clear contents (Delete), Delete rows, Delete columns. |
+| View | Expand formula bar (Ctrl+Shift+U), and Image view ▸ Show cell row/column headings and Show cell grid (below). |
+| Insert | Rows above, Rows below, Columns left, Columns right. |
+| Format | Bold (Ctrl+B) and Italic (Ctrl+I), which toggle; Font size ▸, from 9 to 36 px; Text colour ▸, from seven swatches with black first, Automatic or a colour picker; Fill colour ▸, from twelve swatches in two rows (nine soft colours, white, and yellow and green for highlighting), No fill or a colour picker; Alignment ▸ General, Left, Centre or Right; Number ▸ the number formats; Borders ▸ (below); Fit column width; Clear formatting (Ctrl+\\). |
 
-On a Mac, the keys use ⌘ in place of Ctrl.
+- **Inserting or deleting** acts on as many rows or columns as are selected, and moves the
+  references in every formula to match.
+- **A tick** marks Bold or Italic when every selected cell has it, and the selected cell's font
+  size, alignment and number format. Each item shows its key, if it has one.
+- **A font size** above 13 px makes the row taller ([§2](#2-the-file-format)). **General**
+  alignment puts numbers on the right and text on the left.
+- **Clear formatting** takes off a cell's class, style, number format, alignment, fill and
+  borders, and leaves its input.
+- **On a Mac,** the keys use ⌘ in place of Ctrl, and Redo is ⇧⌘Z. Ctrl+Shift+Z is Redo too.
+
+**Borders.** Format > Borders draws the selection as 2 × 2 cells, and each of the six lines of
+that grid sets one edge of the selection: the top, bottom, left and right of its outline, the
+lines between its rows, and the lines between its columns. A border is regular, 1 px wide, or
+heavy, 2 px wide. A heavy border usually goes on one side of a selection, as a separator, such as
+the line under the loan schedule's header.
+
+- **Each click** moves an edge on from off to regular, then to heavy, then back to off. An edge
+  that is only partly drawn, or drawn at both weights, goes to regular.
+- **A line in the grid** is thin and dashed when its edge is off, solid when it is regular, thick
+  when it is heavy, and grey and dashed when it is partly drawn.
+- **One row** has no lines between rows, so that line of the grid is pale and does nothing. So
+  does the line between columns for one column, and both for one cell.
+- **All and None** are a radio pair. All makes every edge regular, and None takes every edge off.
+  Each shows ticked when every edge is as it would make it.
+- **The list stays open,** so you can set several edges in turn. Ctrl+Z works while it is open.
+
+An edge is one line, whichever cell draws it: a cell's top border is the same line as the bottom
+border of the cell above it. So the grid shows the edge above the selection as the cells above
+draw it, and setting that edge sets their bottom border too, if they have one: turning it off
+takes it off, and making it heavy makes theirs heavy. A border that is set goes to the cells in
+the selection; a line between selected cells goes to the cells on both sides of it.
 
 **Copy and paste.** Copy puts the selection's values on the clipboard as tab-separated text, which
 is what Excel puts there, so a formula is copied as its value; use Fill to copy formulas. Paste reads tab-separated text into the sheet from the selected cell
 onwards, grows the sheet if needed, and selects what it pasted. Values such as `1,234.5` and `12.5%`
-become numbers again. The keys always work. The menu's Paste uses the browser's Clipboard API, so
+become numbers again. The keys always work. Edit > Paste uses the browser's Clipboard API, so
 the browser may ask you first; Firefox shows a small Paste button to click.
 
-**Undo** keeps the last 100 changes.
+**Undo** keeps the last 100 changes. **Redo** makes the changes undone again, until the next change.
 
-**Image view.** Two settings in the menu decide how the saved file looks where no script runs: in
+**Image view.** Two settings under View > Image view decide how the saved file looks where no script runs: in
 a document, through `<img>`, or in a converter ([§2](#2-the-file-format)).
 
 - **Show cell row/column headings** shows the column letters and row numbers. It is off in a new
@@ -545,15 +604,22 @@ This was checked on 2026-12-09, with Chrome 158, Firefox 161, librsvg 2.61.3 and
 GitHub on 2026-12-10. Version 0.4, which cuts text off, and version 0.5, which expands the formula
 bar, were checked on 2026-12-10 with Chrome 131, Firefox 162, librsvg 2.58.0 and Node 24, where
 `test.mjs` passed every check below. In Chrome and in librsvg, each example's picture under 0.4 is
-identical, pixel for pixel, to its picture under 0.3, and so is its picture under 0.5.
+identical, pixel for pixel, to its picture under 0.3, and so is its picture under 0.5. Version 0.6,
+which puts the menu into lists and adds the Format items, was checked on 2026-12-11 with Chrome
+158, Firefox 161, librsvg 2.61.3 and Node 24, where `test.mjs` passed every check below. Each
+example's file under 0.6 differs from its file under 0.5 only in its root line, its base style
+line, which gains the rule for heavy borders, and its engine line, except that the loan schedule's
+line under its header is now heavy.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
 pixels from a screenshot: the frame lines above and left of the table, grid lines, the header and
 total fills, four borders and an empty cell. The grid would sit 32 px lower if the script had run.
-It also opens the loan example, which shows the headings and no grid. There it reads eight pixels:
-the heading bands, a fill, two borders, and two places where a grid line would be. librsvg
-rendered every example correctly to PNG and, through cairo, to a PDF whose text can be selected.
+It also opens the loan example, which shows the headings and no grid. There it reads eleven
+pixels: the heading bands, the header's fill, both pixels of the heavy line under the header and
+one pixel on each side of it, a regular border, and two places where a grid line would be. librsvg
+rendered every example correctly to PNG and, through cairo, to a PDF whose text can be selected,
+and the tests read the same eleven pixels from its picture of the loan.
 It also rendered the tests' sheet of line breaks, below, with every line in place, and their
 sheet of cut-off text, cutting off each text where the browsers do. With that sheet's clips taken
 out, 8 of the 15 boxes its tests read come out wrong, in Chrome and in librsvg, so the tests catch
@@ -568,7 +634,7 @@ the same one the static-view tests use; opened there, the engine didn't run. **D
 saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
 recalculated it.
 
-**`test.mjs`** passes all 175 of its checks:
+**`test.mjs`** passes all 207 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -576,13 +642,13 @@ recalculated it.
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.5 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.6 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.5, changing only its root line, its engine line and the lines of the cells
-  whose text it cuts off. A 0.4 sheet recalculates with its own engine and passes `check`, and
-  `upgrade` changes only its root line and its engine line. The budget's 0.2, 0.3 and 0.4 forms
-  upgrade to today's budget byte for byte.
+  moves each to 0.6, changing only its root line, its base style line, its engine line and the lines of the cells
+  whose text it cuts off. A 0.4 sheet and a 0.5 sheet each recalculate with their own engine and
+  pass `check`, and `upgrade` changes only their root line, base style line and engine line. The budget's
+  0.2, 0.3, 0.4 and 0.5 forms upgrade to today's budget byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -607,20 +673,54 @@ recalculated it.
     joins the subtotal's range, and deleting it moves everything back;
   - inserting and then deleting a column gives the file back byte for byte;
   - deleting a row that a formula uses gives `#REF`, and Ctrl+Z puts it back;
-  - a background swatch, Bold on and off, Outline and None borders, and a number format;
-  - Ctrl+C, Ctrl+V and the menu's Cut, Paste, Copy, Clear and Undo, through the real clipboard;
+  - ☰ opens File, Edit, View, Insert and Format, and Format opens its list to its right, with its
+    first item level with Format. Pointing at an item, with no click, opens its list after a short
+    pause, and pointing at another item closes it;
+  - a fill colour swatch; Bold from the menu and off with Ctrl+B; Italic with Ctrl+I and off from
+    the menu; a font size of 24 px, which makes the row 35 px tall, puts the text 25 px below the
+    top of the row, and shows ticked in its list; a text colour, and Automatic; Centre alignment,
+    and General; and a number format;
+  - the Fill colour list has twelve swatches in two rows of six, and Text colour has seven in a
+    row, Black first. Black and Highlight green apply;
+  - the border grid, over two rows and two columns. It shows the bottom edge on, where the row
+    below draws that line as its top border. A click turns the top edge on, and the grid stays
+    open. All draws every edge and shows ticked. A second click on the line between the columns
+    makes it heavy on the cells on both sides, and All no longer shows ticked; a third takes it
+    off them. Making the bottom edge heavy makes the row below's top border heavy too. None takes
+    every edge off, the row below's top border included, and Ctrl+Z works with the grid open;
+  - a quick double click on an edge counts as two clicks, making it heavy, and doesn't reach the
+    cell under it. A click between the lists, on a cell or on ☰ only closes the menu, and leaves
+    the selection as it was. Over the menu, a column edge under it shows no resize cursor;
+  - a double click in the edit box selects a word and keeps the edit going. Before 0.6 it started
+    the edit again, losing what had been typed;
+  - the grid for one cell has no inner lines, and a click on one does nothing. For one row it has
+    no line between rows; there, an edge on in two of the three cells shows partly on, and a
+    click turns it on in all three. For one column it has no line between columns;
+  - Ctrl+\ clears a cell's formatting and its row shrinks back; Ctrl+Z puts it back, and Ctrl+Y
+    and Edit > Redo clear it again;
+  - the arrow keys move through the menu, into a list and back out of it, and Enter runs an item
+    and closes the menu;
+  - Ctrl+C, Ctrl+V and the menu's Cut, Paste, Copy, Clear contents and Undo, through the real
+    clipboard;
   - pasting Excel-style text (a quoted tab, `1,234.5`, `12.5%`) fills cells and grows the sheet;
   - Export CSV downloads what `csv` prints;
   - Download a copy saves what the engine writes, the copy passes `check`, and its diff touches
     only cell lines, inputs block lines, the table and the lines that size the sheet;
+  - the menu shows the keys for its items;
   - the toolbar has no Save button; Save as… asks for a file once, and the menu's Save and Ctrl+S
     then write to it again. A stand-in for the file picker recorded what was written, because the
     real picker needs a person.
-- **The image view in Chrome.** The menu shows the budget's settings. Turning headings on writes
-  `data-headings="on"` and the full `viewBox`, and changes only the root line and the shapes
-  behind the cells. Turning the grid off removes the grid lines from the file. The menu stays open
-  while you set them, and the editor still shows the headings and the grid. The result passes
+- **The image view in Chrome.** View > Image view ticks the budget's settings. Turning headings on
+  writes `data-headings="on"` and the full `viewBox`, and changes only the root line and the shapes
+  behind the cells. Turning the grid off removes the grid lines from the file. The menu closes
+  after each setting, as after any item; opened again, it ticks both. The editor still shows the
+  headings and the grid. The result passes
   `check`, `recalc` keeps it, and two Ctrl+Z give back the file byte for byte.
+- **Font sizes.** A sheet holds a cell at 24 px, a two-line cell at 18 px and a cell at 10 px, each
+  in its own row. `recalc` makes those rows 35, 49 and 22 px tall. It puts each first baseline
+  where [§2](#2-the-file-format) says, and the second line at 18 px one 21 px pitch lower. `check` passes the file, and a
+  second `recalc` leaves it byte-identical. Under 0.5, the same sheet's rows are 22 px, plus 15 px
+  for its line break, and `upgrade` gives the 0.6 sheet byte for byte.
 - **Line breaks.** A sheet holds two-line cells aligned left, right and centred, and a formula
   whose value has a blank line. `recalc` makes each row 15 px taller for each line break in its
   tallest value, moves the rows below, and sizes the fills, borders, grid path and picture to
@@ -684,8 +784,11 @@ recalculated it.
   Enter. Dragging a column edge resizes it, and the fill handle and Ctrl+D refill emptied cells. The
   menu inserts a row, and Ctrl+Z takes it out.
   Ctrl+C, Ctrl+V and Ctrl+X work, and so do the menu's Copy and Paste. Save as… says it needs
-  Chrome or Edge. The Image view boxes change the file, and the editor still shows the headings
-  and the grid.
+  Chrome or Edge. View > Image view changes the file, and the editor still shows the headings
+  and the grid. In the border grid, a click turns an edge on, All draws every edge, and a click on
+  an edge that is on makes it heavy. A double click on an edge doesn't reach the cell under it,
+  and a click between the lists, on a cell or on ☰ only closes the menu. Font size 24 makes a row
+  35 px tall.
 - **The sandbox, in Chrome and Firefox,** with the network on and a canary server. The page itself
   reaches the canary. No formula does, whether by fetch, `importScripts`, XHR, WebSocket,
   EventSource or (in Chrome) setting `location`. A formula sees no `document`, no
@@ -720,13 +823,14 @@ engine version that closed it, and a new item goes at the end.
    ([§4](#4-editing-in-a-browser)).
 5. **Open:** A preview of the image view while editing. The editor always shows the headings and
    the grid, so to see the picture, open the saved file through `<img>` or render it.
-6. **Open:** Named cells. Version 0.5 has only A1 references.
+6. **Open:** Named cells. Version 0.6 has only A1 references.
 7. **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
    clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
-8. **Open:** Italic, font size, text colour and alignment from the menu. Today they are a `style`
-   or `data-align` edited as text.
+8. **Closed (2026-12-11, engine 0.6):** Italic, font size, text colour and alignment were a
+   `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
+   font size makes its row taller, as in Excel ([§4](#4-editing-in-a-browser)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 42.1 KB to every file; each example is 53 to 59 KB in all. A
+10. **Open:** The engine adds 50.8 KB to every file; each example is 62 to 68 KB in all. A
     minifier that renames identifiers would roughly halve that.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
@@ -742,6 +846,16 @@ engine version that closed it, and a new item goes at the end.
     Today the height follows the input with the most lines in the sheet, from 3 to 10 lines.
 17. **Open:** A line too long for the formula bar runs past its right edge, even when the bar is
     expanded. Excel wraps it, so its expanded bar shows a long formula whole.
+18. **Open:** A font size set by a class, such as the examples' 16 px `.title`, doesn't make its row
+    taller; only a font size in the cell's `style` does. The engine would have to read the sheet's
+    CSS to know it.
+19. **Open:** Text sits at the top of a row that is taller than it needs, beside a larger font or a
+    value with more lines. Excel puts it at the bottom by default, and can set it to the top or
+    the middle.
+20. **Open:** A fill covers the grid lines on its cell's right and bottom, but not on its top and
+    left, so a block of white cells is open on two sides. Excel's fill hides all four. Covering
+    them would mean drawing every fill before any border, or a fill would hide the border that
+    the cell above or to the left draws.
 
 ## License
 
