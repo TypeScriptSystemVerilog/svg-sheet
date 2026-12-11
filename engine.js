@@ -18,7 +18,7 @@
   const COLOR = /^#[0-9a-f]{3}([0-9a-f]{3})?$/;
   const BASE_CSS = 'text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif;font-size:13px;fill:#1f2328;font-variant-numeric:tabular-nums}' +
     'svg svg{overflow:visible}.ss-bg{fill:#fff}.ss-head{fill:#f0f2f5}.ss-line{stroke:#d5d9de;stroke-width:1;fill:none}' +
-    '.ss-hd{fill:#6e7781;font-size:11px;text-anchor:middle}.ss-bd{stroke:#1f2328;stroke-width:1}';
+    '.ss-hd{fill:#6e7781;font-size:11px;text-anchor:middle}.ss-bd{stroke:#1f2328;stroke-width:1}.ss-hv{stroke-width:2}';
   // The policy for the formula sandbox. A blob worker inherits it from the iframe that starts it.
   const CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:";
 
@@ -32,7 +32,9 @@
   // cell stays on one line and its value survives the parser's whitespace rules.
   const esc = s => strip(s).replace(/[&<>"\t\n\r]/g, ch => ENT[ch]);
   const escText = s => strip(s).replace(/[&<>\t\n\r]/g, ch => ENT[ch]);
-  const sides = s => [...'trbl'].filter(k => s && s.includes(k)).join('') || undefined;
+  // A cell's borders, in the order t, r, b, l: a capital letter is a heavy border, and wins over
+  // the same side in lower case.
+  const sides = s => [...'trbl'].map(k => !s ? '' : s.includes(k.toUpperCase()) ? k.toUpperCase() : s.includes(k) ? k : '').join('') || undefined;
   // A cell's font size: a font-size in px in its style, or the base style's FONT. A class's font
   // size isn't read, so only the style can make a row taller.
   const fontSize = c => { const m = /(?:^|;)\s*font-size\s*:\s*([0-9.]+)px\s*(?:;|$)/i.exec(c && c.style || ''); return m && +m[1] > 0 ? Math.min(+m[1], 400) : FONT; };
@@ -316,11 +318,18 @@
     return out.join('\n');
   }
 
+  // A regular border is 1 px wide, on the grid line. A heavy one is 2 px: the grid line and the
+  // pixel before it, above it or left of it, so that it is the same line whichever of the two cells
+  // beside it draws it. The cells after it, which are drawn later, keep their fills clear of it.
   const BORDER = {
     t: (y, h) => `<line class="ss-bd" x1="-1" x2="100%" y1="${y - 0.5}" y2="${y - 0.5}"/>`,
     r: (y, h) => `<line class="ss-bd" x1="100%" x2="100%" y1="${y - 1}" y2="${y + h}" transform="translate(-0.5)"/>`,
     b: (y, h) => `<line class="ss-bd" x1="-1" x2="100%" y1="${y + h - 0.5}" y2="${y + h - 0.5}"/>`,
     l: (y, h) => `<line class="ss-bd" x1="-0.5" x2="-0.5" y1="${y - 1}" y2="${y + h}"/>`,
+    T: (y, h) => `<line class="ss-bd ss-hv" x1="-2" x2="100%" y1="${y - 1}" y2="${y - 1}"/>`,
+    R: (y, h) => `<line class="ss-bd ss-hv" x1="100%" x2="100%" y1="${y - 2}" y2="${y + h}" transform="translate(-1)"/>`,
+    B: (y, h) => `<line class="ss-bd ss-hv" x1="-2" x2="100%" y1="${y + h - 1}" y2="${y + h - 1}"/>`,
+    L: (y, h) => `<line class="ss-bd ss-hv" x1="-1" x2="-1" y1="${y - 2}" y2="${y + h}"/>`,
   };
 
   // How far text in row r, column c may run past its own column before it reaches a cell that isn't
@@ -609,8 +618,8 @@
     '.menu .sep{height:1px;margin:4px 0;background:#d5d9de}.menu .cap{padding:2px 12px 4px 22px;color:#6e7781;font-size:11px;white-space:nowrap}' +
     '.menu .sws{display:flex;gap:4px;padding:4px 12px 4px 22px}.menu .sw{width:22px;height:22px;padding:0}' +
     '.menu .other{display:flex;align-items:center;gap:8px;padding:3px 12px 3px 22px;cursor:pointer}.menu input[type=color]{width:30px;height:22px;padding:0 2px;border:1px solid #d5d9de;border-radius:4px}' +
-    '.bgrid{display:block;margin:4px 12px 2px 22px}.bgrid .vis{stroke:#afb8c1;stroke-width:1;stroke-dasharray:3 3}.bgrid .on .vis{stroke:#1f2328;stroke-width:2.5;stroke-dasharray:none}' +
-    '.bgrid .mixed .vis{stroke:#8c959f;stroke-width:2.5;stroke-dasharray:4 2}.bgrid .na .vis{stroke:#eaeef2;stroke-dasharray:none}.bgrid .hit{stroke:transparent;stroke-width:12;cursor:pointer}' +
+    '.bgrid{display:block;margin:4px 12px 2px 22px}.bgrid .vis{stroke:#afb8c1;stroke-width:1;stroke-dasharray:3 3}.bgrid .on .vis{stroke:#1f2328;stroke-width:2;stroke-dasharray:none}' +
+    '.bgrid .heavy .vis{stroke:#1f2328;stroke-width:5;stroke-dasharray:none}.bgrid .mixed .vis{stroke:#8c959f;stroke-width:2.5;stroke-dasharray:4 2}.bgrid .na .vis{stroke:#eaeef2;stroke-dasharray:none}.bgrid .hit{stroke:transparent;stroke-width:12;cursor:pointer}' +
     '.bgrid .na .hit{pointer-events:none}.bgrid g:not(.na):hover .vis{stroke:#0969da}.menu .radios{display:flex;gap:14px;padding:2px 12px 6px 22px}.radios label{display:flex;align-items:center;gap:4px;cursor:pointer}' +
     '#ss-ui .fh{fill:#0969da;stroke:#fff;stroke-width:1;cursor:crosshair}#ss-ui .ft{fill:none;stroke:#0969da;stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}';
   const selRect = el('rect', { class: 'sel' }, ui);
@@ -872,26 +881,30 @@
     }
     return out;
   }
-  const hasSide = (id, side) => !!(id && model.cells[id] && (model.cells[id].border || '').includes(side));
-  // Each edge is on when all of its line is drawn, off when none is, mixed between, and na when
-  // the selection has no such edge.
+  // How a cell draws one side: 0 not at all, 1 a regular border, 2 a heavy one. A piece of a line
+  // weighs what the heavier of its two cells draws.
+  const weight = (id, side) => { const s = id && model.cells[id] && model.cells[id].border || ''; return s.includes(side.toUpperCase()) ? 2 : s.includes(side) ? 1 : 0; };
+  const withSide = (s, side, w) => sides((s || '').replace(side, '').replace(side.toUpperCase(), '') + ['', side, side.toUpperCase()][w]);
+  const STATES = ['off', 'on', 'heavy'];
+  // Each edge is off, on or heavy when all of its line is, mixed otherwise, and na when the
+  // selection has no such edge.
   function edgeState() {
     const st = {};
     for (const k of EDGES) {
-      const parts = along(k), n = parts.filter(([a, side, b]) => hasSide(a, side) || hasSide(b, OPP[side])).length;
-      st[k] = !parts.length ? 'na' : n === parts.length ? 'on' : n ? 'mixed' : 'off';
+      const ws = along(k).map(([a, side, b]) => Math.max(weight(a, side), weight(b, OPP[side])));
+      st[k] = !ws.length ? 'na' : ws.every(w => w === ws[0]) ? STATES[ws[0]] : 'mixed';
     }
     return st;
   }
-  // Turning an edge on gives the border to the cells in the selection, on both sides of an inner
-  // line, as Borders All always has. Turning it off takes it from the cells on both sides, inside
-  // the selection or not, so that the line goes.
-  function setEdges(keys, on) {
+  // Gives edges the weight w, 0 taking them off. The cells in the selection get it, on both sides
+  // of an inner line, as Borders All always has; a cell outside that draws the line too gets it
+  // as well, so that the line has the one weight whichever cell draws it.
+  function setEdges(keys, w) {
     const parts = keys.flatMap(along);
     return change(() => {
       for (const [a, side, b, inner] of parts) {
-        const sets = [[a, side], [b, OPP[side]]].filter(([id], i) => id && (on ? i === 0 || inner : model.cells[id]));
-        for (const [id, k] of sets) cell(id).border = sides(on ? (cell(id).border || '') + k : (cell(id).border || '').replace(k, ''));
+        if (w || model.cells[a]) cell(a).border = withSide(cell(a).border, side, w);
+        if (b && (inner ? w || model.cells[b] : weight(b, OPP[side]))) cell(b).border = withSide(cell(b).border, OPP[side], w);
       }
     });
   }
@@ -1030,11 +1043,13 @@
     const p = el('input', { type: 'color', value: other, title: 'Other colour' }, l, XH);
     p.addEventListener('change', () => { const v = p.value.toLowerCase(); showMenu(false); set(v); });
   }
-  // The border grid: the selection drawn as 2 × 2 cells, whose six lines each turn one edge of it
-  // on or off (along). A line is solid when the edge is on, dashed when it is off, grey and dashed
-  // when part of it is on, and pale when the selection has no such edge. Each line is drawn in two
-  // halves, one per cell it borders, and either half turns the whole edge. All and None are a radio
-  // pair, ticked when every edge is on or off; either sets every edge.
+  // The border grid: the selection drawn as 2 × 2 cells, whose six lines each set one edge of it
+  // (along). A click takes an edge from off to regular, to heavy and back to off; an edge that is
+  // partly drawn goes to regular. A line is thin and dashed when its edge is off, solid when it is
+  // regular, thick when it is heavy, grey and dashed when it is mixed, and pale when the selection
+  // has no such edge. Each line is drawn in two halves, one per cell it borders, and either half
+  // sets the whole edge. All and None are a radio pair, ticked when every edge is regular or off;
+  // either sets every edge.
   function borderGrid(list) {
     const g = el('svg', { class: 'bgrid', width: 88, height: 88, viewBox: '0 0 88 88' }, list);
     el('rect', { x: 8, y: 8, width: 72, height: 72, fill: '#fff' }, g);
@@ -1047,12 +1062,12 @@
         // A wider line takes the clicks, stopping short of the corners so that each finds one edge.
         el('line', { class: 'hit', x1: x1 + 6 * dx, y1: y1 + 6 * dy, x2: x2 - 6 * dx, y2: y2 - 6 * dy }, e);
       }
-      e.addEventListener('click', () => { const st = edgeState()[k]; if (st !== 'na') setEdges([k], st !== 'on'); });
+      e.addEventListener('click', () => { const st = edgeState()[k]; if (st !== 'na') setEdges([k], { off: 1, on: 2, heavy: 0, mixed: 1 }[st]); });
     }
     const row = el('div', { class: 'radios' }, list, XH);
-    for (const [name, on] of [['All', true], ['None', false]]) {
+    for (const [name, w] of [['All', 1], ['None', 0]]) {
       const l = el('label', {}, row, XH);
-      el('input', { type: 'radio', name: 'ss-borders', 'data-borders': name.toLowerCase() }, l, XH).addEventListener('click', () => setEdges(EDGES, on));
+      el('input', { type: 'radio', name: 'ss-borders', 'data-borders': name.toLowerCase() }, l, XH).addEventListener('click', () => setEdges(EDGES, w));
       el('span', {}, l, XH).textContent = name;
     }
     list.update = () => {

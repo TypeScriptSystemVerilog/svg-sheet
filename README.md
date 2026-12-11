@@ -107,7 +107,7 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | Example | What it shows |
 | --- | --- |
 | [home-office-budget.svg](examples/home-office-budget.svg) | Inputs and formulas, `SUM` over a range, a share of a total with `$D$9`, a discount written with `? :`, number formats, a header fill, a total row with a fill and borders. Its picture has the default image view: the grid, and no headings. |
-| [loan-schedule.svg](examples/loan-schedule.svg) | A monthly payment with `**`, and a schedule whose rows 10 to 20 are row 9 filled down: references to the row above move, and `$B$4` and `$B$6` stay put. Its picture shows the headings and no grid. |
+| [loan-schedule.svg](examples/loan-schedule.svg) | A monthly payment with `**`, and a schedule whose rows 10 to 20 are row 9 filled down: references to the row above move, and `$B$4` and `$B$6` stay put. A heavy border separates the header from the schedule. Its picture shows the headings and no grid. |
 | [test-scores.svg](examples/test-scores.svg) | A row filled down and a column filled right, `AVERAGE`, `MAX` and `MIN`, a grade picked with a chain of `? :`, a range used as a JavaScript array (`.filter`, `.indexOf`, `.map`), and a text result that spills into empty cells. |
 | [formula-tour.svg](examples/formula-tour.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, line breaks in text and in a formula's value, and each error value. Its picture shows the headings, so you can find the cells its formulas name. |
 
@@ -212,6 +212,10 @@ B6 =B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)
 - **`data-align`** (`l`, `c` or `r`) overrides the alignment: numbers align right and text left.
 - **`data-bg`** is the cell's background, a `#rgb` or `#rrggbb` colour.
 - **`data-border`** lists the cell's borders, from `t`, `r`, `b` and `l` (top, right, bottom, left).
+  A capital letter is a heavy border: `data-border="tB"` is a regular top border and a heavy bottom
+  one. A regular border is 1 px wide, on the grid line. A heavy one is 2 px wide: the grid line and
+  the pixel above it or left of it, so that it is the same line whichever of the two cells beside
+  it draws it.
 
 A `<text>` can't draw a background or a border, so the engine writes them as a `<rect>` and
 `<line>` elements at the start of the cell's own line, before its `<text>`. The `data-` attributes
@@ -327,7 +331,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.6" data-sha256="c725…9b4c"><![CDATA[/*! svg-sheet engine 0.6 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.6" data-sha256="837a…1eb3"><![CDATA[/*! svg-sheet engine 0.6 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -342,9 +346,9 @@ cells. It writes the table from the values. Anything else is dropped. The reader
 `recalc` makes the cell and puts the file in canonical form.
 
 **Older versions.** Version 0.6 makes a row taller for a font size above 13 px in a cell's style,
-which no earlier version did, and 0.5 changed only the editor. So `upgrade` changes a 0.4 or 0.5
-sheet's root line and engine line and, if a cell has such a font size, the lines that its taller
-row moves. A version 0.3 sheet also cuts no text off, so `upgrade` also changes
+which no earlier version did, and adds heavy borders, whose rule is in the base style. Version 0.5
+changed only the editor. So `upgrade` changes a 0.4 or 0.5 sheet's root line, base style line and
+engine line and, if a cell has such a font size, the lines that its taller row moves. A version 0.3 sheet also cuts no text off, so `upgrade` also changes
 the line of each cell whose text it cuts off. A version 0.2 sheet also has no licence notice,
 which changes no other line. The engine reads a
 version 0.1 sheet too, whose column widths left out a 4 px inset on each side, and `upgrade`
@@ -460,22 +464,26 @@ Enter runs the item, and Escape closes the menu.
 - **On a Mac,** the keys use ⌘ in place of Ctrl, and Redo is ⇧⌘Z. Ctrl+Shift+Z is Redo too.
 
 **Borders.** Format > Borders draws the selection as 2 × 2 cells, and each of the six lines of
-that grid turns one edge of the selection on or off: the top, bottom, left and right of its
-outline, the lines between its rows, and the lines between its columns.
+that grid sets one edge of the selection: the top, bottom, left and right of its outline, the
+lines between its rows, and the lines between its columns. A border is regular, 1 px wide, or
+heavy, 2 px wide. A heavy border usually goes on one side of a selection, as a separator, such as
+the line under the loan schedule's header.
 
-- **A line is solid** when its edge is on, dashed when it is off, and grey and dashed when only
-  part of it is on. A click on a line that is partly on turns it on all along.
+- **Each click** moves an edge on from off to regular, then to heavy, then back to off. An edge
+  that is only partly drawn, or drawn at both weights, goes to regular.
+- **A line in the grid** is thin and dashed when its edge is off, solid when it is regular, thick
+  when it is heavy, and grey and dashed when it is partly drawn.
 - **One row** has no lines between rows, so that line of the grid is pale and does nothing. So
   does the line between columns for one column, and both for one cell.
-- **All and None** are a radio pair. Each turns every edge on or off, and shows ticked when every
-  edge is.
+- **All and None** are a radio pair. All makes every edge regular, and None takes every edge off.
+  Each shows ticked when every edge is as it would make it.
 - **The list stays open,** so you can set several edges in turn. Ctrl+Z works while it is open.
 
 An edge is one line, whichever cell draws it: a cell's top border is the same line as the bottom
-border of the cell above it. So the grid shows the edge above the selection as on when the cells
-above draw it, and turning that edge off takes their bottom border off too. Turning an edge on
-gives the border to the cells in the selection; a line between selected cells goes to the cells
-on both sides of it.
+border of the cell above it. So the grid shows the edge above the selection as the cells above
+draw it, and setting that edge sets their bottom border too, if they have one: turning it off
+takes it off, and making it heavy makes theirs heavy. A border that is set goes to the cells in
+the selection; a line between selected cells goes to the cells on both sides of it.
 
 **Copy and paste.** Copy puts the selection's values on the clipboard as tab-separated text, which
 is what Excel puts there, so a formula is copied as its value; use Fill to copy formulas. Paste reads tab-separated text into the sheet from the selected cell
@@ -594,15 +602,19 @@ bar, were checked on 2026-12-10 with Chrome 131, Firefox 162, librsvg 2.58.0 and
 identical, pixel for pixel, to its picture under 0.3, and so is its picture under 0.5. Version 0.6,
 which puts the menu into lists and adds the Format items, was checked on 2026-12-11 with Chrome
 158, Firefox 161, librsvg 2.61.3 and Node 24, where `test.mjs` passed every check below. Each
-example's file under 0.6 differs from its file under 0.5 only in its root line and its engine line.
+example's file under 0.6 differs from its file under 0.5 only in its root line, its base style
+line, which gains the rule for heavy borders, and its engine line, except that the loan schedule's
+line under its header is now heavy.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
 pixels from a screenshot: the frame lines above and left of the table, grid lines, the header and
 total fills, four borders and an empty cell. The grid would sit 32 px lower if the script had run.
-It also opens the loan example, which shows the headings and no grid. There it reads eight pixels:
-the heading bands, a fill, two borders, and two places where a grid line would be. librsvg
-rendered every example correctly to PNG and, through cairo, to a PDF whose text can be selected.
+It also opens the loan example, which shows the headings and no grid. There it reads eleven
+pixels: the heading bands, the header's fill, both pixels of the heavy line under the header and
+one pixel on each side of it, a regular border, and two places where a grid line would be. librsvg
+rendered every example correctly to PNG and, through cairo, to a PDF whose text can be selected,
+and the tests read the same eleven pixels from its picture of the loan.
 It also rendered the tests' sheet of line breaks, below, with every line in place, and their
 sheet of cut-off text, cutting off each text where the browsers do. With that sheet's clips taken
 out, 8 of the 15 boxes its tests read come out wrong, in Chrome and in librsvg, so the tests catch
@@ -617,7 +629,7 @@ the same one the static-view tests use; opened there, the engine didn't run. **D
 saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
 recalculated it.
 
-**`test.mjs`** passes all 199 of its checks:
+**`test.mjs`** passes all 201 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -628,9 +640,9 @@ recalculated it.
   moves it to 0.6 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.6, changing only its root line, its engine line and the lines of the cells
+  moves each to 0.6, changing only its root line, its base style line, its engine line and the lines of the cells
   whose text it cuts off. A 0.4 sheet and a 0.5 sheet each recalculate with their own engine and
-  pass `check`, and `upgrade` changes only their root line and their engine line. The budget's
+  pass `check`, and `upgrade` changes only their root line, base style line and engine line. The budget's
   0.2, 0.3, 0.4 and 0.5 forms upgrade to today's budget byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
@@ -665,9 +677,10 @@ recalculated it.
     and General; and a number format;
   - the border grid, over two rows and two columns. It shows the bottom edge on, where the row
     below draws that line as its top border. A click turns the top edge on, and the grid stays
-    open. All draws every edge and shows ticked. A click on the line between the columns takes it
-    off the cells on both sides. None takes every edge off, the row below's top border included,
-    and Ctrl+Z works with the grid open;
+    open. All draws every edge and shows ticked. A second click on the line between the columns
+    makes it heavy on the cells on both sides, and All no longer shows ticked; a third takes it
+    off them. Making the bottom edge heavy makes the row below's top border heavy too. None takes
+    every edge off, the row below's top border included, and Ctrl+Z works with the grid open;
   - the grid for one cell has no inner lines, and a click on one does nothing. For one row it has
     no line between rows; there, an edge on in two of the three cells shows partly on, and a
     click turns it on in all three. For one column it has no line between columns;
@@ -760,8 +773,8 @@ recalculated it.
   menu inserts a row, and Ctrl+Z takes it out.
   Ctrl+C, Ctrl+V and Ctrl+X work, and so do the menu's Copy and Paste. Save as… says it needs
   Chrome or Edge. View > Image view changes the file, and the editor still shows the headings
-  and the grid. In the border grid, a click turns an edge on and All draws every edge, and Font
-  size 24 makes a row 35 px tall.
+  and the grid. In the border grid, a click turns an edge on, All draws every edge, and a click on
+  an edge that is on makes it heavy. Font size 24 makes a row 35 px tall.
 - **The sandbox, in Chrome and Firefox,** with the network on and a canary server. The page itself
   reaches the canary. No formula does, whether by fetch, `importScripts`, XHR, WebSocket,
   EventSource or (in Chrome) setting `location`. A formula sees no `document`, no
@@ -803,7 +816,7 @@ engine version that closed it, and a new item goes at the end.
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([§4](#4-editing-in-a-browser)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 49.5 KB to every file; each example is 61 to 67 KB in all. A
+10. **Open:** The engine adds 50.2 KB to every file; each example is 61 to 67 KB in all. A
     minifier that renames identifiers would roughly halve that.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
@@ -825,8 +838,6 @@ engine version that closed it, and a new item goes at the end.
 19. **Open:** Text sits at the top of a row that is taller than it needs, beside a larger font or a
     value with more lines. Excel puts it at the bottom by default, and can set it to the top or
     the middle.
-20. **Open:** Borders have one style, a thin dark line. Excel also has thick, double and dashed
-    lines, and border colours.
 
 ## License
 

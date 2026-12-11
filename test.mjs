@@ -85,10 +85,13 @@ const POINTS = [
   ['total fill in C12', 269, 254, '#fff2cc'], ['total top border', 269, 242, '#1f2328'], ['total bottom border', 269, 264, '#1f2328'],
   ['empty cell E11', 549, 229, '#ffffff'],
 ];
-// The loan's static view shows the headings and no grid.
+// The loan's static view shows the headings and no grid. Its header's bottom border is heavy, 2 px:
+// rows 174 and 175, with the header's fill above them and an empty row below.
 const LOAN_POINTS = [
   ['header corner', 5, 5, '#f0f2f5'], ['column letter band', 250, 3, '#f0f2f5'], ['row number band', 4, 300, '#f0f2f5'],
-  ['header fill in C7', 300, 165, '#ddebf7'], ['header bottom border', 300, 175, '#1f2328'], ['total top border', 300, 461, '#1f2328'],
+  ['header fill in C7', 300, 165, '#ddebf7'], ['header fill, just above its heavy bottom border', 300, 173, '#ddebf7'],
+  ['heavy header bottom border, upper pixel', 300, 174, '#1f2328'], ['heavy header bottom border, lower pixel', 300, 175, '#1f2328'],
+  ['row 8, just below the heavy border', 300, 176, '#ffffff'], ['total top border', 300, 461, '#1f2328'],
   ['no row line under row 9', 300, 219, '#ffffff'], ['no column line left of C8', 293, 187, '#ffffff'],
 ];
 const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
@@ -255,8 +258,8 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget byte for byte, and changes only the root line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
-       r.status === 0 && read(f) === read(EXAMPLE) && diff.length === 4, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget byte for byte, and changes only the root line, the base style line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
+       r.status === 0 && read(f) === read(EXAMPLE) && diff.length === 6, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
 }
 
@@ -481,8 +484,17 @@ console.log('# editing in Chrome');
        `${JSON.stringify(await borders(QUAD))} ${await grid()}`);
     await d.click('[data-edge=v] .hit');
     await d.idle();
-    ok('clicking an inner edge that is on takes it off both sides of the line, and neither radio shows ticked',
-       same(await borders(QUAD), ['tbl', 'trb', 'tbl', 'trb']) && await grid() === 't=on h=on b=on l=on v=off r=on ', `${JSON.stringify(await borders(QUAD))} ${await grid()}`);
+    const heavyV = [await borders(QUAD), await grid()];
+    await d.click('[data-edge=v] .hit');
+    await d.idle();
+    ok('a second click makes an edge heavy on both sides of an inner line, and All no longer shows ticked; a third takes it off',
+       same(heavyV, [['tRbl', 'trbL', 'tRbl', 'trbL'], 't=on h=on b=on l=on v=heavy r=on ']) &&
+       same(await borders(QUAD), ['tbl', 'trb', 'tbl', 'trb']) && await grid() === 't=on h=on b=on l=on v=off r=on ', `${JSON.stringify(heavyV)} ${JSON.stringify(await borders(QUAD))} ${await grid()}`);
+    await d.click('[data-edge=b] .hit');
+    await d.idle();
+    ok('making the bottom edge heavy makes the total row\'s top border heavy too, since it draws the same line',
+       same(await borders(['A11', 'B11', 'A12', 'B12', 'C12']), ['tBl', 'trB', 'Tb', 'Tb', 'tb']) && await grid() === 't=on h=on b=heavy l=on v=off r=on ',
+       `${JSON.stringify(await borders(['A11', 'B11', 'A12', 'B12', 'C12']))} ${await grid()}`);
     await d.click('[data-borders=none]');
     await d.idle();
     ok('None takes every edge off, and the total row\'s top border with them, since it is the bottom edge',
@@ -490,8 +502,8 @@ console.log('# editing in Chrome');
        `${JSON.stringify(await borders([...QUAD, 'A12', 'B12', 'C12']))} ${await grid()}`);
     await d.ctrl('z');
     await d.idle();
-    ok('Ctrl+Z works with the grid open, and the grid follows it', same(await borders([...QUAD, 'A12']), ['tbl', 'trb', 'tbl', 'trb', 'tb']) &&
-       await grid() === 't=on h=on b=on l=on v=off r=on ', `${JSON.stringify(await borders([...QUAD, 'A12']))} ${await grid()}`);
+    ok('Ctrl+Z works with the grid open, and the grid follows it', same(await borders([...QUAD, 'A12']), ['tbl', 'trb', 'tBl', 'trB', 'Tb']) &&
+       await grid() === 't=on h=on b=heavy l=on v=off r=on ', `${JSON.stringify(await borders([...QUAD, 'A12']))} ${await grid()}`);
     await d.key('Escape');
     // Inner edges exist only across more than one row or column. C10 has no borders, so A10:C10's top and bottom edges are partly on.
     const shapeOf = async (a, b) => { await d.drag(a, b); await d.menu('Format', 'Borders'); const g = await grid(); return g; };
@@ -507,10 +519,10 @@ console.log('# editing in Chrome');
     await d.key('Escape');
     const down = await shapeOf('A10', 'A11');
     await d.key('Escape');
-    ok('one cell has no inner edges, and clicking one does nothing', one === 't=on h=na b=on l=off v=na r=on ' && same(still, ['tbl', 'trb', 'tbl', 'trb']), `${one} ${JSON.stringify(still)}`);
+    ok('one cell has no inner edges, and clicking one does nothing', one === 't=on h=na b=on l=off v=na r=on ' && same(still, ['tbl', 'trb', 'tBl', 'trB']), `${one} ${JSON.stringify(still)}`);
     ok('one row has no line between rows, and its top edge, on in A10 and B10 but not C10, shows partly on; a click turns it on all along',
        across === 't=mixed h=na b=mixed l=on v=mixed r=off ' && same(filled, ['tbl', 'trb', 't']), `${across} ${JSON.stringify(filled)}`);
-    ok('one column has no line between columns', down === 't=on h=on b=on l=on v=na r=off ', down);
+    ok('one column has no line between columns', down === 't=on h=on b=heavy l=on v=na r=off ', down);
 
     await d.click('B10');
     await d.menu('Format', 'Number', '0.00%');
@@ -1029,6 +1041,10 @@ const cutMisses = (px, dx, dy) => CUT_BOXES.filter(([, row, x0, x1, want]) => in
   else {
     const wrong = cutMisses(pixels(fs.readFileSync(png)), -31, -21);
     ok('librsvg cuts the text off where the file says, in all 15 boxes', !wrong.length, wrong.join('\n'));
+    const loanPng = path.join(tmp, 'loan.png');
+    spawnSync('python3', [path.join(HERE, 'tools/render-librsvg.py'), path.join(HERE, 'examples/loan-schedule.svg'), loanPng, path.join(tmp, 'loan.pdf')]);
+    const m = misses(fs.readFileSync(loanPng), LOAN_POINTS);
+    ok('librsvg draws the loan\'s heavy border 2 px wide, and its headings, fills and borders where the browsers do', !m.length, m.join('\n'));
   }
 }
 {
@@ -1387,8 +1403,11 @@ console.log('# Firefox');
       await click('[data-borders=all]');
       await idle();
       const every = await bordersOf(['A10', 'B10', 'A11', 'B11']);
-      ok('Format > Borders: clicking an edge turns it on, and All draws every edge', same(topEdge, ['t', 't', null, null]) && same(every, Array(4).fill('trbl')),
-         JSON.stringify([topEdge, every]));
+      await click('[data-edge=t] .hit');
+      await idle();
+      const heavyTop = await bordersOf(['A10', 'B10']);
+      ok('Format > Borders: clicking an edge turns it on, All draws every edge, and a click on an edge that is on makes it heavy',
+         same(topEdge, ['t', 't', null, null]) && same(every, Array(4).fill('trbl')) && same(heavyTop, ['Trbl', 'Trbl']), JSON.stringify([topEdge, every, heavyTop]));
       await ff.keys([{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }]);
       await click('A10');
       for (const what of ['.mb', 'menu:Format', 'menu:Font size', 'menu:24']) await click(what);
