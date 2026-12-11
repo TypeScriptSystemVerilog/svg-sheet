@@ -610,7 +610,7 @@
     'button,select{font:inherit;padding:2px 8px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;cursor:pointer}button:hover{background:#eaeef2}' +
     '.ed{display:block;box-sizing:border-box;width:100%;height:100%;margin:0;border:2px solid #0969da;font:13px/15px Arial,Helvetica,sans-serif;padding:1px 3px 0;outline:none;resize:none;overflow:hidden;white-space:pre}' +
     '.menus{display:inline-flex;align-items:flex-start;padding:0 6px 6px;font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
-    '.menu{position:relative;box-sizing:border-box;min-width:140px;padding:4px 0;background:#fff;border:1px solid #d5d9de;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18)}.menu+.menu{margin-left:-2px}' +
+    '.menu{pointer-events:auto;position:relative;box-sizing:border-box;min-width:140px;padding:4px 0;background:#fff;border:1px solid #d5d9de;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18)}.menu+.menu{margin-left:-2px}' +
     '.mi{display:flex;align-items:center;width:100%;box-sizing:border-box;margin:0;padding:3px 12px 3px 0;border:0;border-radius:0;background:none;text-align:left;white-space:nowrap}' +
     '.mi::before{content:"";flex:none;width:22px;text-align:center}.mi[aria-checked=true]::before{content:"✓"}' +
     '.mi[data-key]::after,.mi.sub::after{margin-left:auto;padding-left:24px;color:#6e7781;font-size:11px}.mi[data-key]::after{content:attr(data-key)}.mi.sub::after{content:"▸"}' +
@@ -639,7 +639,11 @@
   const status = el('span', { class: 'st' }, bar, XH);
   const edFo = el('foreignObject', { visibility: 'hidden' }, ui);
   const input = el('textarea', { rows: 1, wrap: 'off', spellcheck: 'false', class: 'ed' }, edFo, XH);
-  const menuFo = el('foreignObject', { x: 0, y: 0, width: 1, height: 1, visibility: 'hidden' }, ui);
+  // While the menu is open, a transparent backdrop under it covers the sheet and the toolbar, so
+  // that a click outside the menu's lists only closes it, as in a desktop program, and a click that
+  // misses an item can't reach the sheet. The space between the lists is the backdrop's too.
+  const backdrop = el('rect', { fill: 'transparent', visibility: 'hidden' }, ui);
+  const menuFo = el('foreignObject', { x: 0, y: 0, width: 1, height: 1, visibility: 'hidden', 'pointer-events': 'none' }, ui);
   const menus = el('div', { class: 'menus' }, menuFo, XH);
   const boxFo = el('foreignObject', { x: 0, y: -BAR, width: 1, height: 1 }, ui);
   // Keyboard focus lives in this hidden textarea while the grid is active, so that the browser's
@@ -687,6 +691,7 @@
     clampSel();
     const b = box(sel.r, sel.c, sel.r2, sel.c2);
     for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.w, height: b.h })) selRect.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ x: 0, y: -bh, width: W, height: H + bh, visibility: menuOpen ? 'visible' : 'hidden' })) backdrop.setAttribute(k, v);
     handleRect.setAttribute('x', b.x + b.w - 4);
     handleRect.setAttribute('y', b.y + b.h - 4);
     const id = cellId(sel.r, sel.c);
@@ -1262,6 +1267,9 @@
   // Where a pointer is: r 0 is the column letters, gutter is the row numbers. cellOf keeps counting
   // past the last row and column, since a fill may run off the edge; hit stops at the edge.
   const point = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(root.getScreenCTM().inverse());
+  // Whether a pointer event is on the toolbar, the edit box or the menu, which the sheet's own
+  // handlers leave alone: a click, a double click or a hover there never acts on the cells under it.
+  const onUi = e => [barFo, edFo, menuFo, backdrop].some(n => n.contains(e.target));
   const cellOf = p => {
     const g = geom(), k = g.lefts.findIndex((x, i) => p.x < x + g.widths[i]);
     const r = p.y < 0 ? Math.floor(p.y / ROW) : p.y < g.H ? g.tops.findIndex(y => y > p.y) - 1 : g.rows + 1 + Math.floor((p.y - g.H) / ROW);
@@ -1279,7 +1287,8 @@
   let sizing = null, filling = null;
 
   root.addEventListener('mousedown', e => {
-    if (barFo.contains(e.target) || edFo.contains(e.target) || menuFo.contains(e.target)) return;
+    if (e.target === backdrop) { e.preventDefault(); showMenu(false); return; }
+    if (onUi(e)) return;
     if (menuOpen) showMenu(false);
     if (e.target === handleRect) {
       if (editing) endEdit(true, 0, 0);
@@ -1329,7 +1338,7 @@
       for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.w, height: b.h, visibility: 'visible' })) fillRect.setAttribute(k, v);
       return;
     }
-    if (!drag) { root.style.cursor = edgeAt(e) >= 0 ? 'col-resize' : ''; return; }
+    if (!drag) { root.style.cursor = !onUi(e) && edgeAt(e) >= 0 ? 'col-resize' : ''; return; }
     const h = hit(e);
     if (!h) return;
     if (drag === 'col' || drag === 'cell') sel.c2 = h.c;
@@ -1346,6 +1355,7 @@
     drag = sizing = filling = null;
   });
   root.addEventListener('dblclick', e => {
+    if (onUi(e)) return;
     const edge = edgeAt(e);
     if (edge >= 0) { fitColumns(widthCols(edge)); return; }
     const h = hit(e);

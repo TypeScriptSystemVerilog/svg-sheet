@@ -317,11 +317,11 @@ function chromeDriver(page) {
     cell: id => page.eval(`SvgSheet.model.cells[${JSON.stringify(id)}] ?? null`),
     idle: () => page.eval('SvgSheet.idle().then(() => 1)'),
     sel: () => page.eval('SvgSheet.selection()'),
-    click: async (what, o = {}) => { const p = await at(what); await mouse('mousePressed', p, o); await mouse('mouseReleased', p, o); await sleep(30); },
+    click: async (what, o = {}) => { const p = Array.isArray(what) ? what : await at(what); await mouse('mousePressed', p, o); await mouse('mouseReleased', p, o); await sleep(30); },
     drag: async (a, b) => { const p = await at(a), q = await at(b); await mouse('mousePressed', p); await mouse('mouseMoved', q, { buttons: 1 }); await mouse('mouseReleased', q); },
     dragBy: async (a, dx) => { const p = await at(a), q = [p[0] + dx, p[1]]; await mouse('mousePressed', p); await mouse('mouseMoved', [p[0] + dx / 2, p[1]], { buttons: 1 }); await mouse('mouseMoved', q, { buttons: 1 }); await mouse('mouseReleased', q); },
     dblclick: async what => { const p = await at(what); for (const n of [1, 2]) { await mouse('mousePressed', p, { clickCount: n }); await mouse('mouseReleased', p, { clickCount: n }); } await sleep(50); },
-    hover: async what => { await mouse('mouseMoved', await at(what)); },
+    hover: async what => { await mouse('mouseMoved', Array.isArray(what) ? what : await at(what)); },
     pick: async (a, b) => { await d.click(a); await d.click(b, { modifiers: 8 }); },
     key,
     type: async s => { for (const ch of s) await key(ch, { text: ch }); },
@@ -583,6 +583,57 @@ console.log('# editing in Chrome');
        await page.eval(`document.querySelector('.menus').parentNode.getAttribute('visibility')`) === 'hidden', `${walk.join()} ${JSON.stringify(await d.cell('A10'))}`);
     await d.ctrl('z');
     await d.idle();
+
+    // No click, double click or hover on the menu or the edit box reaches the cells under it.
+    const menuShown = () => page.eval(`document.querySelector('.menus').parentNode.getAttribute('visibility')`);
+    const boxShown = () => page.eval(`document.querySelector('.ed').parentNode.getAttribute('visibility')`);
+    const dbl = async ([x, y]) => {
+      for (const n of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: n });
+      await sleep(100);
+    };
+    await d.menu('Format', 'Borders');
+    await dbl(await d.at('[data-edge=t] .hit'));
+    await d.idle();
+    ok('a quick double click on an edge counts as two clicks, making it heavy, and doesn\'t reach the cell under it',
+       (await d.cell('A10')).border === 'T' && same(await d.sel(), { r: 10, c: 0, r2: 10, c2: 0 }) && await boxShown() === 'hidden' && await menuShown() === 'visible',
+       `${JSON.stringify(await d.cell('A10'))} ${JSON.stringify(await d.sel())} ${await boxShown()} ${await menuShown()}`);
+    await d.ctrl('z');
+    await d.ctrl('z');
+    await d.idle();
+    // Below the list of menus, beside the Format list: inside the menu's box, but on no list.
+    const gap = await page.eval(`(r => [Math.round(r.left + r.width / 2), Math.round(r.bottom + 20)])(document.querySelector('.menu').getBoundingClientRect())`);
+    const gapFree = await page.eval(`(e => !e.closest('.menu'))(document.elementFromPoint(${gap[0]}, ${gap[1]}))`);
+    await d.click(gap);
+    const afterGap = [await menuShown(), await d.sel()];
+    await d.menu('Edit');
+    const clear = await page.eval(`(e => !e.closest('.menu'))(document.elementFromPoint(...${JSON.stringify(await d.at('E12'))}))`);
+    await d.click('E12');
+    const afterCell = [await menuShown(), await d.sel(), await boxShown()];
+    await d.menu('Edit');
+    await d.click('.mb');
+    const afterMb = await menuShown();
+    ok('a click between the lists, on a cell or on ☰ only closes the menu, leaving the selection',
+       gapFree && clear && same(afterGap, ['hidden', { r: 10, c: 0, r2: 10, c2: 0 }]) && same(afterCell, ['hidden', { r: 10, c: 0, r2: 10, c2: 0 }, 'hidden']) && afterMb === 'hidden',
+       JSON.stringify([gapFree, clear, afterGap, afterCell, afterMb]));
+    // A column edge under the File list: the pointer there is over the menu, not the edge.
+    await d.click('.mb');
+    await d.click('menu:File');
+    const edgeA = await d.at('edge:A');
+    const under = await page.eval(`(r => ${edgeA[0]} > r.left + 4 && ${edgeA[0]} < r.right - 4 && ${edgeA[1]} > r.top && ${edgeA[1]} < r.bottom)([...document.querySelectorAll('.menu')].pop().getBoundingClientRect())`) ? edgeA : null;
+    await d.hover(under);
+    const overMenu = await page.eval('document.documentElement.style.cursor');
+    await d.key('Escape');
+    await d.hover(under);
+    ok('the pointer over the menu shows no resize cursor, though a column edge is under it, and shows one there once the menu is closed',
+       under && overMenu === '' && await page.eval('document.documentElement.style.cursor') === 'col-resize', JSON.stringify([under, overMenu]));
+    await d.click('A4');
+    await d.type('Standing desk');
+    const [bx, by] = await page.eval(`(r => [Math.round(r.x + 75), Math.round(r.y + r.height / 2)])(document.querySelector('.ed').getBoundingClientRect())`);
+    await dbl([bx, by]);
+    const word = await page.eval(`(t => [t.value, t.value.slice(t.selectionStart, t.selectionEnd)])(document.querySelector('.ed'))`);
+    await d.key('Escape', { code: 'Escape', windowsVirtualKeyCode: 27 });
+    await d.idle();
+    ok('a double click in the edit box selects a word and keeps the edit going', same(word, ['Standing desk', 'desk']) && await d.input('A4') === 'Desk', JSON.stringify(word));
 
     await page.eval(`(['copy', 'cut'].forEach(t => addEventListener(t, e => { window.copied = e.clipboardData.getData('text/plain'); })), 1)`);
     await d.drag('A4', 'B5');
@@ -1408,6 +1459,25 @@ console.log('# Firefox');
       const heavyTop = await bordersOf(['A10', 'B10']);
       ok('Format > Borders: clicking an edge turns it on, All draws every edge, and a click on an edge that is on makes it heavy',
          same(topEdge, ['t', 't', null, null]) && same(every, Array(4).fill('trbl')) && same(heavyTop, ['Trbl', 'Trbl']), JSON.stringify([topEdge, every, heavyTop]));
+      const [lx, ly] = await at('[data-edge=l] .hit');
+      await ff.pointer([{ type: 'pointerMove', x: lx, y: ly }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]);
+      await sleep(200);
+      await idle();
+      const shown = what => ff.eval(`document.querySelector(${q(what)}).parentNode.getAttribute('visibility')`);
+      const dblLeft = [await bordersOf(['A10', 'A11']), await ff.eval('SvgSheet.selection()'), await shown('.ed'), await shown('.menus')];
+      const [gx, gy] = await ff.eval(`(r => [Math.round(r.left + r.width / 2), Math.round(r.bottom + 20)])(document.querySelector('.menu').getBoundingClientRect())`);
+      await ff.pointer([{ type: 'pointerMove', x: gx, y: gy }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]);
+      await sleep(100);
+      const gapClick = [await ff.eval('SvgSheet.selection()'), await shown('.menus')];
+      for (const what of ['.mb', 'menu:Edit']) await click(what);
+      await click('E12');
+      const cellClick = [await ff.eval('SvgSheet.selection()'), await shown('.menus')];
+      await click('.mb');
+      const reopened = await shown('.menus');
+      await click('.mb');
+      ok('a double click on an edge counts as two clicks and doesn\'t reach the cell under it; a click between the lists, on a cell or on ☰ only closes the menu',
+         same(dblLeft, [['Trb', 'trb'], { r: 10, c: 0, r2: 11, c2: 1 }, 'hidden', 'visible']) && same(gapClick, [{ r: 10, c: 0, r2: 11, c2: 1 }, 'hidden']) &&
+         same(cellClick, [{ r: 10, c: 0, r2: 11, c2: 1 }, 'hidden']) && reopened === 'visible' && await shown('.menus') === 'hidden', JSON.stringify([dblLeft, gapClick, cellClick, reopened]));
       await ff.keys([{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }]);
       await click('A10');
       for (const what of ['.mb', 'menu:Format', 'menu:Font size', 'menu:24']) await click(what);

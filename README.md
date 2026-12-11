@@ -331,7 +331,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.6" data-sha256="837a…1eb3"><![CDATA[/*! svg-sheet engine 0.6 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.6" data-sha256="e6fe…fa33"><![CDATA[/*! svg-sheet engine 0.6 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -444,6 +444,11 @@ clicking it, opens its items in a list to its right, and an item marked ▸ open
 the right of that one. An item acts on the selection, then closes the menu. The arrow keys move
 through the lists: up and down within one, right into an item's list and left back out of it.
 Enter runs the item, and Escape closes the menu.
+
+While the menu is open, a click anywhere outside its lists only closes it, as in a desktop
+program: it doesn't select a cell, so a click that misses an item never changes the selection. A
+click or double click inside a list never reaches the sheet under it either; a quick double click
+on a border edge counts as two clicks on the edge.
 
 | Menu | Items |
 | --- | --- |
@@ -629,7 +634,7 @@ the same one the static-view tests use; opened there, the engine didn't run. **D
 saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
 recalculated it.
 
-**`test.mjs`** passes all 201 of its checks:
+**`test.mjs`** passes all 206 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -681,6 +686,11 @@ recalculated it.
     makes it heavy on the cells on both sides, and All no longer shows ticked; a third takes it
     off them. Making the bottom edge heavy makes the row below's top border heavy too. None takes
     every edge off, the row below's top border included, and Ctrl+Z works with the grid open;
+  - a quick double click on an edge counts as two clicks, making it heavy, and doesn't reach the
+    cell under it. A click between the lists, on a cell or on ☰ only closes the menu, and leaves
+    the selection as it was. Over the menu, a column edge under it shows no resize cursor;
+  - a double click in the edit box selects a word and keeps the edit going. Before 0.6 it started
+    the edit again, losing what had been typed;
   - the grid for one cell has no inner lines, and a click on one does nothing. For one row it has
     no line between rows; there, an edge on in two of the three cells shows partly on, and a
     click turns it on in all three. For one column it has no line between columns;
@@ -774,7 +784,9 @@ recalculated it.
   Ctrl+C, Ctrl+V and Ctrl+X work, and so do the menu's Copy and Paste. Save as… says it needs
   Chrome or Edge. View > Image view changes the file, and the editor still shows the headings
   and the grid. In the border grid, a click turns an edge on, All draws every edge, and a click on
-  an edge that is on makes it heavy. Font size 24 makes a row 35 px tall.
+  an edge that is on makes it heavy. A double click on an edge doesn't reach the cell under it,
+  and a click between the lists, on a cell or on ☰ only closes the menu. Font size 24 makes a row
+  35 px tall.
 - **The sandbox, in Chrome and Firefox,** with the network on and a canary server. The page itself
   reaches the canary. No formula does, whether by fetch, `importScripts`, XHR, WebSocket,
   EventSource or (in Chrome) setting `location`. A formula sees no `document`, no
@@ -816,7 +828,7 @@ engine version that closed it, and a new item goes at the end.
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([§4](#4-editing-in-a-browser)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 50.2 KB to every file; each example is 61 to 67 KB in all. A
+10. **Open:** The engine adds 50.6 KB to every file; each example is 62 to 68 KB in all. A
     minifier that renames identifiers would roughly halve that.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
