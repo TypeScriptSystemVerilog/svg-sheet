@@ -58,3 +58,21 @@ Not for merging. Each image below should show one coloured box, filling the imag
 14. `<img>`, `?s=3#sheet-3`, `width="600"`: sheet 3 at 600 x 80, from its own URL.
 
     <img src="views.svg?s=3#sheet-3" width="600" alt="14">
+
+## One common frame for every view
+
+`frame.svg` gives every sheet the same 600 x 200 frame, and its root keeps a fixed `width` and
+`height`. Each embed below should be 600 x 200, with its sheet at the top left and blank space
+around it.
+
+15. Markdown form, no fragment: sheet 1.
+
+    ![15](frame.svg)
+
+16. Markdown form, `#sheet-2`: sheet 2.
+
+    ![16](frame.svg#sheet-2)
+
+17. Markdown form, `#sheet-3`: sheet 3.
+
+    ![17](frame.svg#sheet-3)
