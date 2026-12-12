@@ -76,3 +76,11 @@ around it.
 17. Markdown form, `#sheet-3`: sheet 3.
 
     ![17](frame.svg#sheet-3)
+
+18. Markdown form, `#sheet-1`: sheet 1, named rather than plain.
+
+    ![18](frame.svg#sheet-1)
+
+19. Markdown form, `#sheet-1` again, after the others: sheet 1.
+
+    ![19](frame.svg#sheet-1)
