@@ -1,0 +1,36 @@
+# Fragment views: a scratch experiment
+
+Not for merging. Each image below should show one coloured box, filling the image, with its label.
+`views.svg` frames only sheet 1; sheets 2 and 3 are reached through named `<view>` elements.
+
+1. Markdown form, no fragment: sheet 1 (pink), stretched to the column width.
+
+   ![1](views.svg)
+
+2. `<img>`, no fragment, `width="400"`: sheet 1 at 400 x 100.
+
+   <img src="views.svg" width="400" alt="2">
+
+3. `<img>`, `#sheet-2`, `width="200"`: sheet 2 (blue) at 200 x 200.
+
+   <img src="views.svg#sheet-2" width="200" alt="3">
+
+4. `<img>`, `#sheet-3`, `width="600"`: sheet 3 (green) at 600 x 80.
+
+   <img src="views.svg#sheet-3" width="600" alt="4">
+
+5. Markdown form, `#sheet-2`: sheet 2, stretched to the column width.
+
+   ![5](views.svg#sheet-2)
+
+6. `<img>`, `#svgView(viewBox(0,200,200,200))`, `width="200"`: sheet 2 at 200 x 200.
+
+   <img src="views.svg#svgView(viewBox(0,200,200,200))" width="200" alt="6">
+
+7. Control: `views-fixed.svg#sheet-2`, whose root has a fixed `width` and `height`: expected wrong.
+
+   <img src="views-fixed.svg#sheet-2" alt="7">
+
+8. Absolute raw URL, `#sheet-2`, `width="200"`, as an issue or PR comment would use.
+
+   <img src="https://raw.githubusercontent.com/TypeScriptSystemVerilog/svg-sheet/scratch/fragment-views/scratch/views.svg#sheet-2" width="200" alt="8">
