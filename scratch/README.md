@@ -46,3 +46,15 @@ Not for merging. Each image below should show one coloured box, filling the imag
 11. `<img>`, `#sheet-3`, `width="600" height="80"`: sheet 3 at 600 x 80.
 
     <img src="views.svg#sheet-3" width="600" height="80" alt="11">
+
+12. `<img>`, `?s=1`, no fragment, `width="400"`: sheet 1 at 400 x 100, from its own URL.
+
+    <img src="views.svg?s=1" width="400" alt="12">
+
+13. `<img>`, `?s=2#sheet-2`, `width="200"`: sheet 2 at 200 x 200, from its own URL.
+
+    <img src="views.svg?s=2#sheet-2" width="200" alt="13">
+
+14. `<img>`, `?s=3#sheet-3`, `width="600"`: sheet 3 at 600 x 80, from its own URL.
+
+    <img src="views.svg?s=3#sheet-3" width="600" alt="14">
