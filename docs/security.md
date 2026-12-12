@@ -1,0 +1,40 @@
+# How formulas run, and what opening a sheet can do
+
+**In a browser.** Formulas never run in the page itself. The engine starts a sandboxed iframe
+(`sandbox="allow-scripts"`, so it has an opaque origin) whose content carries this policy:
+
+```text
+default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:
+```
+
+The iframe starts a worker, which inherits that policy, and the formulas run in the worker. There
+they have no DOM and can't navigate. A worker has no WebRTC or `sendBeacon`, and the policy refuses
+fetch, XHR, WebSocket, EventSource and `importScripts`. If a recalculation takes longer than 3 s,
+the iframe replaces the worker, and every formula shows `#TIMEOUT` until the slow one is fixed.
+
+**On the command line.** Nothing evaluates a formula in Node: no `eval`, `new Function` or
+`node:vm`. `sheet.mjs` starts headless Chrome with no network. A dead proxy takes every request,
+every host name fails to resolve, and every request the page makes is answered from memory or
+refused. It loads a blank page that holds the pinned release from `releases/` and hands it the
+sheet's text. The engine reads the text with `DOMParser`, so the file's own script never runs, and
+then computes in the same iframe and worker as in a browser. The command line therefore runs
+exactly the browser's engine, inside the browser's sandbox.
+
+**What opening a sheet can do.** Opening a sheet runs its script. From `file://`, Chrome and
+Firefox give the page an opaque origin, so it can't read other files. A tampered engine could still:
+
+- send out whatever is typed or pasted into it;
+- send a beacon saying when it was opened;
+- draw a fake login box;
+- offer downloads;
+- write itself into every file saved from it.
+
+That is why the engine is pinned by its hash, and why `check` should run before a sheet from
+outside is opened or committed. It is also why the sheet is meant to be opened from disk, not from
+a local web server: a sheet served from one shares an origin with everything that server serves,
+and could read all of it.
+
+With a pinned engine, formulas are the remaining risk, and the sandbox keeps them off the network.
+Formulas are still code, though. A formula can make other cells show values that their own
+formulas don't give, for example by replacing a built-in function inside the worker. Read the
+inputs block of a sheet from outside as you would read code.

@@ -1,0 +1,226 @@
+# The file format
+
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.6"` and `data-rows`, and the image
+view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults. The
+file has three parts, in this order, after the title and description:
+
+1. **The table** shows the values in two dimensions, for reading.
+2. **The inputs block** holds what was typed into the cells.
+3. **The drawing** is the styles, the grid and one `<text>` element per cell. It makes the picture.
+
+To read a sheet, read the first two. Everything after them only draws.
+
+**The file name** ends in `.sheet.svg`, as in `budget.sheet.svg`. The double extension tells people
+and tools that the picture is a sheet, which opens for editing, as draw.io's `.drawio.svg` does for
+its diagrams. The file is still an SVG, so everything that shows an SVG shows it. The engine and the
+commands don't depend on the name: a sheet is an SVG whose root carries `data-sheet`.
+
+**The table** is a markdown table of the values as shown, under the column letters and beside the
+row numbers, in a `<metadata class="ss-table">`. These are the budget's first and last rows:
+
+```xml
+<metadata class="ss-table"><![CDATA[
+| | A | B | C | D | E |
+|---|---|---|---|---|---|
+| 1 | Home office budget | | | | |
+…
+| 11 | Sales tax | 8.25% | | 92.55 | |
+| 12 | Total | | | 1,214.38 | |
+]]></metadata>
+```
+
+- **It is output only.** `recalc` writes it from the values, and the engine never reads it. To
+  change a sheet, change its inputs; `check` fails a table that doesn't match the values.
+- **It ends at the last row and column that show anything.** Empty rows in between stay, so row
+  numbers match the sheet's.
+- **Columns are not padded,** so a changed value changes one row of the table in a diff.
+- **Three things are escaped.** A `|` in a value is `\|`, a line break is `<br>`, as in GitHub's
+  tables, and `]]>` is split as in the inputs block. Styles are left out.
+
+**The inputs block** comes after the table. It has one line for each cell whose input differs
+from what the cell shows: every formula, and every constant that a number format changes. These are
+the first lines of the loan example's:
+
+```xml
+<metadata class="ss-inputs"><![CDATA[
+A9 =A8 + 1
+…
+B3 5000
+B4 0.069
+B6 =B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)
+…
+]]></metadata>
+```
+
+- **A line** is the cell's coordinate, one space, and the input as typed: a formula starting with
+  `=`, a number, or text. Text that would otherwise read as a number or a formula starts with `'`.
+- **Nothing is escaped.** The block is a CDATA section, so `<`, `&` and quotes appear as they are,
+  as in `=IF(C5 > 10, "more than 10", "10 or less")`. Two rare cases have a rule. A line break in an
+  input continues on the next line, after a tab. A `]]>` in an input is written `]]]]><![CDATA[>`,
+  which an XML reader reads back as `]]>`.
+- **Order.** The lines come column by column, as the cells do, so a column filled down reads as a
+  run of lines.
+- **No line** means the input is the cell's content, as for the label `Months` or the input `12`.
+
+**A cell** is one `<text>` element on its own line. This is the monthly payment, B6:
+
+```xml
+<text id="B6" x="100%" dx="-4" y="147" text-anchor="end" style="font-weight:bold" data-fmt="#,##0.00">432.40</text>
+```
+
+- **`id`** is the cell's coordinate, `B6`, in A1 notation.
+- **The content** is the calculated value, formatted.
+- **`data-fmt`** is the number format: `0`, `0.00`, `#,##0.00`, `0%`, `0.0%` and the like. Without
+  one, a number shows up to 10 significant digits.
+- **`class` and `style`** are ordinary SVG styling. The file's `<style class="ss-user">` block holds
+  the sheet's own classes, such as `.in` for inputs in the examples. The Format menu
+  ([editing](editing.md)) writes bold, italic, the font size and the text colour into
+  `style`, as `font-weight:bold`, `font-style:italic`, `font-size:24px` and `fill:#cf222e`.
+- **`data-align`** (`l`, `c` or `r`) overrides the alignment: numbers align right and text left.
+- **`data-bg`** is the cell's background, a `#rgb` or `#rrggbb` colour.
+- **`data-border`** lists the cell's borders, from `t`, `r`, `b` and `l` (top, right, bottom, left).
+  A capital letter is a heavy border: `data-border="tB"` is a regular top border and a heavy bottom
+  one. A regular border is 1 px wide, on the grid line. A heavy one is 2 px wide: the grid line and
+  the pixel above it or left of it, so that it is the same line whichever of the two cells beside
+  it draws it.
+
+A `<text>` can't draw a background or a border, so the engine writes them as a `<rect>` and
+`<line>` elements at the start of the cell's own line, before its `<text>`. The `data-` attributes
+are what the engine reads back; the shapes only draw them. A `<clipPath>` that cuts off the cell's
+text may follow them (below), and the engine doesn't read that back either.
+
+**Line breaks.** A value can have line breaks, typed with Alt+Enter ([editing](editing.md))
+or made by a formula such as `="Sum " + C5 + "\n" + "Mean " + C6`. The cell still takes one line of
+the file. Each line after the first is a `<tspan>` one line lower, at the cell's own `x`, and
+there is a line break before each `<tspan>` in a cell. This is C17 in the formula tour, whose value
+is `Sum 14`, a line break and `Mean 2.8`:
+
+```xml
+<text id="C17" x="4" y="389">Sum 14<tspan x="4" dy="15">Mean 2.8</tspan></text>
+```
+
+A blank line is an empty `<tspan/>`. An empty `<tspan>` can't move anything, since it has no
+characters, so the next line's `dy` covers the blank line as well: `a`, a blank line and `b` is
+`a<tspan/><tspan x="4" dy="30">b</tspan>`. A line break at the end of a value is an empty
+`<tspan/>` at the end.
+
+The `<tspan>`s are needed because SVG text has no line break of its own. With `white-space: pre`,
+Firefox draws `&#10;` as a new line, but Chrome draws it as a space and librsvg doesn't draw it at
+all. A reader that takes a cell's text without its markup gets the lines run together, as in
+`Sum 14Mean 2.8`.
+
+Attributes always come in the same order, and numbers are formatted by rules that give the same
+text every time. Recalculating an unchanged sheet gives a byte-identical file.
+
+**Layout.** Each column is a nested `<svg class="ss-col" id="col-D" x="…" width="…">` that holds
+that column's cells. A cell carries only its row's `y`. Its `x` is `4` (aligned left), `50%`
+(centred) or `100%` with `dx="-4"` (aligned right), so a cell's line never depends on its own
+column's width, and depends on another column's only when its text is cut off past that column
+(below). All the grid lines are one `<path>`, the line under each row and then the line right of
+each column, drawn before the cells, so a long label spills over them into empty neighbours, as in
+Excel.
+
+**Cut-off text.** Text runs on over empty cells and is cut off at the first cell that isn't empty,
+as in Excel:
+
+- **Text aligned left** runs right, **text aligned right** runs left, and **centred text** runs
+  both ways. Centred text is cut off at the same distance on both sides, set by the nearer cell
+  that isn't empty.
+- **A cell isn't empty** when it has an input, even a formula whose value shows nothing, as in
+  Excel. A fill or a border alone leaves a cell empty.
+- **Numbers are never cut off,** because a number with its first or last digits cut off would look
+  like another number.
+
+A cell whose text could run into a cell that isn't empty carries a clip, before its `<text>`. This
+is A9 in the budget. `Subtotal` may run over the empty B9 and C9, 64 and 112 px wide, but stops
+where D9 starts:
+
+```xml
+<line class="ss-bd" x1="-1" x2="100%" y1="197.5" y2="197.5"/><clipPath id="clip-A9"><rect y="198" width="100%" height="22"/><rect x="100%" y="198" width="176" height="22"/></clipPath><text id="A9" x="4" y="213" clip-path="url(#clip-A9)" data-border="t">Subtotal</text>
+```
+
+- **The clip spans the cell's row,** across its own column, written `100%`, and the empty cells
+  the text may cross, written in px. Widening the cell's own column leaves its line alone;
+  widening a column its text may cross changes it.
+- **The clip is there whether or not the text reaches that far.** How wide text is depends on the
+  fonts a machine has, and the file must be the same on every machine.
+- **The engine works the clips out** each time it writes the file, from which cells have inputs,
+  and ignores them when it reads the file.
+- **The `<text>` keeps the whole value,** and the table, `check` and the engine read it from
+  there. A PDF that librsvg makes from the picture leaves out most of the text past the clip, so
+  the cut-off part can't be copied from it.
+
+**Row heights** follow the values and their font sizes. At the base size, 13 px, a row is 22 px
+tall, plus 15 px for each line break in the value with the most of them in that row. As in Excel,
+a larger font spaces a cell's lines further apart and makes its row taller:
+
+- **The pitch,** the distance from one line of a cell to the next, is 15 px × the font size / 13,
+  rounded, and never less than 15 px. At 24 px it is 28 px.
+- **A cell needs** 7 px plus one pitch for each of its lines, and its row is as tall as the cell in
+  it that needs the most, and at least 22 px. One line at 24 px makes a row 35 px tall.
+- **The first baseline** is 15 px below the top of the row, plus four fifths of what the pitch adds
+  to 15 px, rounded: 25 px at 24 px. Each `<tspan>` after it is one pitch lower.
+
+The font size is the `font-size` in px in the cell's `style`. A font size set by a class, such as
+the examples' 16 px `.title`, is drawn, but it doesn't change the row: the engine reads only the
+`style`. There is no row height in the file to keep in step: the engine works the heights out each
+time it writes the file, from the values it shows and their font sizes.
+
+**The image view.** Where no script runs, the file shows what its root's `width`, `height` and
+`viewBox` frame, with or without the column letters, row numbers and grid lines:
+
+- **Headings** are off unless the root has `data-headings="on"`. Without them, the `viewBox`
+  starts at (31, 21), 1 px above and left of A1, so the line under the letters and the line beside
+  the numbers frame the table. The letters and numbers stay in the file, outside the picture, and
+  the two grey heading bands are left out.
+- **The grid** is on unless the root has `data-grid="off"`. Without it, the grid path is left out.
+  Borders still show.
+
+The editor always shows the headings and the grid ([editing](editing.md)).
+
+A diff then reads like this:
+
+| Change | Lines that change |
+| --- | --- |
+| A value changes | The cell and its row of the table, and each cell that depends on it, with its row. |
+| An empty cell gets an input, or a cell is cleared | Also each cell in that row whose text is now cut off at it, or no longer is. |
+| A formula changes | Its line in the inputs block, and each cell whose value changes, with its row of the table. |
+| A cell's style changes | The cell. |
+| A column is widened | The root line, the grid path, and the `<svg>` line of that column and of each column to its right. No cell changes, except one whose text crosses that column and is cut off past it. |
+| A row is added at the end | The root line, the grid path, and one row number. The table gains a row once something in the new row shows. |
+| A value shows in a column past the table's last | The table's every line, which each gain a cell. |
+| An image view setting changes | The root line, and the shapes behind the cells: the background, and the heading bands or the grid path, added or removed. No cell changes. |
+| A row gets taller or shorter, because a value gains or loses a line break, or a cell's font size changes | The cell, the root line, the grid path, and every row number and cell below it, whose `y` changes. |
+| A row is inserted in the middle | Also every cell below it, whose `y` changes, the inputs block's lines for those cells, whose coordinates change, every formula whose references move, and the table's rows below it, which are renumbered. |
+| The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
+
+**The engine line.** The last element is the engine, minified to one line, with its version and
+the sha256 of its code. The code starts with the engine's licence notice:
+
+```xml
+<script data-engine="svg-sheet/0.6" data-sha256="74be…604d"><![CDATA[/*! svg-sheet engine 0.6 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+```
+
+A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
+disclaimer of warranty too. The notice covers the engine only: the sheet's own content is its
+author's. The sha256 covers the notice, so `check` fails a sheet whose notice was changed or
+removed.
+
+**Canonical form.** The engine writes the whole file from what it read: the title, the
+description, the user styles, the image view settings, the column widths, the inputs and the
+cells. It writes the table from the values. Anything else is dropped. The reader is lenient. A tool can add a line such as
+`D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
+`recalc` makes the cell and puts the file in canonical form.
+
+**Older versions.** Version 0.6 makes a row taller for a font size above 13 px in a cell's style,
+which no earlier version did, and adds heavy borders, whose rule is in the base style. Version 0.5
+changed only the editor. So `upgrade` changes a 0.4 or 0.5 sheet's root line, base style line and
+engine line and, if a cell has such a font size, the lines that its taller row moves. A version 0.3 sheet also cuts no text off, so `upgrade` also changes
+the line of each cell whose text it cuts off. A version 0.2 sheet also has no licence notice,
+which changes no other line. The engine reads a
+version 0.1 sheet too, whose column widths left out a 4 px inset on each side, and `upgrade`
+rewrites it at the same widths. Version 0.1, and
+0.2 before the inputs block, kept each input in a `data-f` attribute on its cell. The engine still
+reads that, and `upgrade` moves the inputs into the block. A 0.1 sheet has
+no image view settings, so it gets the defaults, and its picture loses the headings. To keep them,
+turn them on under View > Image view, or add `data-headings="on"` to the root and run `recalc`.

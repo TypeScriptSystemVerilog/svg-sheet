@@ -1,0 +1,54 @@
+# Open items
+
+Each item keeps its number. A closed item stays in the list with the date it was closed and the
+engine version that closed it, and a new item goes at the end.
+
+1. **Open:** Continuing a series when filling, such as 1, 2, 3 or Jan, Feb, Mar. Today fill copies.
+2. **Open:** Copying and pasting formulas inside a sheet, with their references moved. Today Copy
+   puts values on the clipboard, as Excel's text format does, and Fill copies formulas.
+3. **Closed (2026-12-10, engine 0.4):** Text that ran past its column covered the cell to its
+   right even when that cell wasn't empty. Engine 0.4 cuts it off there, as Excel does
+   ([the file format](file-format.md)).
+4. **Closed (2026-12-10, engine 0.5):** The formula bar showed one line of a cell with line
+   breaks at a time. Engine 0.5 can expand it to show them all, as Excel can
+   ([editing](editing.md)).
+5. **Open:** A preview of the image view while editing. The editor always shows the headings and
+   the grid, so to see the picture, open the saved file through `<img>` or render it.
+6. **Open:** Named cells. Version 0.6 has only A1 references.
+7. **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
+   clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
+8. **Closed (2026-12-11, engine 0.6):** Italic, font size, text colour and alignment were a
+   `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
+   font size makes its row taller, as in Excel ([editing](editing.md)).
+9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
+10. **Open:** The engine adds 50.8 KB to every file; each example is 62 to 68 KB in all. A
+    minifier that renames identifiers would roughly halve that.
+11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
+    exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
+12. **Open:** A formula that uses `Date.now()` or `Math.random()` makes `check` fail every time.
+    Nothing warns about it yet.
+13. **Open:** Running `check` and the tests in CI.
+14. **Open:** A number too wide for its column runs over the cells beside it, even ones that aren't
+    empty. Excel shows `####` instead. Cutting it off, as text is, would show another number.
+15. **Open:** Text that runs on over an empty cell with a fill is hidden under the fill when the
+    cell is to its right, since columns are drawn left to right. Excel draws the text over the
+    fill.
+16. **Open:** Setting the expanded formula bar's height by dragging its bottom edge, as in Excel.
+    Today the height follows the input with the most lines in the sheet, from 3 to 10 lines.
+17. **Open:** A line too long for the formula bar runs past its right edge, even when the bar is
+    expanded. Excel wraps it, so its expanded bar shows a long formula whole.
+18. **Open:** A font size set by a class, such as the examples' 16 px `.title`, doesn't make its row
+    taller; only a font size in the cell's `style` does. The engine would have to read the sheet's
+    CSS to know it.
+19. **Open:** Text sits at the top of a row that is taller than it needs, beside a larger font or a
+    value with more lines. Excel puts it at the bottom by default, and can set it to the top or
+    the middle.
+20. **Open:** A fill covers the grid lines on its cell's right and bottom, but not on its top and
+    left, so a block of white cells is open on two sides. Excel's fill hides all four. Covering
+    them would mean drawing every fill before any border, or a fill would hide the border that
+    the cell above or to the left draws.
+21. **Open:** Export CSV names its file after the sheet, with `.svg` changed to `.csv`, so
+    `budget.sheet.svg` gives `budget.sheet.csv`. The next engine version should give `budget.csv`.
+22. **Open:** Documents with several sheets, as tabs, each embedded in markdown as its own image
+    through a named view. [Documents with several sheets](multi-sheet-documents.md)
+    proposes one page size per document, because Safari can't give each view its own size.
