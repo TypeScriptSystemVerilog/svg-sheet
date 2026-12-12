@@ -16,9 +16,12 @@ const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
   new <name.sheet.svg> [--title T] [--cols N] [--rows N]
                                make an empty sheet with the latest engine
   upgrade <name.sheet.svg>...  replace the engine with the latest release, then recalc
-  show <name.sheet.svg> [--inputs]
+  show <name.sheet.svg> [--inputs] [--sheet NAME]
                                print the values (or the inputs) as a grid
-  csv <name.sheet.svg>         print the values as comma-separated text, as the menu's Export CSV does
+  csv <name.sheet.svg> [--sheet NAME]
+                               print the values as comma-separated text, as the menu's Export CSV does
+
+show and csv print the first sheet of a document with several, or the one --sheet names.
 
 recalc and check refuse a sheet whose engine is not a pinned release: run upgrade, after reading
 its formulas. Exit status: 0 good, 1 check failed, 2 usage or setup error.`;
@@ -45,16 +48,14 @@ function release(version) {
   return { version, code, line: `<script data-engine="${version}" data-sha256="${want}"><![CDATA[${code}]]></script>` };
 }
 
-// The table and the inputs block are CDATA, so a value or a formula in them may hold text such as
+// The tables and the inputs blocks are CDATA, so a value or a formula in them may hold text such as
 // "<script" or ' style="'. The scans below leave them out, but only when they are well formed: their
 // own first and last lines, and no "]]>" in them except where the writer splits one. Anything else
-// stays in, and the comparison with the canonical form catches what the scans miss.
+// stays in, and the comparison with the canonical form catches what the scans miss. A document with
+// several sheets has a table and an inputs block for each, marked with the sheet's data-name.
 function withoutBlocks(text) {
-  for (const cls of ['ss-table', 'ss-inputs']) {
-    const m = new RegExp(`\n<metadata class="${cls}"><!\\[CDATA\\[\n([\\s\\S]*?)\n\\]\\]><\\/metadata>\n`).exec(text);
-    if (m && !m[1].split(']]]]><![CDATA[>').join('').includes(']]>')) text = text.replace(m[0], '\n');
-  }
-  return text;
+  const block = /\n<metadata class="ss-(table|inputs)"(?: data-name="[A-Za-z][A-Za-z0-9_-]*")?><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>(?=\n)/g;
+  return text.replace(block, (m, kind, body) => body.split(']]]]><![CDATA[>').join('').includes(']]>') ? m : '');
 }
 
 // The sheet's engine line, and what is wrong with it.
@@ -81,7 +82,7 @@ function styleProblems(text) {
   const styles = [user, ...attrs].filter(s => /url\s*\(|@import|image-set|image\s*\(|\\|&#|@font-face/i.test(s))
     .map(s => `a style could load something: ${s.trim().slice(0, 80)}`);
   // The engine drops a background that is not a colour; say so rather than leave only a diff.
-  const fills = [...text.matchAll(/<text id="([A-Z]+[0-9]+)"[^>]* data-bg="([^"]*)"/g)]
+  const fills = [...text.matchAll(/<text id="((?:[A-Za-z][A-Za-z0-9_-]*\.)?[A-Z]+[0-9]+)"[^>]* data-bg="([^"]*)"/g)]
     .filter(m => !/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(m[2])).map(m => `cell ${m[1]}: data-bg="${m[2].slice(0, 60)}" is not a #rgb or #rrggbb colour`);
   return [...styles, ...fills];
 }
@@ -103,12 +104,14 @@ async function withEngine(fn) {
     return pages.get(version);
   };
   const recalc = async (text, version, line) => (await page(version)).eval(`SvgSheet.recalcText(${JSON.stringify(text)}, ${JSON.stringify(line)})`);
-  const table = async (text, version, inputs) => (await page(version)).eval(`SvgSheet.tableText(${JSON.stringify(text)}, ${inputs})`);
-  const csv = async (text, version) => (await page(version)).eval(`SvgSheet.csvText(${JSON.stringify(text)})`);
+  const table = async (text, version, inputs, sheet) => (await page(version)).eval(`SvgSheet.tableText(${JSON.stringify(text)}, ${inputs}, ${JSON.stringify(sheet ?? '')})`);
+  const csv = async (text, version, sheet) => (await page(version)).eval(`SvgSheet.csvText(${JSON.stringify(text)}, ${JSON.stringify(sheet ?? '')})`);
   try { return await fn({ recalc, table, csv }); } finally { await browser.close(); }
 }
 
 const errorsLine = errors => errors.length ? `; errors in ${errors.map(([id, e]) => `${id} ${e}`).join(', ')}` : '';
+// Content larger than its page is cut off in the picture: worth a warning, not a failure.
+const warningsLine = warnings => (warnings ?? []).map(w => `\n  warning: ${w}`).join('');
 
 function changedLines(a, b, max = 8) {
   const x = a.split('\n'), y = b.split('\n'), out = [];
@@ -120,7 +123,7 @@ function changedLines(a, b, max = 8) {
     const a = x[i] ?? '', b = y[i] ?? '';
     let at = 0;
     while (at < a.length && a[at] === b[at]) at++;
-    const cell = /<text id="([A-Z]+[0-9]+)"/.exec(a || b)?.[1], input = /^([A-Z]{1,2}[0-9]+)[ =']/.exec(a || b)?.[1];
+    const cell = /<text id="((?:[A-Za-z][A-Za-z0-9_-]*\.)?[A-Z]+[0-9]+)"/.exec(a || b)?.[1], input = /^([A-Z]{1,2}[0-9]+)[ =']/.exec(a || b)?.[1];
     const row = /^\| ([0-9]+) \|/.exec(a || b)?.[1];
     const what = cell ? `, cell ${cell} (id="${cell}")` : input ? `, the input of cell ${input}` : row ? `, row ${row} of the table` : '';
     out.push(`  line ${i + 1}${what}:\n    file:   ${near(x[i], at)}\n    recalc: ${near(y[i], at)}`);
@@ -135,7 +138,7 @@ export async function recalc(files) {
       if (eng.problems.length) throw new Error(`${f}: ${eng.problems.join('; ')}. Read its formulas, then run upgrade.`);
       const r = await e.recalc(text, eng.version, eng.line);
       if (r.text !== text) fs.writeFileSync(f, r.text);
-      console.log(`${f}: ${r.text === text ? 'unchanged' : 'rewritten'}${errorsLine(r.errors)}`);
+      console.log(`${f}: ${r.text === text ? 'unchanged' : 'rewritten'}${errorsLine(r.errors)}${warningsLine(r.warnings)}`);
     }
   });
 }
@@ -145,15 +148,16 @@ export async function check(files) {
   await withEngine(async e => {
     for (const f of files) {
       const text = fs.readFileSync(f, 'utf8'), eng = engineOf(text), problems = [...eng.problems, ...styleProblems(text)];
-      let errors = [];
+      let errors = [], warnings = [];
       if (!eng.problems.length) {
         const r = await e.recalc(text, eng.version, eng.line);
         errors = r.errors;
+        warnings = r.warnings;
         const diff = changedLines(text, r.text);
         if (diff.length) problems.push(`its static view is stale or not in canonical form; run recalc:\n${diff.join('\n')}`);
       }
       if (problems.length) failed++;
-      console.log(`${f}: ${problems.length ? 'FAIL\n- ' + problems.join('\n- ') : `ok (${eng.version})`}${errorsLine(errors)}`);
+      console.log(`${f}: ${problems.length ? 'FAIL\n- ' + problems.join('\n- ') : `ok (${eng.version})`}${errorsLine(errors)}${warningsLine(warnings)}`);
     }
   });
   return failed;
@@ -183,10 +187,10 @@ export async function create(file, { title = '', cols = 8, rows = 20 } = {}) {
   await recalc([file]);
 }
 
-async function show(file, inputs) {
+async function show(file, inputs, sheet) {
   const text = fs.readFileSync(file, 'utf8'), eng = engineOf(text);
   if (eng.problems.length) throw new Error(`${file}: ${eng.problems.join('; ')}`);
-  const grid = await withEngine(e => e.table(text, eng.version, inputs));
+  const grid = await withEngine(e => e.table(text, eng.version, inputs, sheet));
   const cols = grid[0]?.length ?? 0, head = ['', ...Array.from({ length: cols }, (_, c) => c < 26 ? String.fromCharCode(65 + c) : String.fromCharCode(64 + Math.floor(c / 26), 65 + c % 26))];
   // A cell with line breaks takes as many lines as it has, as its row does in the sheet.
   const rows = [head, ...grid.map((r, i) => [String(i + 1), ...r])].map(r => r.map(s => s.split('\n')));
@@ -196,10 +200,10 @@ async function show(file, inputs) {
   }
 }
 
-async function csv(file) {
+async function csv(file, sheet) {
   const text = fs.readFileSync(file, 'utf8'), eng = engineOf(text);
   if (eng.problems.length) throw new Error(`${file}: ${eng.problems.join('; ')}`);
-  process.stdout.write(await withEngine(e => e.csv(text, eng.version)));
+  process.stdout.write(await withEngine(e => e.csv(text, eng.version, sheet)));
 }
 
 async function main() {
@@ -214,10 +218,11 @@ async function main() {
   if (cmd === 'check') process.exitCode = (await check(files)) ? 1 : 0;
   if (cmd === 'upgrade') await upgrade(files);
   if (cmd === 'new') await create(files[0], { title: opts.title, cols: +(opts.cols ?? 8), rows: +(opts.rows ?? 20) });
-  if (cmd === 'show') await show(files[0], !!opts.inputs);
-  if (cmd === 'csv') await csv(files[0]);
+  if (cmd === 'show') await show(files[0], !!opts.inputs, opts.sheet);
+  if (cmd === 'csv') await csv(files[0], opts.sheet);
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch(e => { console.error(`sheet: ${e.message}`); process.exit(2); });
+  // An error thrown in the engine's page arrives with that page's stack; its first line says it.
+  main().catch(e => { console.error(`sheet: ${e.message.split('\n')[0].replace(/^Error: /, '')}`); process.exit(2); });
 }
