@@ -34,3 +34,15 @@ Not for merging. Each image below should show one coloured box, filling the imag
 8. Absolute raw URL, `#sheet-2`, `width="200"`, as an issue or PR comment would use.
 
    <img src="https://raw.githubusercontent.com/TypeScriptSystemVerilog/svg-sheet/scratch/fragment-views/scratch/views.svg#sheet-2" width="200" alt="8">
+
+9. `<img>`, no fragment, `width="400" height="100"`: sheet 1 at 400 x 100.
+
+   <img src="views.svg" width="400" height="100" alt="9">
+
+10. `<img>`, `#sheet-2`, `width="200" height="200"`: sheet 2 at 200 x 200.
+
+    <img src="views.svg#sheet-2" width="200" height="200" alt="10">
+
+11. `<img>`, `#sheet-3`, `width="600" height="80"`: sheet 3 at 600 x 80.
+
+    <img src="views.svg#sheet-3" width="600" height="80" alt="11">
