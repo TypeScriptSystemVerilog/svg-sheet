@@ -8,17 +8,17 @@ import { launch } from './chrome.mjs';
 import { sha256 } from './build.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const USAGE = `Usage: node sheet.mjs <command> <sheet.svg> ...
+const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
 
-  recalc <sheet.svg>...   recompute every cell and rewrite the static values in place
-  check <sheet.svg>...    fail if a static value is stale, the file is not in canonical form,
-                          a style could load something, or the engine is not a pinned release
-  new <sheet.svg> [--title T] [--cols N] [--rows N]
-                          make an empty sheet with the latest engine
-  upgrade <sheet.svg>...  replace the engine with the latest release, then recalc
-  show <sheet.svg> [--inputs]
-                          print the values (or the inputs) as a grid
-  csv <sheet.svg>         print the values as comma-separated text, as the menu's Export CSV does
+  recalc <name.sheet.svg>...   recompute every cell and rewrite the static values in place
+  check <name.sheet.svg>...    fail if a static value is stale, the file is not in canonical form,
+                               a style could load something, or the engine is not a pinned release
+  new <name.sheet.svg> [--title T] [--cols N] [--rows N]
+                               make an empty sheet with the latest engine
+  upgrade <name.sheet.svg>...  replace the engine with the latest release, then recalc
+  show <name.sheet.svg> [--inputs]
+                               print the values (or the inputs) as a grid
+  csv <name.sheet.svg>         print the values as comma-separated text, as the menu's Export CSV does
 
 recalc and check refuse a sheet whose engine is not a pinned release: run upgrade, after reading
 its formulas. Exit status: 0 good, 1 check failed, 2 usage or setup error.`;

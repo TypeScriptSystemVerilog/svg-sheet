@@ -16,8 +16,8 @@ import { launch as launchFirefox } from './firefox.mjs';
 import { sha256 } from './build.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const EXAMPLE = path.join(HERE, 'examples/home-office-budget.svg');
-const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.svg')).sort();
+const EXAMPLE = path.join(HERE, 'examples/home-office-budget.sheet.svg');
+const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.sheet.svg')).sort();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const read = f => fs.readFileSync(f, 'utf8');
@@ -101,7 +101,7 @@ function misses(png, points = POINTS) {
     .map(([name, x, y, want]) => `${name} (${x},${y}) is ${hex(px(x, y))}, want ${want}`);
 }
 const RAW_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";   // raw.githubusercontent.com's
-const svgBytes = fs.readFileSync(EXAMPLE), loanBytes = fs.readFileSync(path.join(HERE, 'examples/loan-schedule.svg'));
+const svgBytes = fs.readFileSync(EXAMPLE), loanBytes = fs.readFileSync(path.join(HERE, 'examples/loan-schedule.sheet.svg'));
 const IMG_HTML = '<!doctype html><body style="margin:0"><img src="fig.svg" width="585" height="265"></body>';
 const rawSvg = body => ({ body, type: 'image/svg+xml', headers: { 'Content-Security-Policy': RAW_CSP, 'X-Content-Type-Options': 'nosniff' } });
 // The sheet of text cut off, which the cut-off tests write before the Firefox tests read it.
@@ -181,7 +181,7 @@ console.log('# command line');
 }
 {
   // The inputs block: formulas as typed, and the lines a tool may add to it.
-  const tour = read(path.join(HERE, 'examples/formula-tour.svg'));
+  const tour = read(path.join(HERE, 'examples/formula-tour.sheet.svg'));
   ok('the examples keep their inputs in the block, unescaped, and no data-f', EXAMPLES.every(n => !sheetPart(read(path.join(HERE, 'examples', n))).includes('data-f=')) &&
      tour.includes('\nC9 =IF(C5 > 10, "more than 10", "10 or less")\n') && tour.includes('\nC7 =D4_H4.filter(x => x > 2).join(" + ")\n'));
   const f = copy('added.svg');
@@ -1112,7 +1112,7 @@ const cutMisses = (px, dx, dy) => CUT_BOXES.filter(([, row, x0, x1, want]) => in
     const wrong = cutMisses(pixels(fs.readFileSync(png)), -31, -21);
     ok('librsvg cuts the text off where the file says, in all 15 boxes', !wrong.length, wrong.join('\n'));
     const loanPng = path.join(tmp, 'loan.png');
-    spawnSync('python3', [path.join(HERE, 'tools/render-librsvg.py'), path.join(HERE, 'examples/loan-schedule.svg'), loanPng, path.join(tmp, 'loan.pdf')]);
+    spawnSync('python3', [path.join(HERE, 'tools/render-librsvg.py'), path.join(HERE, 'examples/loan-schedule.sheet.svg'), loanPng, path.join(tmp, 'loan.pdf')]);
     const m = misses(fs.readFileSync(loanPng), LOAN_POINTS);
     ok('librsvg draws the loan\'s heavy border 2 px wide, and its headings, fills and borders where the browsers do', !m.length, m.join('\n'));
   }
@@ -1264,14 +1264,14 @@ console.log('# examples, in Chrome');
     const d = chromeDriver(page);
     const del = async () => { await d.key('Delete', { code: 'Delete', windowsVirtualKeyCode: 46 }); await d.idle(); };
     const open = async name => { const f = copy(name, tmp, path.join(HERE, 'examples', name)); await page.goto('file://' + f); await page.eval('SvgSheet.ready.then(() => 1)'); return read(f); };
-    let original = await open('loan-schedule.svg');
+    let original = await open('loan-schedule.sheet.svg');
     await d.pick('A10', 'E20');
     await del();
     await d.pick('A9', 'E20');
     await d.ctrl('d');
     await d.idle();
-    ok('loan-schedule.svg: emptying rows 10 to 20 and filling row 9 down gives back the file', await page.eval('SvgSheet.text()') === original);
-    original = await open('test-scores.svg');
+    ok('loan-schedule.sheet.svg: emptying rows 10 to 20 and filling row 9 down gives back the file', await page.eval('SvgSheet.text()') === original);
+    original = await open('test-scores.sheet.svg');
     await d.pick('E5', 'F11');
     await del();
     await d.pick('E4', 'F11');
@@ -1281,7 +1281,7 @@ console.log('# examples, in Chrome');
     await d.pick('B13', 'E16');
     await d.ctrl('r');
     await d.idle();
-    ok('test-scores.svg: filling row 4 down and column B right over their emptied copies gives back the file', await page.eval('SvgSheet.text()') === original);
+    ok('test-scores.sheet.svg: filling row 4 down and column B right over their emptied copies gives back the file', await page.eval('SvgSheet.text()') === original);
   } finally {
     await browser.close();
   }

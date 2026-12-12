@@ -12,7 +12,7 @@ the values as shown and then the formulas, so a person or an AI agent can read t
 markup that draws it. The file keeps one cell per line, so a diff shows the cells that changed, and
 tools and agents can edit a sheet as text.
 
-[![A home office budget. Rows 3 to 12 list five items with quantity, unit price, line total and share of the subtotal, then a subtotal of 1,246.48, a 10% discount, 8.25% sales tax and a total of 1,214.38.](examples/home-office-budget.svg)](examples/home-office-budget.svg)
+[![A home office budget. Rows 3 to 12 list five items with quantity, unit price, line total and share of the subtotal, then a subtotal of 1,246.48, a 10% discount, 8.25% sales tax and a total of 1,214.38.](examples/home-office-budget.sheet.svg)](examples/home-office-budget.sheet.svg)
 
 Blue numbers are inputs, and every other number is a formula. The [examples](#examples) below show
 the rest of what a sheet can do.
@@ -106,16 +106,16 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 
 | Example | What it shows |
 | --- | --- |
-| [home-office-budget.svg](examples/home-office-budget.svg) | Inputs and formulas, `SUM` over a range, a share of a total with `$D$9`, a discount written with `? :`, number formats, a header fill, a total row with a fill and borders. Its picture has the default image view: the grid, and no headings. |
-| [loan-schedule.svg](examples/loan-schedule.svg) | A monthly payment with `**`, and a schedule whose rows 10 to 20 are row 9 filled down: references to the row above move, and `$B$4` and `$B$6` stay put. A heavy border separates the header from the schedule. Its picture shows the headings and no grid. |
-| [test-scores.svg](examples/test-scores.svg) | A row filled down and a column filled right, `AVERAGE`, `MAX` and `MIN`, a grade picked with a chain of `? :`, a range used as a JavaScript array (`.filter`, `.indexOf`, `.map`), and a text result that spills into empty cells. |
-| [formula-tour.svg](examples/formula-tour.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, line breaks in text and in a formula's value, and each error value. Its picture shows the headings, so you can find the cells its formulas name. |
+| [home-office-budget.sheet.svg](examples/home-office-budget.sheet.svg) | Inputs and formulas, `SUM` over a range, a share of a total with `$D$9`, a discount written with `? :`, number formats, a header fill, a total row with a fill and borders. Its picture has the default image view: the grid, and no headings. |
+| [loan-schedule.sheet.svg](examples/loan-schedule.sheet.svg) | A monthly payment with `**`, and a schedule whose rows 10 to 20 are row 9 filled down: references to the row above move, and `$B$4` and `$B$6` stay put. A heavy border separates the header from the schedule. Its picture shows the headings and no grid. |
+| [test-scores.sheet.svg](examples/test-scores.sheet.svg) | A row filled down and a column filled right, `AVERAGE`, `MAX` and `MIN`, a grade picked with a chain of `? :`, a range used as a JavaScript array (`.filter`, `.indexOf`, `.map`), and a text result that spills into empty cells. |
+| [formula-tour.sheet.svg](examples/formula-tour.sheet.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, line breaks in text and in a formula's value, and each error value. Its picture shows the headings, so you can find the cells its formulas name. |
 
-[![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.svg)](examples/loan-schedule.svg)
+[![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
 
-[![Eight students' marks in three tests, with each student's average and grade, then the class average, highest, lowest and number of passes for each test, the top student, Ada, and the count of each grade.](examples/test-scores.svg)](examples/test-scores.svg)
+[![Eight students' marks in three tests, with each student's average and grade, then the class average, highest, lowest and number of passes for each test, the top student, Ada, and the count of each grade.](examples/test-scores.sheet.svg)](examples/test-scores.sheet.svg)
 
-[![A tour of formulas: column A says what each row shows, column B shows the formula as text and column C its result, from =SUM(D4_H4) giving 14, through a two-line row, to the error values #ERR, #CYCLE, #NUM, #VALUE and #REF.](examples/formula-tour.svg)](examples/formula-tour.svg)
+[![A tour of formulas: column A says what each row shows, column B shows the formula as text and column C its result, from =SUM(D4_H4) giving 14, through a two-line row, to the error values #ERR, #CYCLE, #NUM, #VALUE and #REF.](examples/formula-tour.sheet.svg)](examples/formula-tour.sheet.svg)
 
 ## 1. Files
 
@@ -147,6 +147,11 @@ file has three parts, in this order, after the title and description:
 3. **The drawing** is the styles, the grid and one `<text>` element per cell. It makes the picture.
 
 To read a sheet, read the first two. Everything after them only draws.
+
+**The file name** ends in `.sheet.svg`, as in `budget.sheet.svg`. The double extension tells people
+and tools that the picture is a sheet, which opens for editing, as draw.io's `.drawio.svg` does for
+its diagrams. The file is still an SVG, so everything that shows an SVG shows it. The engine and the
+commands don't depend on the name: a sheet is an SVG whose root carries `data-sheet`.
 
 **The table** is a markdown table of the values as shown, under the column letters and beside the
 row numbers, in a `<metadata class="ss-table">`. These are the budget's first and last rows:
@@ -371,7 +376,7 @@ A formula is `=` followed by one JavaScript expression.
   `CEILING`, `FLOOR`, `ABS`, `SQRT`, `IF`, `AND`, `OR` and `NOT` work as in Excel. Everything else
   in JavaScript is there as well, such as the `? :` in the budget's discount,
   `=D9 > 1000 ? -B10 * D9 : 0`, and the `**` in the loan's monthly payment.
-  [formula-tour.svg](examples/formula-tour.svg) shows more.
+  [formula-tour.sheet.svg](examples/formula-tour.sheet.svg) shows more.
 - **Errors.** A cell shows `#ERR` when its formula throws, `#CYCLE` on a circular reference, `#NUM`
   for an infinite or not-a-number result, `#VALUE` for a result that is not a number, text or
   true/false, `#REF` for a reference to a deleted row or column, and `#TIMEOUT`
@@ -525,13 +530,13 @@ Run `check` ([§5](#5-commands)) on a saved sheet before you commit it.
 Run these from the repository's folder.
 
 ```bash
-node sheet.mjs recalc sheet.svg       # recompute every cell and rewrite the static values
-node sheet.mjs check sheet.svg        # exit 1 if anything is stale or not allowed
-node sheet.mjs new sheet.svg --title "Title" --cols 8 --rows 20
-node sheet.mjs upgrade sheet.svg      # replace the engine with the latest pinned release
-node sheet.mjs show sheet.svg [--inputs]   # print the values, or the inputs, as a grid; a cell with line breaks takes several lines
-node sheet.mjs csv sheet.svg          # print the values as shown, as CSV
-node build.mjs [sheet.svg ...]        # rebuild and pin the engine, then upgrade the sheets
+node sheet.mjs recalc budget.sheet.svg       # recompute every cell and rewrite the static values
+node sheet.mjs check budget.sheet.svg        # exit 1 if anything is stale or not allowed
+node sheet.mjs new budget.sheet.svg --title "Title" --cols 8 --rows 20
+node sheet.mjs upgrade budget.sheet.svg      # replace the engine with the latest pinned release
+node sheet.mjs show budget.sheet.svg [--inputs]   # print the values, or the inputs, as a grid; a cell with line breaks takes several lines
+node sheet.mjs csv budget.sheet.svg          # print the values as shown, as CSV
+node build.mjs [budget.sheet.svg ...]        # rebuild and pin the engine, then upgrade the sheets
 node test.mjs                         # the tests
 ```
 
@@ -856,6 +861,8 @@ engine version that closed it, and a new item goes at the end.
     left, so a block of white cells is open on two sides. Excel's fill hides all four. Covering
     them would mean drawing every fill before any border, or a fill would hide the border that
     the cell above or to the left draws.
+21. **Open:** Export CSV names its file after the sheet, with `.svg` changed to `.csv`, so
+    `budget.sheet.svg` gives `budget.sheet.csv`. The next engine version should give `budget.csv`.
 
 ## License
 
