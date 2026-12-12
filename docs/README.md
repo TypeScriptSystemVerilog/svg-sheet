@@ -23,15 +23,16 @@ detail:
 | `sheet.mjs` | The command line: `recalc`, `check`, `new`, `upgrade`, `show` and `csv` ([commands](../README.md#commands)). |
 | `chrome.mjs` | A small driver for headless Chrome over the DevTools protocol, with no dependencies. The command line and the tests use it. |
 | `firefox.mjs` | A small driver for headless Firefox over WebDriver BiDi, with no dependencies. The tests use it. |
-| `test.mjs` | The tests ([verification](verification.md)). |
+| `test.mjs` | The tests ([verification](verification.md)). They use Chrome, and Firefox, librsvg and Playwright's WebKit where they are installed. |
 | `examples/` | The example sheets ([Examples](../README.md#examples)). |
 | `docs/` | These documents. |
 | `tools/render-librsvg.py` | Renders a sheet to PNG and PDF with librsvg, to check the static view outside a browser. |
 | `scripts/check-dco.sh`, `.github/workflows/dco.yml` | The check that every commit in a pull request is signed off ([CONTRIBUTING.md](../CONTRIBUTING.md)). |
 
 The command line needs Node 22 or later and Chrome or Chromium. The tests also use Firefox if it is
-installed. Nothing needs `npm install`. The one development dependency, acorn, is optional: when it
-is present, `build.mjs` checks that minifying left the token stream unchanged.
+installed. Nothing needs `npm install`. The two development dependencies are optional. With acorn,
+`build.mjs` checks that minifying left the token stream unchanged. With Playwright, after
+`npx playwright install webkit`, the tests also check the pictures in WebKit, Safari's engine.
 
 **Changing the engine.** `build.mjs` refuses to pin a version that is already pinned to other
 bytes. Raise `VERSION` in `engine.js` for every engine change once a version has been published.

@@ -1,6 +1,7 @@
-# Design: documents with several sheets
+# Documents with several sheets
 
-Status: proposed, not built. Nothing here changes the file format yet.
+Status: built in engine 0.7. [The file format](file-format.md#several-sheets) describes the lines,
+and [editing](editing.md#sheets) the tabs and menus. This document says why it works as it does.
 
 ## Goal
 
@@ -31,8 +32,9 @@ No script runs, so this works wherever the file is shown as an image.
 
 Every sheet of a document is drawn on a page of the same size, as pages are in a word processor:
 
-- **The page size** is set in the editor under File > Page setup…, as a width and a height in px.
-  The default, set when a document gets its second sheet, is 800 × 450. GitHub's markdown column
+- **The page size** is set in the editor under File > Page setup…, as a width and a height in px,
+  and written as the root's `data-page`. The default, set when a document gets its second sheet,
+  is 800 × 450. GitHub's markdown column
   measured 814 to 915 px wide in a 1280 px window, and GitHub shrinks a wider image to fit, so 800
   is about the widest page that shows at its exact size. 450 is about half a window's height.
 - **The root** keeps a fixed `width` and `height` equal to the page size, and its `viewBox` frames
@@ -41,8 +43,11 @@ Every sheet of a document is drawn on a page of the same size, as pages are in a
 - **A sheet is drawn at its page's top left.** The rest of the page is transparent, and only the
   part a sheet uses gets the white background, so a small sheet doesn't show as a white block in
   GitHub's dark mode.
-- **Content larger than the page is cut off in the picture**, as print cuts at the page's edge. The
-  editor marks the page's edge, and `check` warns.
+- **Content larger than the page is cut off in the picture**, as print cuts at the page's edge. Each
+  sheet is drawn in an `<svg class="ss-sheet">` the size of its page, which does the cutting. The
+  editor marks the page's edge with a dashed outline, and `recalc` and `check` warn.
+- **Every id in a sheet starts with its name and a dot**, as in `Costs.A1`. Every sheet has an A1,
+  and a cell's clip is found by its id, so without the prefix a cell would use another sheet's clip.
 
 In a markdown document the images want the same width anyway, to line up in the column, so a
 fixed page width costs nothing. The height differs from table to table, and later from chart to
@@ -71,6 +76,9 @@ macOS and in Firefox and Chrome on Linux:
 | One page size for every view, and every embed naming its view | Correct | Correct |
 | One page size, with the plain URL beside named views | Correct | Sometimes shows another sheet: WebKit draws a plain image with whichever view it used last |
 
+VS Code's markdown preview, which runs on Chromium on every platform, showed every form as Chrome
+does, checked by eye in December 2026.
+
 Cropping the image in markdown, with `<div style="overflow: hidden">`, isn't possible on GitHub,
 which removes `style` attributes from `<div>` and `<td>`.
 
@@ -79,11 +87,22 @@ which removes `style` attributes from `<div>` and `<td>`.
 Converters, such as librsvg, ignore fragments and show the plain view, the first sheet. They can
 export any other sheet by the `id` of the group that draws it, as `rsvg-convert -i` does.
 
+## Decisions
+
+- **A view's name is its sheet's name**, as in `#Costs`, which reads well in markdown. Renaming a
+  sheet therefore changes the URL that embeds it, as renaming a file would. Names are a letter,
+  then up to 30 letters, digits, `-` or `_`, so that they need no escaping in a URL or an SVG id.
+- **A file of one sheet named Sheet1 keeps the one-sheet form**, so the files written before 0.7
+  don't change. Adding a sheet, or naming the only one, turns a file into the multi-sheet form.
+- **`check` warns, and doesn't fail,** when content is larger than its page: cutting it off may be
+  what the author wants.
+- **The tabs sit between the toolbar and the column letters,** and the Sheet menu follows
+  LibreOffice's: insert, rename, delete and move.
+
 ## Open points
 
-- **Sheet names and view names.** A view's name could come from the tab's name, such as `#costs`,
-  which reads well in markdown, but renaming a tab would then break every embed of it.
-- **The editor's tabs**: where they go, and how to add, rename, reorder and delete a sheet.
+- **Formulas that refer to other sheets,** as Excel's `Costs!B4`. Each sheet calculates on its own
+  today ([open items](open-items.md)).
 - **Charts on pages.** A chart would be drawn on a page as a sheet is.
-- **Whether `check` fails or only warns** when content is larger than its page.
-- **Relaxing the rule** if WebKit ever sizes each view by its own frame.
+- **Relaxing the rule** if WebKit ever sizes each view by its own frame. The scratch branch
+  `scratch/fragment-views` holds a small file that shows the problem, for a WebKit bug report.

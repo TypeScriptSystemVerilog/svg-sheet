@@ -14,15 +14,16 @@ engine version that closed it, and a new item goes at the end.
    ([editing](editing.md)).
 5. **Open:** A preview of the image view while editing. The editor always shows the headings and
    the grid, so to see the picture, open the saved file through `<img>` or render it.
-6. **Open:** Named cells. Version 0.6 has only A1 references.
+6. **Open:** Named cells. Version 0.7 has only A1 references.
 7. **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
    clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
 8. **Closed (2026-12-11, engine 0.6):** Italic, font size, text colour and alignment were a
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([editing](editing.md)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 50.8 KB to every file; each example is 62 to 68 KB in all. A
-    minifier that renames identifiers would roughly halve that.
+10. **Open:** The engine adds 60.2 KB to every file; each example is 71 to 77 KB in all. A
+    minifier that renames identifiers would roughly halve that. A file with several sheets carries
+    the engine once for all of them.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
 12. **Open:** A formula that uses `Date.now()` or `Math.random()` makes `check` fail every time.
@@ -47,8 +48,10 @@ engine version that closed it, and a new item goes at the end.
     left, so a block of white cells is open on two sides. Excel's fill hides all four. Covering
     them would mean drawing every fill before any border, or a fill would hide the border that
     the cell above or to the left draws.
-21. **Open:** Export CSV names its file after the sheet, with `.svg` changed to `.csv`, so
-    `budget.sheet.svg` gives `budget.sheet.csv`. The next engine version should give `budget.csv`.
-22. **Open:** Documents with several sheets, as tabs, each embedded in markdown as its own image
-    through a named view. [Documents with several sheets](multi-sheet-documents.md)
-    proposes one page size per document, because Safari can't give each view its own size.
+21. **Closed (2026-12-12, engine 0.7):** Export CSV named its file `budget.sheet.csv` for
+    `budget.sheet.svg`. Engine 0.7 names it `budget.csv`, and `report-Costs.csv` for the sheet
+    Costs of a file with several ([editing](editing.md)).
+22. **Open:** Formulas that refer to another sheet's cells, as Excel's `Costs!B4`. Each sheet
+    calculates on its own ([Documents with several sheets](multi-sheet-documents.md)).
+23. **Open:** Keys to move between sheets, as Excel's Ctrl+Page Up and Ctrl+Page Down, which
+    browsers keep for their own tabs.

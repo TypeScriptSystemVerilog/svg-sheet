@@ -1,6 +1,7 @@
 # Formulas
 
-A formula is `=` followed by one JavaScript expression.
+A formula is `=` followed by one JavaScript expression. It sees only the cells of its own sheet: in a
+file with several sheets, each sheet calculates on its own.
 
 - **References.** `B3` is the value of cell B3, and `$B$3` means the same. An empty cell is `null`,
   which counts as 0 in arithmetic. A `$` matters when a formula is filled ([editing](editing.md)):

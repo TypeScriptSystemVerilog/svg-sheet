@@ -1,8 +1,10 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.6"` and `data-rows`, and the image
-view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults. The
-file has three parts, in this order, after the title and description:
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.7"` and `data-rows`, the image
+view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a
+page size, `data-page`, when one is set ([Pages](#pages)). A file can also hold several sheets
+([Several sheets](#several-sheets)). The file has three parts, in this order, after the title and
+description:
 
 1. **The table** shows the values in two dimensions, for reading.
 2. **The inputs block** holds what was typed into the cells.
@@ -178,6 +180,57 @@ time it writes the file, from the values it shows and their font sizes.
 
 The editor always shows the headings and the grid ([editing](editing.md)).
 
+## Pages
+
+A root's `data-page="800x450"` sets the size of the picture in px, whatever the size of the sheet:
+
+- **The root** takes the page's `width` and `height`, and its `viewBox` frames the page from where
+  the picture starts: A1's corner without headings, or the top left with them. Whatever runs past
+  the page is cut off.
+- **The background** covers only the part of the page the sheet uses. The rest is transparent, so a
+  page larger than its sheet shows whatever the picture is placed on.
+- **A file of one sheet** has a page only once one is set (File > Page setup…). Without one, its
+  picture fits its sheet. A file of several sheets always has one, 800 × 450 unless set.
+- **A page** is 100 to 4000 px wide and 50 to 4000 px tall. `recalc` and `check` warn of a sheet
+  larger than its page, whose picture is cut off; it isn't an error.
+
+## Several sheets
+
+A file with more than one sheet, or with one sheet that has a name of its own, takes this form.
+These are the root, the views and the first two pages of the conversions example:
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.7" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
+<view id="Length" viewBox="31 21 320 150"/>
+<view id="Weight" viewBox="31 192 320 150"/>
+<view id="Temperature" viewBox="31 363 320 150"/>
+<svg class="ss-sheet" data-name="Length" data-rows="6" width="351" height="171">
+<svg class="ss-sheet" data-name="Weight" data-rows="4" y="171" width="351" height="171">
+```
+
+- **Each sheet has a name:** a letter, then up to 30 letters, digits, `-` or `_`. The name is its
+  view's `id` and goes after `#` in an image's URL, so it is kept to what both take as they are. A
+  new sheet is named Sheet1, Sheet2 and so on.
+- **Each sheet's table and inputs block** carry its name, as
+  `<metadata class="ss-table" data-name="Length">`. They come sheet by sheet after the title and
+  description, in the order of the tabs.
+- **Each sheet is drawn in an `<svg class="ss-sheet">`** with its name and its `data-rows`. It is
+  the size of the page, plus the strip above and left of A1 when headings are off, and the base
+  style gives it `overflow: hidden`, so it cuts off whatever runs past the page. The pages are
+  stacked down the file, one page apart.
+- **Inside it, a sheet is drawn as a file of one sheet is,** from the same coordinates, except that
+  every `id` starts with the sheet's name and a dot: `Length.A1`, `Length.col-A`, `clip-Length.A9`.
+  The cells and clips of different sheets never share an id, so each clip belongs to its own sheet.
+- **Each sheet has a `<view>`** named after it, which frames its page, and the root's `viewBox`
+  frames the first page, so the plain file shows the first sheet. Every view is the size of the
+  root's frame. Safari gives every image of a file the root's shape, so a view of any other size
+  would come out at the wrong scale ([Documents with several sheets](multi-sheet-documents.md)).
+- **Each sheet calculates on its own.** A formula sees only the cells of its own sheet.
+- **A file with one sheet named Sheet1** is written as a file of one sheet always was, with or
+  without a page.
+
+## Diffs
+
 A diff then reads like this:
 
 | Change | Lines that change |
@@ -192,13 +245,18 @@ A diff then reads like this:
 | An image view setting changes | The root line, and the shapes behind the cells: the background, and the heading bands or the grid path, added or removed. No cell changes. |
 | A row gets taller or shorter, because a value gains or loses a line break, or a cell's font size changes | The cell, the root line, the grid path, and every row number and cell below it, whose `y` changes. |
 | A row is inserted in the middle | Also every cell below it, whose `y` changes, the inputs block's lines for those cells, whose coordinates change, every formula whose references move, and the table's rows below it, which are renumbered. |
+| A sheet is added, deleted or moved | Its table, inputs block, view and page, and the view and page of each sheet after it, which move. A second sheet added to a file of one turns it into the multi-sheet form, which changes every line. |
+| A sheet is renamed | The first lines of its table, inputs block and page, its view, and every cell line of it, whose ids change. |
+| The page size changes | The root line, every view, and the first line of every page. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
+
+## The engine, the canonical form and older versions
 
 **The engine line.** The last element is the engine, minified to one line, with its version and
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.6" data-sha256="74be…604d"><![CDATA[/*! svg-sheet engine 0.6 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.7" data-sha256="981e…0a14"><![CDATA[/*! svg-sheet engine 0.7 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -207,15 +265,17 @@ author's. The sha256 covers the notice, so `check` fails a sheet whose notice wa
 removed.
 
 **Canonical form.** The engine writes the whole file from what it read: the title, the
-description, the user styles, the image view settings, the column widths, the inputs and the
-cells. It writes the table from the values. Anything else is dropped. The reader is lenient. A tool can add a line such as
+description, the user styles, the image view settings, the page, the sheets and their names, the
+column widths, the inputs and the cells. It writes the table from the values. Anything else is dropped. The reader is lenient. A tool can add a line such as
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.6 makes a row taller for a font size above 13 px in a cell's style,
-which no earlier version did, and adds heavy borders, whose rule is in the base style. Version 0.5
-changed only the editor. So `upgrade` changes a 0.4 or 0.5 sheet's root line, base style line and
-engine line and, if a cell has such a font size, the lines that its taller row moves. A version 0.3 sheet also cuts no text off, so `upgrade` also changes
+**Older versions.** Version 0.7 adds pages and files of several sheets, with a rule for them in the
+base style; a file of one sheet named Sheet1 with no page is written as before. Version 0.6 made a
+row taller for a font size above 13 px in a cell's style, which no earlier version did, and added
+heavy borders, whose rule is in the base style too. Version 0.5 changed only the editor. So
+`upgrade` changes a 0.4, 0.5 or 0.6 sheet's root line, base style line and engine line and, in a 0.4
+or 0.5 sheet where a cell has such a font size, the lines that its taller row moves. A version 0.3 sheet also cuts no text off, so `upgrade` also changes
 the line of each cell whose text it cuts off. A version 0.2 sheet also has no licence notice,
 which changes no other line. The engine reads a
 version 0.1 sheet too, whose column widths left out a 4 px inset on each side, and `upgrade`

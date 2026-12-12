@@ -2,6 +2,7 @@
 
 Open the file from disk in Chrome, Edge or Firefox. A toolbar above the grid holds the menu button
 (☰), the selected cell's name, the formula bar, the button that expands it (▾) and a status line.
+Below it, a tab for each of the file's sheets sits above the column letters ([Sheets](#sheets)).
 Save is in the File menu.
 
 **Selecting.** Click a cell to select it, and drag or shift-click to select a range. Click a column
@@ -50,7 +51,7 @@ Row heights follow the values ([the file format](file-format.md)); they can't be
 
 Fill copies; it doesn't continue a series such as 1, 2, 3.
 
-**The menu.** ☰ opens a list of menus: File, Edit, View, Insert and Format. Pointing at one, or
+**The menu.** ☰ opens a list of menus: File, Edit, View, Insert, Format and Sheet. Pointing at one, or
 clicking it, opens its items in a list to its right, and an item marked ▸ opens another list to
 the right of that one. An item acts on the selection, then closes the menu. The arrow keys move
 through the lists: up and down within one, right into an item's list and left back out of it.
@@ -63,11 +64,12 @@ on a border edge counts as two clicks on the edge.
 
 | Menu | Items |
 | --- | --- |
-| File | Save (Ctrl+S), Save as…, Download a copy, Export CSV. |
+| File | Save (Ctrl+S), Save as…, Download a copy, Export CSV, Page setup… ([Sheets](#sheets)). |
 | Edit | Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Fill ▸ Down (Ctrl+D) or Right (Ctrl+R), Clear contents (Delete), Delete rows, Delete columns. |
 | View | Expand formula bar (Ctrl+Shift+U), and Image view ▸ Show cell row/column headings and Show cell grid (below). |
 | Insert | Rows above, Rows below, Columns left, Columns right. |
 | Format | Bold (Ctrl+B) and Italic (Ctrl+I), which toggle; Font size ▸, from 9 to 36 px; Text colour ▸, from seven swatches with black first, Automatic or a colour picker; Fill colour ▸, from twelve swatches in two rows (nine soft colours, white, and yellow and green for highlighting), No fill or a colour picker; Alignment ▸ General, Left, Centre or Right; Number ▸ the number formats; Borders ▸ (below); Fit column width; Clear formatting (Ctrl+\\). |
+| Sheet | Insert sheet, Rename sheet…, Delete sheet, Move sheet left, Move sheet right ([Sheets](#sheets)). |
 
 - **Inserting or deleting** acts on as many rows or columns as are selected, and moves the
   references in every formula to match.
@@ -101,6 +103,34 @@ draw it, and setting that edge sets their bottom border too, if they have one: t
 takes it off, and making it heavy makes theirs heavy. A border that is set goes to the cells in
 the selection; a line between selected cells goes to the cells on both sides of it.
 
+## Sheets
+
+A file can hold several sheets. Each has a tab above the column letters, and the sheet shown is the
+one its tab marks. Each sheet has its own cells, columns and rows, and calculates on its own: a
+formula sees only the cells of its own sheet.
+
+- **A click on a tab** shows that sheet. Each sheet keeps its selection while another is shown.
+- **+ or Sheet > Insert sheet** adds a sheet after the one shown, named Sheet1, Sheet2 and so on,
+  and shows it. A file's second sheet gives it a page of 800 × 450 if it had none.
+- **A double click on a tab, or Sheet > Rename sheet…,** turns the tab into a box for its name.
+  Enter keeps the new name and Escape drops it. A name is a letter, then up to 30 letters, digits,
+  `-` or `_`, and no two sheets share one; the status line says why a name is refused. The name is
+  the sheet's view in an image's URL, as in `report.sheet.svg#Costs`, so renaming a sheet means
+  updating the embeds that use it.
+- **Sheet > Delete sheet** deletes the sheet shown, and shows the next. A file keeps at least one.
+- **Sheet > Move sheet left and right** move the sheet shown among the tabs, which is also the order
+  of the sheets in the file.
+
+Ctrl+Z undoes each of these.
+
+**Pages.** Every sheet of a file is drawn on a page of the same size, which is what its picture
+shows ([the file format](file-format.md#pages)). A dashed outline marks the page. File > Page
+setup… sets its width and height in px, from 100 × 50 to 4000 × 4000; Apply or Enter sets them.
+A file of one sheet can instead fit its picture to the sheet, as it does by default: Page setup… >
+Fit to content.
+
+## Copy and paste, undo, the image view and saving
+
 **Copy and paste.** Copy puts the selection's values on the clipboard as tab-separated text, which
 is what Excel puts there, so a formula is copied as its value; use Fill to copy formulas. Paste reads tab-separated text into the sheet from the selected cell
 onwards, grows the sheet if needed, and selects what it pasted. Values such as `1,234.5` and `12.5%`
@@ -127,6 +157,8 @@ browser:
   save in place. In Firefox, which has no File System Access API, Save downloads a copy.
 - **Save as…** (Chrome and Edge) asks where to save again.
 - **Download a copy** downloads the updated sheet under its own name.
-- **Export CSV** downloads the values as shown, with standard CSV quoting.
+- **Export CSV** downloads the values of the sheet shown, as shown, with standard CSV quoting. It
+  names the file after the sheet's: `budget.sheet.svg` gives `budget.csv`, and the sheet Costs of
+  `report.sheet.svg` gives `report-Costs.csv`.
 
 Run `check` ([commands](../README.md#commands)) on a saved sheet before you commit it.

@@ -9,7 +9,11 @@ which puts the menu into lists and adds the Format items, was checked on 2026-12
 158, Firefox 161, librsvg 2.61.3 and Node 24, where `test.mjs` passed every check below. Each
 example's file under 0.6 differs from its file under 0.5 only in its root line, its base style
 line, which gains the rule for heavy borders, and its engine line, except that the loan schedule's
-line under its header is now heavy.
+line under its header is now heavy. Version 0.7, which adds pages and files of several sheets, was
+checked on 2026-12-12 with Chrome 158, Firefox 161, WebKit 27.2 (Playwright 1.66), librsvg 2.61.3
+and Node 24, where `test.mjs` passed every check below. Each example's file under 0.7 differs from
+its file under 0.6 only in its root line, its base style line, which gains the rule for pages, and
+its engine line.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -25,6 +29,15 @@ sheet of cut-off text, cutting off each text where the browsers do. With that sh
 out, 8 of the 15 boxes its tests read come out wrong, in Chrome and in librsvg, so the tests catch
 text that isn't cut off. The screenshots and the renders were also inspected by eye.
 
+**The views of a file with several sheets.** In Chrome, Firefox and WebKit, `test.mjs` shows the
+conversions example through `<img>` four times on a magenta page: the plain file, then `#Length`,
+`#Weight` and `#Temperature`. Each image is 320 × 150, the page's size. In each it reads the
+header's fill, a body cell, the transparent padding right of the table and below it, and a point
+that is padding only in Weight, the shortest sheet. The plain file's image is identical, pixel for
+pixel, to `#Length`'s, and `#Weight`'s and `#Temperature`'s differ from it. WebKit loads the page
+three times, since its mistakes depend on timing. librsvg renders the plain file at 320 × 150, the
+first sheet with transparent padding.
+
 **On GitHub.** Headless Chrome loaded this repository's pages on github.com. The README's four
 pictures are `<img>` elements whose source is the file's Raw link, and each links to the file's
 page. The file's page shows the budget in an iframe from viewscreen.githubusercontent.com, which
@@ -34,7 +47,7 @@ the same one the static-view tests use; opened there, the engine didn't run. **D
 saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
 recalculated it.
 
-**`test.mjs`** passes all 207 of its checks:
+**`test.mjs`** passes all 239 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -42,13 +55,13 @@ recalculated it.
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.6 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.7 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.6, changing only its root line, its base style line, its engine line and the lines of the cells
-  whose text it cuts off. A 0.4 sheet and a 0.5 sheet each recalculate with their own engine and
+  moves each to 0.7, changing only its root line, its base style line, its engine line and the lines of the cells
+  whose text it cuts off. A 0.4, a 0.5 and a 0.6 sheet each recalculate with their own engine and
   pass `check`, and `upgrade` changes only their root line, base style line and engine line. The budget's
-  0.2, 0.3, 0.4 and 0.5 forms upgrade to today's budget byte for byte.
+  0.2, 0.3, 0.4, 0.5 and 0.6 forms upgrade to today's budget byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -120,7 +133,34 @@ recalculated it.
   in its own row. `recalc` makes those rows 35, 49 and 22 px tall. It puts each first baseline
   where [the file format](file-format.md) says, and the second line at 18 px one 21 px pitch lower. `check` passes the file, and a
   second `recalc` leaves it byte-identical. Under 0.5, the same sheet's rows are 22 px, plus 15 px
-  for its line break, and `upgrade` gives the 0.6 sheet byte for byte.
+  for its line break, and `upgrade` gives the 0.7 sheet byte for byte.
+- **Several sheets, on the command line.** The conversions example has a view for each sheet, each
+  the size of the root's frame, and the root frames the first. Each sheet is drawn in an
+  `<svg class="ss-sheet">` the size of its page, the pages stacked down the file. Every id in a
+  sheet starts with its name, no id repeats, and each cell's clip is its own. Each sheet has a
+  table and an inputs block of its own, named after it. `show --sheet` and `csv --sheet` print the
+  sheet they name, without it they print the first, and a sheet that isn't there is named in the
+  error with the sheets that are. With the page made smaller, `recalc` names an error's sheet with
+  its cell, as `Weight!B3 #ERR`, and warns of each sheet larger than its page; `check` passes with
+  the same warnings. A file of one sheet with a page takes the page's size, its background covers
+  only what the sheet uses, it passes `check`, and a second `recalc` leaves it byte-identical.
+- **Several sheets, in the editor in Chrome:**
+  - the conversions example opens byte for byte, with a tab for each sheet and +, and a dashed
+    outline of the page from the corner of A1;
+  - a click on a tab shows its sheet; typing into Weight recalculates it, Length is as it was, and
+    the file changes only in Weight's cells and its table's row;
+  - Sheet > Insert sheet adds Sheet1 after the sheet shown, with its view and page in the file, and
+    the later views move down;
+  - a double click on a tab renames it in place, and the file's view and ids follow; a name that
+    doesn't start with a letter, or that another sheet has, is refused with the reason in the
+    status line;
+  - Move sheet right and Delete sheet work, Ctrl+Z puts a deleted sheet back, and undoing every
+    change gives back the file byte for byte;
+  - File > Page setup… sets every sheet's page, and a file of several sheets can't fit to content;
+  - Export CSV exports the sheet shown as `units-Weight.csv` for `units.sheet.svg`;
+  - inserting a sheet into a file of one turns it into a file of two on 800 × 450 pages, which
+    passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for
+    byte; renaming the only sheet writes it in the multi-sheet form, with its view.
 - **Line breaks.** A sheet holds two-line cells aligned left, right and centred, and a formula
   whose value has a blank line. `recalc` makes each row 15 px taller for each line break in its
   tallest value, moves the rows below, and sizes the fills, borders, grid path and picture to
@@ -188,7 +228,8 @@ recalculated it.
   and the grid. In the border grid, a click turns an edge on, All draws every edge, and a click on
   an edge that is on makes it heavy. A double click on an edge doesn't reach the cell under it,
   and a click between the lists, on a cell or on ☰ only closes the menu. Font size 24 makes a row
-  35 px tall.
+  35 px tall. In the conversions example, a click on a tab shows its sheet, and + inserts a sheet
+  after it, with its view in the file.
 - **The sandbox, in Chrome and Firefox,** with the network on and a canary server. The page itself
   reaches the canary. No formula does, whether by fetch, `importScripts`, XHR, WebSocket,
   EventSource or (in Chrome) setting `location`. A formula sees no `document`, no
@@ -198,7 +239,7 @@ recalculated it.
 **Not verified:**
 
 1. How GitLab and other code hosts show the file.
-2. Edge and Safari.
+2. Edge. Safari only as Playwright's build of WebKit on Linux in the tests, and by eye on macOS.
 3. Excel itself. Only the text format Excel uses was checked.
 4. The real file picker.
 5. Firefox's Paste prompt. The tests turn it off with a testing preference.

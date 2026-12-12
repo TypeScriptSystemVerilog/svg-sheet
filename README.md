@@ -1,12 +1,13 @@
 # svg-sheet: a spreadsheet stored as one SVG file
 
-An svg-sheet is a small spreadsheet, one sheet per file, stored as an SVG. Where no script can run,
-the file is a plain picture of the fully calculated table: in a repository's file view, in a
-markdown `<img>`, behind a strict content security policy, and in converters such as librsvg. When
-you open the file from disk in Chrome, Edge or Firefox, an engine embedded in the file recalculates
-it and lets you edit it. You can type into cells, insert and delete rows and columns, resize
-columns, fill formulas down and across, set backgrounds, bold, number formats and borders, copy and
-paste with Excel, save, and export CSV.
+An svg-sheet is a small spreadsheet stored as an SVG. Where no script can run, the file is a plain
+picture of the fully calculated table: in a repository's file view, in a markdown `<img>`, behind
+a strict content security policy, and in converters such as librsvg. When you open the file from
+disk in Chrome, Edge or Firefox, an engine embedded in the file recalculates it and lets you edit
+it. You can type into cells, insert and delete rows and columns, resize columns, fill formulas down
+and across, set fonts, colours, number formats and borders, copy and paste with Excel, save, and
+export CSV. A file can also hold several sheets, as tabs, and a markdown document can show each as
+its own image ([Embedding in markdown](#embedding-in-markdown)).
 Formulas are plain JavaScript expressions. Read as text, the file opens with a markdown table of
 the values as shown and then the formulas, so a person or an AI agent can read the sheet without the
 markup that draws it. The file keeps one cell per line, so a diff shows the cells that changed, and
@@ -24,7 +25,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.6. It is young: the file format may still change between versions, but every
+This is version 0.7. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 
@@ -32,6 +33,7 @@ version's engine stays pinned in this repository, and `upgrade` moves a sheet to
 
 - [Three views of one file](#three-views-of-one-file)
 - [Examples](#examples)
+- [Embedding in markdown](#embedding-in-markdown)
 - [Editing a sheet](#editing-a-sheet)
 - [Formulas in brief](#formulas-in-brief)
 - [Commands](#commands)
@@ -108,12 +110,46 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [loan-schedule.sheet.svg](examples/loan-schedule.sheet.svg) | A monthly payment with `**`, and a schedule whose rows 10 to 20 are row 9 filled down: references to the row above move, and `$B$4` and `$B$6` stay put. A heavy border separates the header from the schedule. Its picture shows the headings and no grid. |
 | [test-scores.sheet.svg](examples/test-scores.sheet.svg) | A row filled down and a column filled right, `AVERAGE`, `MAX` and `MIN`, a grade picked with a chain of `? :`, a range used as a JavaScript array (`.filter`, `.indexOf`, `.map`), and a text result that spills into empty cells. |
 | [formula-tour.sheet.svg](examples/formula-tour.sheet.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, line breaks in text and in a formula's value, and each error value. Its picture shows the headings, so you can find the cells its formulas name. |
+| [conversions.sheet.svg](examples/conversions.sheet.svg) | Three sheets in one file, Length, Weight and Temperature, on pages of one size, 320 × 150. Each is shown below on its own, through its named view. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
 
 [![Eight students' marks in three tests, with each student's average and grade, then the class average, highest, lowest and number of passes for each test, the top student, Ada, and the count of each grade.](examples/test-scores.sheet.svg)](examples/test-scores.sheet.svg)
 
 [![A tour of formulas: column A says what each row shows, column B shows the formula as text and column C its result, from =SUM(D4_H4) giving 14, through a two-line row, to the error values #ERR, #CYCLE, #NUM, #VALUE and #REF.](examples/formula-tour.sheet.svg)](examples/formula-tour.sheet.svg)
+
+## Embedding in markdown
+
+A sheet's picture goes into a markdown document as an image. A file with one sheet is embedded as
+it is, and its picture fits its table:
+
+```markdown
+[![Alt text describing the table](examples/home-office-budget.sheet.svg)](examples/home-office-budget.sheet.svg)
+```
+
+**A file with several sheets** holds the engine and the data once for all of them. Each sheet has a
+view named after it, and an image's URL picks a sheet by its name after `#`:
+
+```markdown
+![Lengths in metres, feet and inches](examples/conversions.sheet.svg#Length)
+![Weights in kilograms, pounds and ounces](examples/conversions.sheet.svg#Weight)
+```
+
+[![Lengths in metres, feet and inches: 1 m is 3.28 ft and 39.4 in, up to 1,000 m, which is 3,280.84 ft.](examples/conversions.sheet.svg#Length)](examples/conversions.sheet.svg)
+[![Weights in kilograms, pounds and ounces: 1 kg is 2.20 lb and 35.3 oz, up to 50 kg.](examples/conversions.sheet.svg#Weight)](examples/conversions.sheet.svg)
+[![Temperatures in Celsius, Fahrenheit and Kelvin, from -40 to 100 °C.](examples/conversions.sheet.svg#Temperature)](examples/conversions.sheet.svg)
+
+- **Every sheet of a file has the same page size,** set under File > Page setup… (800 × 450 px
+  unless you change it). In a markdown document the images want the same width anyway, to line up;
+  a sheet shorter than the page shows transparent space below it. Put sheets of very different
+  heights in different files.
+- **Name the sheet in every embed,** the first one too. The plain URL shows the first sheet, which
+  is what GitHub's page for the file and converters show, but Safari can show another sheet in an
+  image without a name.
+- **Renaming a sheet changes its view's name,** so update the embeds that use it.
+
+[Documents with several sheets](docs/multi-sheet-documents.md) says why every page has one size: in
+Safari, views of different sizes come out at the wrong scale.
 
 ## Editing a sheet
 
@@ -126,9 +162,11 @@ cell's name, the formula bar and a status line.
 - **Type** to replace a cell, or press Enter or F2, or double-click it, to edit what is there. A
   formula starts with `=` ([Formulas in brief](#formulas-in-brief)). Alt+Enter starts a new line in
   a cell.
-- **The menu** has File, Edit, View, Insert and Format, as a desktop spreadsheet has: saving and
-  exporting, undo and redo, copy and paste, fill, rows and columns, fonts, colours, alignment,
-  number formats and borders.
+- **The menu** has File, Edit, View, Insert, Format and Sheet, as a desktop spreadsheet has: saving,
+  exporting and page setup, undo and redo, copy and paste, fill, rows and columns, fonts, colours,
+  alignment, number formats, borders, and inserting, renaming and deleting sheets.
+- **The tabs** above the column letters show the file's sheets. Click a tab to show its sheet,
+  double-click it to rename it, and click + to insert a sheet.
 - **Save** with Ctrl+S. Chrome and Edge write back to the file you pick; Firefox downloads a copy.
   Run `check` ([Commands](#commands)) on a saved sheet before you commit it.
 
@@ -139,7 +177,8 @@ cell's name, the formula bar and a status line.
 A formula is `=` followed by one JavaScript expression. `B3` is the value of cell B3, and `D4_D8`
 is the array of D4 to D8; a range can't be written `D4:D8`, which isn't JavaScript. `SUM`,
 `AVERAGE`, `ROUND`, `IF` and the other common functions work as in Excel, and the rest of
-JavaScript is there too. A `$` keeps a column or a row in place when a formula is filled.
+JavaScript is there too. A `$` keeps a column or a row in place when a formula is filled. A formula
+sees only the cells of its own sheet.
 [Formulas](docs/formulas.md) has the details, including the error values and how references move.
 
 ## Commands
@@ -151,11 +190,13 @@ node sheet.mjs recalc budget.sheet.svg       # recompute every cell and rewrite 
 node sheet.mjs check budget.sheet.svg        # exit 1 if anything is stale or not allowed
 node sheet.mjs new budget.sheet.svg --title "Title" --cols 8 --rows 20
 node sheet.mjs upgrade budget.sheet.svg      # replace the engine with the latest pinned release
-node sheet.mjs show budget.sheet.svg [--inputs]   # print the values, or the inputs, as a grid; a cell with line breaks takes several lines
-node sheet.mjs csv budget.sheet.svg          # print the values as shown, as CSV
+node sheet.mjs show budget.sheet.svg [--inputs] [--sheet NAME]   # print the values, or the inputs, as a grid
+node sheet.mjs csv budget.sheet.svg [--sheet NAME]          # print the values as shown, as CSV
 node build.mjs [budget.sheet.svg ...]        # rebuild and pin the engine, then upgrade the sheets
 node test.mjs                         # the tests
 ```
+
+In a file with several sheets, `show` and `csv` print the first sheet, or the one `--sheet` names.
 
 `check` reads a sheet without running its script. It fails when one of these is true:
 
