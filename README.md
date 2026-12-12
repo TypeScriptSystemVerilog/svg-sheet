@@ -129,6 +129,7 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | `firefox.mjs` | A small driver for headless Firefox over WebDriver BiDi, with no dependencies. The tests use it. |
 | `test.mjs` | The tests ([§7](#7-what-was-verified)). |
 | `examples/` | The example sheets ([Examples](#examples)). |
+| `design/` | Designs proposed but not built, such as [documents with several sheets](design/multi-sheet-documents.md). |
 | `tools/render-librsvg.py` | Renders a sheet to PNG and PDF with librsvg, to check the static view outside a browser. |
 | `scripts/check-dco.sh`, `.github/workflows/dco.yml` | The check that every commit in a pull request is signed off ([CONTRIBUTING.md](CONTRIBUTING.md)). |
 
@@ -863,6 +864,9 @@ engine version that closed it, and a new item goes at the end.
     the cell above or to the left draws.
 21. **Open:** Export CSV names its file after the sheet, with `.svg` changed to `.csv`, so
     `budget.sheet.svg` gives `budget.sheet.csv`. The next engine version should give `budget.csv`.
+22. **Open:** Documents with several sheets, as tabs, each embedded in markdown as its own image
+    through a named view. [design/multi-sheet-documents.md](design/multi-sheet-documents.md)
+    proposes one page size per document, because Safari can't give each view its own size.
 
 ## License
 
