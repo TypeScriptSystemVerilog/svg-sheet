@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const USAGE = `Usage: node build.mjs [--repin] [sheet.svg ...]
+const USAGE = `Usage: node build.mjs [--repin] [name.sheet.svg ...]
 
 Minifies engine.js to releases/<version>.min.js and pins its sha256 in releases.json, then
 upgrades the sheets named, if any. A version already pinned to other bytes is refused: raise
