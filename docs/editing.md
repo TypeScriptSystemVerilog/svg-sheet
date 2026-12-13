@@ -189,8 +189,10 @@ sheet ([chart sheets](chart-sheets.md)).
 A file may hold a builder, the script that makes some of its sheets ([builders](builders.md)). The
 editor runs it once, when the file opens, and from then on knows which built sheets still match it.
 
-- **A built sheet stays editable.** Once it differs from what the builder makes, its tab is marked
-  ≠ and in red, and each page of its picture carries a notice when the file is saved.
+- **A built sheet's tab** starts with a small screwdriver and wrench, and its tooltip says that
+  the builder makes it. A sheet made by hand has neither.
+- **A built sheet stays editable.** Once it differs from what the builder makes, its tab and icon
+  turn red and are marked ≠, and each page of its picture carries a notice when the file is saved.
 - **When the file opens** with sheets that differ, a dialog lists each one and the cells that
   differ, with what the builder makes and what the sheet holds. Keep editing closes it. Rebuild
   makes a sheet what the builder makes again, and Rebuild all does so for every built sheet.

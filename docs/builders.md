@@ -56,6 +56,9 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
 - **A file has one builder at most,** and the builder may make any number of sheets. The sheets it
   returns are built sheets. A file may also hold hand-made sheets, which the builder doesn't return.
   They are left alone, and have no status.
+- **In the editor, a built sheet's tab** starts with a small screwdriver and wrench, and its
+  tooltip says that the builder makes it, so that built sheets and sheets made by hand can be told
+  apart. The icon is the engine's own drawing.
 - **A built sheet carries `data-built`** on its `<svg class="ss-sheet">`: `in-sync` or `diverged`.
   A file with a builder is always written in the multi-sheet form, so that every sheet has that
   element ([the file format](file-format.md#several-sheets)).

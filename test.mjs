@@ -1673,6 +1673,11 @@ console.log('# builders in Chrome');
        await text() === original && onOpen.includes('Sheets out of sync with the builder') && onOpen.includes('Tins') && onOpen.includes('B2: the builder makes "8", the sheet holds "9"') &&
        await drifted() === 'Tins', onOpen);
     await d.click('button[data-act=keep]');
+    const tabsOf = await page.eval(`[...document.querySelectorAll('.tab[data-sheet]')].map(b => [b.textContent, b.classList.contains('built'), /^url\\("data:image\\/svg\\+xml,/.test(getComputedStyle(b, '::before').maskImage), b.title])`);
+    ok('each tab of a sheet the builder makes starts with the builder\'s icon, and its tooltip says so, out of sync on Tins; Notes, made by hand, has neither',
+       same(tabsOf.map(([n, b, i]) => n + ':' + b + ':' + i), ['Summary:true:true', 'Baking:true:true', 'Tins:true:true', 'Spices:true:true', 'Notes:false:false']) &&
+       tabsOf[2][3] === 'Made by the file\'s builder, and out of sync with it. Double-click to rename' && tabsOf[0][3] === 'Made by the file\'s builder. Double-click to rename' &&
+       tabsOf[4][3] === 'Double-click to rename', JSON.stringify(tabsOf));
     const closed = await shown();
     await d.menu('File', 'Builder', 'Show differences');
     const again = await shown();

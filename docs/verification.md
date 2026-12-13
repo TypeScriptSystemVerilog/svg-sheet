@@ -107,7 +107,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 363 of its checks:
+**`test.mjs`** passes all 364 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -303,7 +303,8 @@ Safari, which is why a stack needs a blank line before it
   line of the file; ones that give two results, run longer than 3 s or return what isn't a sheet are
   refused, saying why.
 - **Builders, in the editor in Chrome.** The pantry with Tins changed opens byte for byte with a
-  dialog listing Tins's cell and its tab marked; Keep editing, Show differences and Escape open and
+  dialog listing Tins's cell and its tab marked; each built sheet's tab starts with the builder's
+  icon and says so in its tooltip, and Notes's has neither; Keep editing, Show differences and Escape open and
   close the dialog; Rebuild Tins makes it in sync and Ctrl+Z gives the edit back; Download a copy
   asks first, Cancel saves nothing, and Save with the notice saves the file as it is. The pantry in
   sync opens with no dialog, moving a sheet leaves it in sync, a typed count marks it diverged, and

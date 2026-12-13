@@ -1291,6 +1291,9 @@
     '.tabs{display:flex;align-items:flex-end;gap:2px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:12px Arial,Helvetica,sans-serif}' +
     '.tab{margin:0;padding:3px 10px;border:1px solid #d5d9de;border-bottom:0;border-radius:4px 4px 0 0;background:#eaeef2;color:#57606a;white-space:nowrap}.tab.on{background:#fff;color:#1f2328;font-weight:bold}' +
     '.tab.drift{color:#cf222e}.tab.drift::after{content:" \\2260"}' +
+    // A sheet that the builder makes has a screwdriver and a wrench before its name, in its tab's colour.
+    '.tab.built::before{content:"";display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px;background:currentColor;' +
+    'mask:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27%23000%27 stroke-linecap=%27round%27%3E%3Cpath d=%27M3.2 3.2 9 9%27 stroke-width=%271.5%27/%3E%3Cpath d=%27M10 10l3 3%27 stroke-width=%273.2%27/%3E%3Cpath d=%27M3 13l6.2-6.2%27 stroke-width=%272.2%27/%3E%3Cpath d=%27M13.41 4.35A2.5 2.5 0 1 1 11.65 2.59%27 stroke-width=%272%27/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}' +
     '.dlg{box-sizing:border-box;width:100%;height:100%;display:flex;align-items:flex-start;justify-content:center;padding:48px 16px;background:rgba(31,35,40,.25);font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
     '.dlg .box{box-sizing:border-box;max-width:600px;max-height:100%;overflow:auto;background:#fff;border:1px solid #d5d9de;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:12px 18px}' +
     '.dlg h3{margin:4px 0 8px;font-size:15px}.dlg h4{margin:12px 0 4px;font-size:13px}.dlg p{margin:0 0 8px;line-height:18px}.dlg ul{margin:0;padding-left:20px;line-height:18px}.dlg .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}' +
@@ -1578,7 +1581,10 @@
     }
     for (const b of tabs.querySelectorAll('.tab[data-sheet]')) {
       b.classList.toggle('on', b.getAttribute('data-sheet') === model.name);
-      b.classList.toggle('drift', (doc.sheets.find(x => x.name === b.getAttribute('data-sheet')) || {}).built === 'diverged');
+      const built = (doc.sheets.find(x => x.name === b.getAttribute('data-sheet')) || {}).built;
+      b.classList.toggle('built', !!built);
+      b.classList.toggle('drift', built === 'diverged');
+      b.title = (built ? `Made by the file's builder${built === 'diverged' ? ', and out of sync with it' : ''}. ` : '') + 'Double-click to rename';
     }
   }
 
