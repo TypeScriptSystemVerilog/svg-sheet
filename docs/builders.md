@@ -1,6 +1,6 @@
 # Builders
 
-Status: built in engine 0.12. The example is
+Status: built in engine 0.12; page counts that the engine works out came in 0.13. The example is
 [pantry-stock.sheet.svg](../examples/pantry-stock.sheet.svg).
 
 ## Goal
@@ -30,11 +30,16 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
   ```
 
 - **What it returns** is what `recalc` reads from a file, and nothing more. A sheet has a name, and
-  may give its column widths, its number of rows, its number of pages and its cells. A cell is
+  may give its column widths, its number of rows, its pages and its cells. A cell is
   its input, as typed, as a string or a number, with any of `cls`, `style`, `fmt`, `align`, `bg`,
   `border` and `keep`, the cell attributes of [the file format](file-format.md). A number or a string
   on its own is a cell's input. A chart sheet gives `chart` in place of cells: its settings, as in its chart block
   ([chart sheets](chart-sheets.md)). The result may also give `page`, the size of every page.
+- **A sheet's pages** are a number, or `'fit'`, which is what leaving them out means. With `'fit'`
+  the sheet gets as many pages as its rows need, as Fit pages to sheet gives them
+  ([pages per sheet](pages-per-sheet.md)): the engine works the count out from the sheet's values,
+  their line breaks and font sizes, and its keep marks, so that a builder needs no copy of the
+  engine's rules for page breaks (engine 0.13). A chart sheet left to fit has one page.
 - **The engine does the rest as always.** It calculates the values and draws the pictures from what
   the builder returned. A builder can make nothing that the editor can't, and the file's tables and
   inputs blocks still read without running anything.
@@ -74,8 +79,9 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
   engine would write each of them.
 - **What is compared** is everything that `recalc` reads from a sheet: its rows, column widths and
   pages, each cell's input and attributes, and a chart's settings, after the engine has filled in
-  those that the builder left out. The page counts for every built sheet. Values are not compared,
-  since they follow from the inputs.
+  those that the builder left out. The page counts for every built sheet. A sheet whose pages the
+  builder leaves to fit is compared with the count the engine works out for it. Values are not
+  compared, since they follow from the inputs.
 - **A sheet diverges** when anything compared differs, or when it is marked built and the builder no
   longer returns it. Otherwise it is in sync.
 - **Nothing is stored but the result.** The status and the notice below are part of the file's

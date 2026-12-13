@@ -232,7 +232,7 @@ node sheet.mjs build stock.sheet.svg         # run the file's builder and rebuil
 node sheet.mjs upgrade budget.sheet.svg      # replace the engine with the latest pinned release
 node sheet.mjs show budget.sheet.svg [--inputs] [--sheet NAME]   # print the values, or the inputs, as a grid
 node sheet.mjs csv budget.sheet.svg [--sheet NAME]          # print the values as shown, as CSV
-node sheet.mjs embeds report.md [--write]    # check the stacks of pages in a markdown document
+node sheet.mjs embeds report.md [--write] [--alt]   # check the stacks of pages in a markdown document
 node build.mjs [budget.sheet.svg ...]        # rebuild and pin the engine, then upgrade the sheets
 node test.mjs                         # the tests
 ```
@@ -240,7 +240,8 @@ node test.mjs                         # the tests
 In a file with several sheets, `show` and `csv` print the first sheet, or the one `--sheet` names.
 `embeds` checks each stack of a sheet's pages in a markdown document, and exits 1 if one is missing
 a page, is out of order, or lacks the blank lines or the `<br clear="all">` it needs; `--write`
-rewrites such stacks.
+rewrites such stacks. With `--alt`, it also checks that each image's alt text lists what its page
+holds, row by row, for screen readers, and `--write --alt` writes it.
 
 `check` reads a sheet without running its script. It fails when one of these is true:
 

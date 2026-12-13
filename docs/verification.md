@@ -35,7 +35,10 @@ inspected by eye, in Chrome, through `<img>`. Version 0.12, which adds builders,
 2026-12-13 with the same browsers and tools, where `test.mjs` passed every check below. Each earlier
 example's file under 0.12 differs from its file under 0.11 only in its root line and its engine line.
 The pantry example, and a copy of it with a count changed by hand, were also inspected by eye, in
-Chrome, through `<img>`.
+Chrome, through `<img>`. Version 0.13, which lets a builder leave a sheet's pages to the engine, was
+checked on 2026-12-13 with the same browsers and tools, where `test.mjs` passed every check below,
+and `embeds --alt` with it. Each example's file under 0.13 differs from its file under 0.12 only in its
+root line and its engine line.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -107,7 +110,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 364 of its checks:
+**`test.mjs`** passes all 373 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -115,14 +118,14 @@ Safari, which is why a stack needs a blank line before it
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.12 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.13 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.12, changing only its root line, its base style line, its engine line and the lines of the cells
+  moves each to 0.13, changing only its root line, its base style line, its engine line and the lines of the cells
   whose text it cuts off. A 0.4, a 0.5, a 0.6, a 0.7 and a 0.8 sheet each recalculate with their
   own engine and pass `check`, and `upgrade` changes only their root line, base style line and
-  engine line; a 0.9, 0.10 or 0.11 sheet's base style line stays too. The budget's 0.2 to 0.11
-  forms upgrade to today's budget, without its page, byte for byte.
+  engine line; a 0.9 to 0.12 sheet's base style line stays too. The budget's 0.2 to 0.12 forms
+  upgrade to today's budget, without its page, byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -302,6 +305,11 @@ Safari, which is why a stack needs a blank line before it
   sheets and leaves Notes alone. Builders with a syntax error, or that throw, are refused with their
   line of the file; ones that give two results, run longer than 3 s or return what isn't a sheet are
   refused, saying why.
+- **Page counts that the engine works out.** A builder that leaves a sheet's pages out, or gives
+  `'fit'`, gets as many as its rows need: 45 rows of 20 to a page take 3, and 40 rows with row 20
+  kept with the next take 3 too. A number is that many pages, with a warning when rows are cut off,
+  and pages that are neither are refused. A page count changed by hand makes the sheet differ from
+  its builder.
 - **Builders, in the editor in Chrome.** The pantry with Tins changed opens byte for byte with a
   dialog listing Tins's cell and its tab marked; each built sheet's tab starts with the builder's
   icon and says so in its tooltip, and Notes's has neither; Keep editing, Show differences and Escape open and
@@ -309,6 +317,11 @@ Safari, which is why a stack needs a blank line before it
   asks first, Cancel saves nothing, and Save with the notice saves the file as it is. The pantry in
   sync opens with no dialog, moving a sheet leaves it in sync, a typed count marks it diverged, and
   Ctrl+Z gives back the file.
+- **`sheet.mjs embeds --alt`.** On a copy of the savings plan's page it finds three alt texts that
+  don't say what their pages hold: the stack of Plan, the image of Summary, and one of Plan's page 2
+  alone. `--write --alt` writes each from its page's rows, with row 1 again at the head of a later
+  page, and then `embeds` passes with and without `--alt`. Once a value changes, the three no longer
+  pass.
 - **`sheet.mjs embeds`.** It passes the savings plan's page. In a document of its own it finds a
   stack with too few pages and no `<br clear="all">`, one out of order straight after text, a single
   image of page 1, one inside a line of text, and a view the file lacks, and nothing else: a later
