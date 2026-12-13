@@ -56,3 +56,5 @@ engine version that closed it, and a new item goes at the end.
     `Costs!B4` ([formulas](formulas.md)).
 23. **Open:** Keys to move between sheets, as Excel's Ctrl+Page Up and Ctrl+Page Down, which
     browsers keep for their own tabs.
+24. **Open:** Charts. [Chart sheets](chart-sheets.md) is the design for engine 0.9, in which each
+    chart is a sheet of its own, with its own view, and the engine draws it.

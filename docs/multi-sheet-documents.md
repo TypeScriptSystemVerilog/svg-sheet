@@ -117,6 +117,7 @@ export any other sheet by the `id` of the group that draws it, as `rsvg-convert 
 
 ## Open points
 
-- **Charts on pages.** A chart would be drawn on a page as a sheet is.
+- **Charts on pages.** A chart is a sheet of its own, drawn on a page as a sheet is
+  ([chart sheets](chart-sheets.md), a design for engine 0.9).
 - **Relaxing the rule** if WebKit ever sizes each view by its own frame. The scratch branch
   `scratch/fragment-views` holds a small file that shows the problem, for a WebKit bug report.
