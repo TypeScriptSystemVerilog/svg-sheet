@@ -1,6 +1,6 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.10"` and `data-rows`, the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.11"` and `data-rows`, the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a
 page size, `data-page`, when one is set ([Pages](#pages)). A file can also hold several sheets
 ([Several sheets](#several-sheets)). The file has three parts, in this order, after the title and
@@ -85,6 +85,10 @@ B6 =B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)
   one. A regular border is 1 px wide, on the grid line. A heavy one is 2 px wide: the grid line and
   the pixel above it or left of it, so that it is the same line whichever of the two cells beside
   it draws it.
+- **`data-keep="next"`,** on a cell in column A, keeps the cell's row on the same page as the row
+  below it ([Pages](#pages)). It is a mark on the row, so a row whose column A is empty gets an
+  empty cell for it, as `<text id="A10" x="4" y="235" data-keep="next"></text>`. The engine drops
+  `data-keep` with any other value, or on a cell in another column.
 
 A `<text>` can't draw a background or a border, so the engine writes them as a `<rect>` and
 `<line>` elements at the start of the cell's own line, before its `<text>`. The `data-` attributes
@@ -207,14 +211,18 @@ sheet spans one page, or a whole number of them, all of that size
   line may start the next page. When the next row isn't, the last row that is grows to fill the
   page, below its text and in its background, and the next row starts the next page with the line
   above it. The last page has no page after it, so nothing grows there, and its unused part stays
-  transparent. When the rows fill the last page exactly, the last row gives up a pixel, so that the
+  transparent. A row marked `data-keep="next"` is never the last row on a page: it moves to the next
+  page with the row below it, and a run of marked rows moves with the first unmarked row after them.
+  The mark gives way, and `recalc` and `check` warn, when moving the rows would leave their page with
+  no rows, or when they don't fit on one page together ([keep with next](keep-with-next.md)). When the rows fill the last page exactly, the last row gives up a pixel, so that the
   line under it shows at the page's bottom rather than starting a page that isn't there. A row taller
   than a page is cut where the page ends and goes on at the top of the next. The engine works this
   out each time it writes the file and stores none of it, so an edit above a break moves the breaks
   after it.
 - **Warnings.** `recalc` and `check` warn of a sheet wider than its page, or whose rows run past
-  its last page, which its picture cuts off; of a page that the rows don't reach; and of a row that
-  a page break cuts. None of these is an error.
+  its last page, which its picture cuts off; of a page that the rows don't reach; of a row that a
+  page break cuts; and of a row kept with the next that a break falls after. None of these is an
+  error.
 
 ## Several sheets
 
@@ -351,7 +359,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.10" data-sha256="145a…e2ab"><![CDATA[/*! svg-sheet engine 0.10 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.11" data-sha256="7bd8…9a1f"><![CDATA[/*! svg-sheet engine 0.11 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -365,7 +373,10 @@ column widths, the pages of each sheet, the inputs and the cells. It writes the 
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.10 adds sheets of several pages and a default page of whole rows,
+**Older versions.** Version 0.11 adds `data-keep="next"`, which keeps a row with the next one at
+a page break, and keeps 0.10's base style, so `upgrade` changes a 0.10 sheet's root line and engine
+line. A 0.10 engine drops `data-keep` when it rewrites a file, and breaks its pages without it.
+Version 0.10 adds sheets of several pages and a default page of whole rows,
 801 × 440, and keeps 0.9's base style, so `upgrade` changes a 0.9 sheet's root line and engine
 line. In a 0.9 sheet whose rows fill a page of whole rows exactly, the last row also gives up a
 pixel, which moves the lines under it. A 0.9 engine reads a sheet of several pages as a sheet of

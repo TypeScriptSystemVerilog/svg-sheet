@@ -1,6 +1,6 @@
-# Keep with next: design draft
+# Keep with next
 
-Status: draft for review, for engine 0.11. It builds on [pages per sheet](pages-per-sheet.md).
+Status: built in engine 0.11. It builds on [pages per sheet](pages-per-sheet.md).
 
 ## Goal
 
@@ -15,14 +15,23 @@ is never the last row on a page, unless the rows it is kept with can't fit on on
 
 ## An example
 
-A list of expenses grouped by category, on pages of 10 rows. Row 1 holds the column heads, and rows
-2, 6 and 10 the labels Home, Travel and Food.
+[grouped-expenses.sheet.svg](../examples/grouped-expenses.sheet.svg) lists monthly expenses under
+the labels Home, Transport, Food, Health and Leisure, and the sub-labels Travel and Hobbies under
+Leisure, on pages of 20 rows. Every label row is marked.
 
-| Row | 0.10 | With row 10 marked |
+| Row | 0.10, without the marks | 0.11, with them |
 | --- | --- | --- |
-| 1 to 9 | Page 1 | Page 1. Row 9 grows by one row's height, to fill the page. |
-| 10, "Food" | Last row of page 1 | First row of page 2 |
-| 11 to 14, the food items | Page 2 | Page 2 |
+| 19, the last item under Transport | Page 1 | Page 1, grown by one row's height to fill the page |
+| 20, Food | The last row of page 1 | The first row of page 2 |
+| 37, the last item under Health | Page 2 | Page 2, grown by two rows' height |
+| 38 and 39, Leisure and Travel | Page 2, with Travel its last row | Page 3, with the row after them |
+
+The stack of its pages:
+
+<img align="left" src="../examples/grouped-expenses.sheet.svg#Expenses" alt="Expenses, page 1 of 3: the labels Home and Transport and their items, then the space left on the page.">
+<img align="left" src="../examples/grouped-expenses.sheet.svg#Expenses.2" alt="Expenses, page 2 of 3: the label Food and its items, then Health and its items.">
+<img align="left" src="../examples/grouped-expenses.sheet.svg#Expenses.3" alt="Expenses, page 3 of 3: the label Leisure, the sub-labels Travel and Hobbies and their items, and the total, 3,537 a month and 42,444 a year.">
+<br clear="all">
 
 ## The rule
 
@@ -66,16 +75,19 @@ A list of expenses grouped by category, on pages of 10 rows. Row 1 holds the col
 
 ## Tests
 
-- In a generic example of grouped rows, a break that would fall after a marked label moves the label
-  to the next page, and the row above it grows to fill the page. A chain of two marked rows moves
-  with the row after them.
-- When the marked rows and the row after them can't fit on one page, or would leave a page empty,
-  the break falls as in 0.10, and `recalc` warns.
-- An unmarked file lays out exactly as it does in 0.10.
-- In the editor, Format > Keep with next row marks and clears the selected rows, Ctrl+Z undoes it,
-  fill doesn't copy the mark, and inserting a row above a marked row moves the mark.
+- In the example, Food starts page 2 and the row above it grows to fill page 1; Leisure and Travel,
+  a run of two marked rows, start page 3 with the row after them.
+- Without the marks, the same sheet lays out exactly as in 0.10, and every earlier example is
+  unchanged but for its root line and engine line.
+- When every row of a page is marked, or the marked rows and the row after them don't fit on one
+  page, the mark gives way, and `recalc` warns. `data-keep` on a cell outside column A, or with
+  another value, is dropped.
+- In the editor, Format > Keep with next row is ticked on a marked row, marks a row and clears a
+  mark, and the row moves in the editor as in the file. Fill copies a label but not its mark, and
+  leaves the mark of a row it fills. A row inserted above a marked row moves the mark with it, and
+  Clear formatting clears it. Ctrl+Z gives back the file byte for byte.
 - In Chrome, Firefox and WebKit, each page of the example comes out pixel for pixel as that part of
-  the sheet drawn as one picture, as the 0.10 tests check.
+  the sheet drawn as one picture, and its stack has no gap, as the 0.10 tests check.
 
 ## Dropped options
 

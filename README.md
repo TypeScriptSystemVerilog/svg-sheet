@@ -27,7 +27,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.10. It is young: the file format may still change between versions, but every
+This is version 0.11. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 
@@ -117,6 +117,7 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [monthly-sales.sheet.svg](examples/monthly-sales.sheet.svg) | A table and two charts drawn from it, each a sheet of its own: Channels, a column chart of `Sales.A1_C13`, and Trend, a line chart of `Sales.A1_D13` with its legend at the bottom. Channels is shown below through its view. |
 | [stopping-distance.sheet.svg](examples/stopping-distance.sheet.svg) | Curves made by formulas from two inputs, a reaction time and a deceleration, and a scatter chart of them with lines, on a sheet of its own. Its chart block was written by hand without saying how the series run or which cells are labels; `recalc` worked those out and wrote them in. |
 | [savings-plan.sheet.svg](examples/savings-plan.sheet.svg) | A sheet that spans three pages: Plan lists 48 months of deposits, interest and balance, from inputs on a second sheet, Summary. A note on two lines makes one row taller, so the last row on page 2 grows to fill the page. [savings-plan.md](examples/savings-plan.md) is a markdown document that shows Summary as one image and Plan as a stack of its three pages. |
+| [grouped-expenses.sheet.svg](examples/grouped-expenses.sheet.svg) | Expenses under bold group labels, over three pages. Each label row is marked to keep with the row below it, so no page ends on a label: Food moves to page 2, and Leisure with its sub-label Travel to page 3. [Keep with next](docs/keep-with-next.md) shows it as a stack. |
 | [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 440. Download it to start a sheet of your own. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
@@ -168,7 +169,8 @@ Safari, views of different sizes come out at the wrong scale.
 **A sheet of several pages** has a view for each page: `#Plan` for the first, then `#Plan.2`,
 `#Plan.3` and so on. Embed it as a stack: an `<img align="left">` for each page, each on its own
 line, after a blank line, then `<br clear="all">` and another blank line. The pages then read as one
-table, with no gap between them, on GitHub and in Safari too.
+table, with no gap between them, on GitHub and in Safari too. Format > Keep with next row keeps a
+row, such as a group's label, on the same page as the row below it.
 
 ```html
 <img align="left" src="examples/savings-plan.sheet.svg#Plan" alt="Plan, page 1 of 3">
@@ -266,7 +268,7 @@ explains what opening a sheet can do.
 [docs/](docs/README.md) holds the detail: [the file format](docs/file-format.md),
 [formulas](docs/formulas.md), [editing in a browser](docs/editing.md),
 [how formulas run](docs/security.md), [documents with several sheets](docs/multi-sheet-documents.md),
-[chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md),
+[chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md), [keep with next](docs/keep-with-next.md),
 [what was verified](docs/verification.md) and [open items](docs/open-items.md).
 
 ## License

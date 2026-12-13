@@ -21,8 +21,8 @@ engine version that closed it, and a new item goes at the end.
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([editing](editing.md)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 84.5 KB to every file; each example is 88 to 103 KB in all, and the
-    savings plan, with 50 rows of formulas, 128 KB. A
+10. **Open:** The engine adds 86.0 KB to every file; each example is 90 to 112 KB in all, and the
+    savings plan, with 50 rows of formulas, 130 KB. A
     minifier that renames identifiers would roughly halve that. A file with several sheets carries
     the engine once for all of them.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
@@ -67,3 +67,6 @@ engine version that closed it, and a new item goes at the end.
     `sheet.mjs embeds` checks ([pages per sheet](pages-per-sheet.md)).
 27. **Open:** In Safari, images of a sheet's pages that are not floats come out cut off partway down
     the second page ([pages per sheet](pages-per-sheet.md#open-points)). A stack doesn't use them.
+28. **Closed (2026-12-13, engine 0.11):** A page could end on a group's label row, with the rows
+    it names on the next page. A row can now be kept with the next
+    ([keep with next](keep-with-next.md)).

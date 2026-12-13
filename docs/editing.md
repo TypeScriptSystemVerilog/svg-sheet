@@ -68,7 +68,7 @@ on a border edge counts as two clicks on the edge.
 | Edit | Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Fill ▸ Down (Ctrl+D) or Right (Ctrl+R), Clear contents (Delete), Delete rows, Delete columns. |
 | View | Expand formula bar (Ctrl+Shift+U), and Image view ▸ Show cell row/column headings and Show cell grid (below). |
 | Insert | Rows above, Rows below, Columns left, Columns right, Chart ([Charts](#charts)). |
-| Format | Bold (Ctrl+B) and Italic (Ctrl+I), which toggle; Font size ▸, from 9 to 36 px; Text colour ▸, from seven swatches with black first, Automatic or a colour picker; Fill colour ▸, from twelve swatches in two rows (nine soft colours, white, and yellow and green for highlighting), No fill or a colour picker; Alignment ▸ General, Left, Centre or Right; Number ▸ the number formats; Borders ▸ (below); Fit column width; Clear formatting (Ctrl+\\). |
+| Format | Bold (Ctrl+B) and Italic (Ctrl+I), which toggle; Font size ▸, from 9 to 36 px; Text colour ▸, from seven swatches with black first, Automatic or a colour picker; Fill colour ▸, from twelve swatches in two rows (nine soft colours, white, and yellow and green for highlighting), No fill or a colour picker; Alignment ▸ General, Left, Centre or Right; Number ▸ the number formats; Borders ▸ (below); Fit column width; Keep with next row; Clear formatting (Ctrl+\\). |
 | Sheet | Insert sheet, Rename sheet…, Delete sheet, Move sheet left, Move sheet right ([Sheets](#sheets)). |
 
 - **Inserting or deleting** acts on as many rows or columns as are selected, and moves the
@@ -79,7 +79,12 @@ on a border edge counts as two clicks on the edge.
 - **A font size** above 13 px makes the row taller ([the file format](file-format.md)). **General**
   alignment puts numbers on the right and text on the left.
 - **Clear formatting** takes off a cell's class, style, number format, alignment, fill and
-  borders, and leaves its input.
+  borders, and a row's mark to keep it with the next, and leaves its input.
+- **Keep with next row** marks each row of the selection to stay on the same page as the row below
+  it, or clears the mark when every row of the selection has it, and is ticked then. A marked row
+  has a small mark beside its number, which the picture doesn't show. At a page break a marked row
+  moves to the next page with the row below it ([keep with next](keep-with-next.md)). Fill doesn't
+  copy the mark, and inserting or deleting rows moves it with its row.
 - **On a Mac,** the keys use ⌘ in place of Ctrl, and Redo is ⇧⌘Z. Ctrl+Shift+Z is Redo too.
 
 **Borders.** Format > Borders draws the selection as 2 × 2 cells, and each of the six lines of

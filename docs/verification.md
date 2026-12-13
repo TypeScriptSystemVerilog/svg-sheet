@@ -27,7 +27,11 @@ charts, and its engine line. The two chart examples were also inspected by eye, 
 example's file under 0.10 differs from its file under 0.9 only in its root line and its engine line;
 the blank sheet also takes the new default page, 801 × 440, which its 20 rows fill exactly, so its
 last row gives up a pixel and its last grid line moves up one. The savings plan example
-was also inspected by eye, in Chrome, through `<img>` and in the editor.
+was also inspected by eye, in Chrome, through `<img>` and in the editor. Version 0.11, which keeps a
+marked row with the next at a page break, was checked on 2026-12-13 with the same browsers and
+tools, where `test.mjs` passed every check below. Each earlier example's file under 0.11 differs from
+its file under 0.10 only in its root line and its engine line. The grouped expenses example was also
+inspected by eye, in Chrome, through `<img>`.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -59,7 +63,7 @@ of the first marker of each line, which must be the series' colour, and the page
 plot. WebKit shows `#Channels` on each of its three loads, with the same points.
 
 **Pages of a sheet through `<img>`.** In Chrome, Firefox and WebKit, `test.mjs` shows each page of
-the savings plan's Plan through `<img>`, by its view, `#Plan`, `#Plan.2` and `#Plan.3`, on a magenta
+the savings plan's Plan, and of the grouped expenses, through `<img>`, by its view, `#Plan`, `#Plan.2` and `#Plan.3`, on a magenta
 page. Each is 801 × 440 and identical, pixel for pixel, to the same part of the sheet drawn as one
 picture of all three pages. As a markdown stack, under the rules GitHub's stylesheet has for
 images, the three follow one another with no gap, and the text after them starts below them.
@@ -95,7 +99,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 326 of its checks:
+**`test.mjs`** passes all 342 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -103,14 +107,14 @@ Safari, which is why a stack needs a blank line before it
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.10 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.11 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.10, changing only its root line, its base style line, its engine line and the lines of the cells
+  moves each to 0.11, changing only its root line, its base style line, its engine line and the lines of the cells
   whose text it cuts off. A 0.4, a 0.5, a 0.6, a 0.7 and a 0.8 sheet each recalculate with their
   own engine and pass `check`, and `upgrade` changes only their root line, base style line and
-  engine line; a 0.9 sheet's base style line stays too. The budget's 0.2 to 0.9 forms upgrade to
-  today's budget, without its page, byte for byte.
+  engine line; a 0.9 or 0.10 sheet's base style line stays too. The budget's 0.2 to 0.10 forms
+  upgrade to today's budget, without its page, byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -271,6 +275,16 @@ Safari, which is why a stack needs a blank line before it
   root is written in the multi-sheet form, a row of 30 lines is cut at the break and warned of, and
   `check` passes. With the headings, the letters take a row of page 1, and each later page holds 21
   rows. A chart sheet of two pages has a view for each, and its chart fills both.
+- **Keep with next, on the command line.** In the grouped expenses, Food starts page 2 and the row
+  above it grows to fill page 1, and Leisure and Travel, two marked rows in a run, start page 3 with
+  the row after them. Without the marks the rows fall as in 0.10. When every row of a page is marked,
+  or rows 5 to 20 are marked above a row of 10 lines, the mark gives way and `recalc` warns, and
+  `check` passes. `data-keep` outside column A, or with another value, is dropped.
+- **Keep with next, in the editor in Chrome,** in the grouped expenses: the example opens byte for
+  byte with a mark beside each label row's number; Format > Keep with next row is ticked on a label
+  and not on an item, marks an item, which then moves with the label, and clears a label's mark; fill
+  copies a label but not its mark and leaves the mark of a row it fills; a row inserted above a
+  label moves its mark, Clear formatting clears it, and Ctrl+Z gives back the file byte for byte.
 - **`sheet.mjs embeds`.** It passes the savings plan's page. In a document of its own it finds a
   stack with too few pages and no `<br clear="all">`, one out of order straight after text, a single
   image of page 1, one inside a line of text, and a view the file lacks, and nothing else: a later
