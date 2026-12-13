@@ -47,6 +47,16 @@ the same one the static-view tests use; opened there, the engine didn't run. **D
 saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
 recalculated it.
 
+**Several sheets on GitHub.** On 2026-12-12, with the branch that adds 0.7 pushed to github.com,
+headless Chrome 158, Firefox 161 and WebKit 27.2 loaded the README, both on its own page and on
+the branch's front page. GitHub kept each image's `#Length`, `#Weight` or `#Temperature` in its
+source. Each browser was started three times: twice for three loads of the README's page, and once
+for two loads of the front page. On every load each of the three images was 320 × 150, and, with
+magenta behind it, identical pixel for pixel to the same view drawn from a local copy of the file
+by the same browser. Firefox drew the Temperature image one pixel lower than its box reports, so it
+matches only with that offset. GitHub's page for the file showed the first sheet, Length, at
+320 × 150 with transparent padding, in Chrome and in WebKit.
+
 **`test.mjs`** passes all 239 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes

@@ -79,6 +79,10 @@ macOS and in Firefox and Chrome on Linux:
 VS Code's markdown preview, which runs on Chromium on every platform, showed every form as Chrome
 does, checked by eye in December 2026.
 
+Engine 0.7 was measured the same way once it was built: on github.com, the README's three embeds of
+the conversions example came out at the page's size and pixel for pixel as the same views drawn
+locally, on every load in all three browsers ([verification](verification.md)).
+
 Cropping the image in markdown, with `<div style="overflow: hidden">`, isn't possible on GitHub,
 which removes `style` attributes from `<div>` and `<td>`.
 
