@@ -187,7 +187,7 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   - Export CSV exports the sheet shown as `units-Weight.csv` for `units.sheet.svg`;
   - with no page set, Page setup… shows the size of the picture, 585 × 265 for the budget;
   - inserting a sheet into a file of one with no page turns it into a file of two on default
-    pages, 801 × 441, which passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for
+    pages, 801 × 441, which the new sheet's 10 columns and 20 rows fill, and which passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for
     byte; renaming the only sheet writes it in the multi-sheet form, with its view.
 - **Formulas that name another sheet, in the editor in Chrome,** in the trip budget:
   - typing into Travel recalculates Summary;

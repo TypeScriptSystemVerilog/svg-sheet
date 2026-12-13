@@ -113,8 +113,8 @@ together.
 
 - **A click on a tab** shows that sheet. Each sheet keeps its selection while another is shown.
 - **+ or Sheet > Insert sheet** adds a sheet after the one shown, named Sheet1, Sheet2 and so on,
-  and shows it. A file's second sheet gives it the default page if it had none: 10 columns of the
-  default width and 20 rows, 801 × 441 px.
+  and shows it. The new sheet has 10 columns of the default width and 20 rows, which fill the
+  default page, 801 × 441 px. A file's second sheet gives it the default page if it had none.
 - **A double click on a tab, or Sheet > Rename sheet…,** turns the tab into a box for its name.
   Enter keeps the new name and Escape drops it. A name is a letter, then up to 30 letters, digits
   or `_`, that means nothing else in a formula: not a cell such as `Q1`, a function such as `SUM`,

@@ -924,11 +924,11 @@
   }
   // Sheet1, Sheet2 and so on: the first such name no sheet has.
   const freeName = () => { let n = 1; while (doc.sheets.some(sh => sh.name === 'Sheet' + n)) n++; return 'Sheet' + n; };
-  // A new sheet goes after the one being edited. A document's second sheet gives it a page, if it
-  // had none, since every sheet then needs one.
+  // A new sheet goes after the one being edited, with 10 columns and 20 rows, which fill the default
+  // page. A document's second sheet gives it a page, if it had none, since every sheet then needs one.
   function insertSheet() {
     if (editing) endEdit(true, 0, 0);
-    const sh = { name: freeName(), rows: 20, widths: Array(8).fill(WIDTH), cells: {} }, at = doc.sheets.indexOf(model) + 1;
+    const sh = { name: freeName(), rows: 20, widths: Array(10).fill(WIDTH), cells: {} }, at = doc.sheets.indexOf(model) + 1;
     sels.set(model, { ...sel });
     return change(() => { doc.sheets.splice(at, 0, sh); if (!doc.page) doc.page = defaultPage(doc); model = sh; sel = A1(); });
   }

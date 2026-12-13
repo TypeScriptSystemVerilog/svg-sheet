@@ -1061,9 +1061,11 @@ console.log('# several sheets in Chrome');
     await d.menu('Sheet', 'Insert sheet');
     const two = await text(), twoFile = path.join(tmp, 'two.sheet.svg');
     fs.writeFileSync(twoFile, two);
-    ok('inserting a sheet into a file with one turns it into a document of two, Sheet1 and Sheet2, on default pages of 10 columns and 20 rows, 801 x 441, which passes check',
+    const newCols = [...two.matchAll(/<svg class="ss-col" id="Sheet2\.col-([A-Z]+)"/g)].map(m => m[1]).join('');
+    ok('inserting a sheet into a file with one turns it into a document of two, Sheet1 and Sheet2, on default pages of 10 columns and 20 rows, 801 x 441, which the new sheet\'s 10 columns and 20 rows fill; it passes check',
        two.split('\n')[1].includes(' data-page="801x441" width="801" height="441" viewBox="31 21 801 441"') && two.includes('<view id="Sheet1"') &&
-       two.includes('<view id="Sheet2"') && two.includes('<text id="Sheet1.A1"') && cli('check', twoFile).status === 0, two.split('\n')[1]);
+       two.includes('<view id="Sheet2"') && two.includes('<text id="Sheet1.A1"') && newCols === 'ABCDEFGHIJ' && two.includes('<svg class="ss-sheet" data-name="Sheet2" data-rows="20"') &&
+       cli('check', twoFile).status === 0, two.split('\n')[1] + ' ' + newCols);
     await d.menu('Sheet', 'Delete sheet');
     const back = await text();
     await d.menu('File', 'Page setup…');
