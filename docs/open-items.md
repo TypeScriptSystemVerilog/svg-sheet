@@ -14,14 +14,14 @@ engine version that closed it, and a new item goes at the end.
    ([editing](editing.md)).
 5. **Open:** A preview of the image view while editing. The editor always shows the headings and
    the grid, so to see the picture, open the saved file through `<img>` or render it.
-6. **Open:** Named cells. Version 0.7 has only A1 references.
+6. **Open:** Named cells. Version 0.8 has only A1 references, on a formula's own sheet or another.
 7. **Open:** Whether to accept Excel's `D4:D8` for ranges by rewriting it before evaluation. It
    clashes with JavaScript's `? :`, which is why ranges are written `D4_D8`.
 8. **Closed (2026-12-11, engine 0.6):** Italic, font size, text colour and alignment were a
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([editing](editing.md)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 60.9 KB to every file; each example is 64 to 78 KB in all. A
+10. **Open:** The engine adds 63.6 KB to every file; each example is 67 to 81 KB in all. A
     minifier that renames identifiers would roughly halve that. A file with several sheets carries
     the engine once for all of them.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
@@ -51,7 +51,8 @@ engine version that closed it, and a new item goes at the end.
 21. **Closed (2026-12-12, engine 0.7):** Export CSV named its file `budget.sheet.csv` for
     `budget.sheet.svg`. Engine 0.7 names it `budget.csv`, and `report-Costs.csv` for the sheet
     Costs of a file with several ([editing](editing.md)).
-22. **Open:** Formulas that refer to another sheet's cells, as Excel's `Costs!B4`. Each sheet
-    calculates on its own ([Documents with several sheets](multi-sheet-documents.md)).
+22. **Closed (2026-12-13, engine 0.8):** Formulas that refer to another sheet's cells. A formula
+    names them as `Costs.B4` and `Costs.B4_B8`, which are JavaScript, where Excel writes
+    `Costs!B4` ([formulas](formulas.md)).
 23. **Open:** Keys to move between sheets, as Excel's Ctrl+Page Up and Ctrl+Page Down, which
     browsers keep for their own tabs.

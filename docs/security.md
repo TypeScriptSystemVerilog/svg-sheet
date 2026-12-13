@@ -9,8 +9,9 @@ default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:
 
 The iframe starts a worker, which inherits that policy, and the formulas run in the worker. There
 they have no DOM and can't navigate. A worker has no WebRTC or `sendBeacon`, and the policy refuses
-fetch, XHR, WebSocket, EventSource and `importScripts`. If a recalculation takes longer than 3 s,
-the iframe replaces the worker, and every formula shows `#TIMEOUT` until the slow one is fixed.
+fetch, XHR, WebSocket, EventSource and `importScripts`. Every sheet of a file is recalculated in
+one job, since a formula can use another sheet's cells. If that takes longer than 3 s, the iframe
+replaces the worker, and every formula on every sheet shows `#TIMEOUT` until the slow one is fixed.
 
 **On the command line.** Nothing evaluates a formula in Node: no `eval`, `new Function` or
 `node:vm`. `sheet.mjs` starts headless Chrome with no network. A dead proxy takes every request,

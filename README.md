@@ -25,7 +25,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.7. It is young: the file format may still change between versions, but every
+This is version 0.8. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 
@@ -111,6 +111,7 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [test-scores.sheet.svg](examples/test-scores.sheet.svg) | A row filled down and a column filled right, `AVERAGE`, `MAX` and `MIN`, a grade picked with a chain of `? :`, a range used as a JavaScript array (`.filter`, `.indexOf`, `.map`), and a text result that spills into empty cells. |
 | [formula-tour.sheet.svg](examples/formula-tour.sheet.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, line breaks in text and in a formula's value, and each error value. Its picture shows the headings, so you can find the cells its formulas name. |
 | [conversions.sheet.svg](examples/conversions.sheet.svg) | Three sheets in one file, Length, Weight and Temperature, on pages of one size, 320 × 150. Each is shown below on its own, through its named view. |
+| [trip-budget.sheet.svg](examples/trip-budget.sheet.svg) | Formulas that name another sheet's cells: Summary adds up Travel and Stay with `=Travel.D5`, `=Stay.D4` and `=MAX(Travel.D2_D4, Stay.D2_D3)`, and finds the cost per night with `=B4 / Stay.B2`. Its three sheets share a 321 × 133 page, and Summary is shown below through its view. |
 | [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 441. Download it to start a sheet of your own. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
@@ -118,6 +119,8 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 [![Eight students' marks in three tests, with each student's average and grade, then the class average, highest, lowest and number of passes for each test, the top student, Ada, and the count of each grade.](examples/test-scores.sheet.svg)](examples/test-scores.sheet.svg)
 
 [![A tour of formulas: column A says what each row shows, column B shows the formula as text and column C its result, from =SUM(D4_H4) giving 14, through a two-line row, to the error values #ERR, #CYCLE, #NUM, #VALUE and #REF.](examples/formula-tour.sheet.svg)](examples/formula-tour.sheet.svg)
+
+[![A trip's summary: travel costs 1,088 and the stay 975, 53% and 47% of a total of 2,063, which is 412.60 a night, and the largest single item is 840. Each figure is a formula that names cells on the sheets Travel and Stay.](examples/trip-budget.sheet.svg#Summary)](examples/trip-budget.sheet.svg)
 
 ## Embedding in markdown
 
@@ -180,7 +183,8 @@ A formula is `=` followed by one JavaScript expression. `B3` is the value of cel
 is the array of D4 to D8; a range can't be written `D4:D8`, which isn't JavaScript. `SUM`,
 `AVERAGE`, `ROUND`, `IF` and the other common functions work as in Excel, and the rest of
 JavaScript is there too. A `$` keeps a column or a row in place when a formula is filled. A formula
-sees only the cells of its own sheet.
+names another sheet's cells by the sheet's name and a dot: `Costs.B4`, and `Costs.B4_B8` for a
+range.
 [Formulas](docs/formulas.md) has the details, including the error values and how references move.
 
 ## Commands

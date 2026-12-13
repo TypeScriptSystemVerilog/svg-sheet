@@ -72,7 +72,8 @@ on a border edge counts as two clicks on the edge.
 | Sheet | Insert sheet, Rename sheet…, Delete sheet, Move sheet left, Move sheet right ([Sheets](#sheets)). |
 
 - **Inserting or deleting** acts on as many rows or columns as are selected, and moves the
-  references in every formula to match.
+  references in every formula to match, including those on other sheets that name this one, as
+  `Costs.B4`.
 - **A tick** marks Bold or Italic when every selected cell has it, and the selected cell's font
   size, alignment and number format. Each item shows its key, if it has one.
 - **A font size** above 13 px makes the row taller ([the file format](file-format.md)). **General**
@@ -106,19 +107,24 @@ the selection; a line between selected cells goes to the cells on both sides of 
 ## Sheets
 
 A file can hold several sheets. Each has a tab above the column letters, and the sheet shown is the
-one its tab marks. Each sheet has its own cells, columns and rows, and calculates on its own: a
-formula sees only the cells of its own sheet.
+one its tab marks. Each sheet has its own cells, columns and rows. A formula can name another
+sheet's cells, as `Costs.B4` ([formulas](formulas.md)), so the sheets are calculated
+together.
 
 - **A click on a tab** shows that sheet. Each sheet keeps its selection while another is shown.
 - **+ or Sheet > Insert sheet** adds a sheet after the one shown, named Sheet1, Sheet2 and so on,
   and shows it. A file's second sheet gives it the default page if it had none: 10 columns of the
   default width and 20 rows, 801 × 441 px.
 - **A double click on a tab, or Sheet > Rename sheet…,** turns the tab into a box for its name.
-  Enter keeps the new name and Escape drops it. A name is a letter, then up to 30 letters, digits,
-  `-` or `_`, and no two sheets share one; the status line says why a name is refused. The name is
-  the sheet's view in an image's URL, as in `report.sheet.svg#Costs`, so renaming a sheet means
-  updating the embeds that use it.
+  Enter keeps the new name and Escape drops it. A name is a letter, then up to 30 letters, digits
+  or `_`, that means nothing else in a formula: not a cell such as `Q1`, a function such as `SUM`,
+  or a JavaScript word such as `Math` ([formulas](formulas.md)). No two sheets share
+  one, and the status line says why a name is refused. Every formula that names the sheet follows
+  the new name, as `Costs.B4` becomes `Budget.B4`. The name is also the sheet's view in an image's
+  URL, as in `report.sheet.svg#Costs`, so renaming a sheet means updating the embeds that use it.
 - **Sheet > Delete sheet** deletes the sheet shown, and shows the next. A file keeps at least one.
+  A formula on another sheet that named it gets `REF_ERROR` in its name's place, as in
+  `REF_ERROR.B4`, so it shows `#REF`.
 - **Sheet > Move sheet left and right** move the sheet shown among the tabs, which is also the order
   of the sheets in the file.
 
