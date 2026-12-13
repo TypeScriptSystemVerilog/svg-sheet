@@ -1,6 +1,7 @@
 # Documents with several sheets
 
-Status: built in engine 0.7, and formulas that name another sheet's cells in engine 0.8.
+Status: built in engine 0.7, formulas that name another sheet's cells in engine 0.8, and chart
+sheets in engine 0.9.
 [The file format](file-format.md#several-sheets) describes the lines, [editing](editing.md#sheets)
 the tabs and menus, and [formulas](formulas.md) the references between sheets. This document says
 why it works as it does.
@@ -111,12 +112,13 @@ export any other sheet by the `id` of the group that draws it, as `rsvg-convert 
   sheet's name must mean nothing else in a formula: no `-`, and no cell, function or JavaScript
   word. The editor refuses those names. A file that has one still opens, but no formula can name
   that sheet, and `check` warns of it.
+- **A chart is a sheet of its own,** drawn on a page as a sheet is, with its own view (engine
+  0.9, [chart sheets](chart-sheets.md)). A chart is never drawn over a sheet of cells.
 - **Every sheet of a file is calculated in one job,** so a loop through several sheets is
   `#CYCLE`, and the 3 s limit covers the whole file. References to a sheet move when its rows and
   columns do, follow it when it is renamed, and become `#REF` when it is deleted, as in Excel.
 
 ## Open points
 
-- **Charts on pages.** A chart would be drawn on a page as a sheet is.
 - **Relaxing the rule** if WebKit ever sizes each view by its own frame. The scratch branch
   `scratch/fragment-views` holds a small file that shows the problem, for a WebKit bug report.

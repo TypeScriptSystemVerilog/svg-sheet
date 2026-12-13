@@ -21,7 +21,7 @@ engine version that closed it, and a new item goes at the end.
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([editing](editing.md)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 63.6 KB to every file; each example is 67 to 81 KB in all. A
+10. **Open:** The engine adds 81.6 KB to every file; each example is 85 to 100 KB in all. A
     minifier that renames identifiers would roughly halve that. A file with several sheets carries
     the engine once for all of them.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
@@ -56,3 +56,7 @@ engine version that closed it, and a new item goes at the end.
     `Costs!B4` ([formulas](formulas.md)).
 23. **Open:** Keys to move between sheets, as Excel's Ctrl+Page Up and Ctrl+Page Down, which
     browsers keep for their own tabs.
+24. **Closed (2026-12-13, engine 0.9):** Charts. Each chart is a sheet of its own, with its own
+    view, which the engine draws: column, line and scatter ([chart sheets](chart-sheets.md)).
+25. **Open:** Charts in dark mode, labels on a chart's points or columns, and a tooltip in the
+    editor ([chart sheets](chart-sheets.md#open-points)).

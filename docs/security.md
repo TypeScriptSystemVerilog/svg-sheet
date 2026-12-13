@@ -12,6 +12,7 @@ they have no DOM and can't navigate. A worker has no WebRTC or `sendBeacon`, and
 fetch, XHR, WebSocket, EventSource and `importScripts`. Every sheet of a file is recalculated in
 one job, since a formula can use another sheet's cells. If that takes longer than 3 s, the iframe
 replaces the worker, and every formula on every sheet shows `#TIMEOUT` until the slow one is fixed.
+A chart runs no formula of its own: the engine draws it from the values the sandbox returned.
 
 **On the command line.** Nothing evaluates a formula in Node: no `eval`, `new Function` or
 `node:vm`. `sheet.mjs` starts headless Chrome with no network. A dead proxy takes every request,

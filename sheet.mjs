@@ -55,7 +55,7 @@ function release(version) {
 // stays in, and the comparison with the canonical form catches what the scans miss. A document with
 // several sheets has a table and an inputs block for each, marked with the sheet's data-name.
 function withoutBlocks(text) {
-  const block = /\n<metadata class="ss-(table|inputs)"(?: data-name="[A-Za-z][A-Za-z0-9_-]*")?><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>(?=\n)/g;
+  const block = /\n<metadata class="ss-(table|inputs|chart)"(?: data-name="[A-Za-z][A-Za-z0-9_-]*")?><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>(?=\n)/g;
   return text.replace(block, (m, kind, body) => body.split(']]]]><![CDATA[>').join('').includes(']]>') ? m : '');
 }
 

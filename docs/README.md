@@ -10,6 +10,7 @@ detail:
 | [Editing in a browser](editing.md) | Every menu item and key of the editor. |
 | [How formulas run](security.md) | The sandbox, the command line's browser, and what opening a sheet can do. |
 | [Documents with several sheets](multi-sheet-documents.md) | The design of multi-sheet documents, and why every page has one size. |
+| [Chart sheets](chart-sheets.md) | Charts, each a sheet of its own: making them, their settings, how they are drawn, and why. |
 | [What was verified](verification.md) | What the tests check, in which browsers, and what isn't verified. |
 | [Open items](open-items.md) | What is missing or could be better. |
 

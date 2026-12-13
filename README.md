@@ -6,8 +6,9 @@ a strict content security policy, and in converters such as librsvg. When you op
 disk in Chrome, Edge or Firefox, an engine embedded in the file recalculates it and lets you edit
 it. You can type into cells, insert and delete rows and columns, resize columns, fill formulas down
 and across, set fonts, colours, number formats and borders, copy and paste with Excel, save, and
-export CSV. A file can also hold several sheets, as tabs, and a markdown document can show each as
-its own image ([Embedding in markdown](#embedding-in-markdown)).
+export CSV. A file can also hold several sheets, as tabs, and charts drawn from them, each a sheet
+of its own, and a markdown document can show each as its own image
+([Embedding in markdown](#embedding-in-markdown)).
 Formulas are plain JavaScript expressions. Read as text, the file opens with a markdown table of
 the values as shown and then the formulas, so a person or an AI agent can read the sheet without the
 markup that draws it. The file keeps one cell per line, so a diff shows the cells that changed, and
@@ -25,7 +26,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.8. It is young: the file format may still change between versions, but every
+This is version 0.9. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 
@@ -112,6 +113,8 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [formula-tour.sheet.svg](examples/formula-tour.sheet.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, line breaks in text and in a formula's value, and each error value. Its picture shows the headings, so you can find the cells its formulas name. |
 | [conversions.sheet.svg](examples/conversions.sheet.svg) | Three sheets in one file, Length, Weight and Temperature, on pages of one size, 320 × 150. Each is shown below on its own, through its named view. |
 | [trip-budget.sheet.svg](examples/trip-budget.sheet.svg) | Formulas that name another sheet's cells: Summary adds up Travel and Stay with `=Travel.D5`, `=Stay.D4` and `=MAX(Travel.D2_D4, Stay.D2_D3)`, and finds the cost per night with `=B4 / Stay.B2`. Its three sheets share a 321 × 133 page, and Summary is shown below through its view. |
+| [monthly-sales.sheet.svg](examples/monthly-sales.sheet.svg) | A table and two charts drawn from it, each a sheet of its own: Channels, a column chart of `Sales.A1_C13`, and Trend, a line chart of `Sales.A1_D13` with its legend at the bottom. Channels is shown below through its view. |
+| [stopping-distance.sheet.svg](examples/stopping-distance.sheet.svg) | Curves made by formulas from two inputs, a reaction time and a deceleration, and a scatter chart of them with lines, on a sheet of its own. Its chart block was written by hand without saying how the series run or which cells are labels; `recalc` worked those out and wrote them in. |
 | [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 441. Download it to start a sheet of your own. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
@@ -121,6 +124,10 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 [![A tour of formulas: column A says what each row shows, column B shows the formula as text and column C its result, from =SUM(D4_H4) giving 14, through a two-line row, to the error values #ERR, #CYCLE, #NUM, #VALUE and #REF.](examples/formula-tour.sheet.svg)](examples/formula-tour.sheet.svg)
 
 [![A trip's summary: travel costs 1,088 and the stay 975, 53% and 47% of a total of 2,063, which is 412.60 a night, and the largest single item is 840. Each figure is a formula that names cells on the sheets Travel and Stay.](examples/trip-budget.sheet.svg#Summary)](examples/trip-budget.sheet.svg)
+
+[![A column chart of sales by channel, month by month: online sales rise from 42 in January to 104 in December, and store sales from 80 to 121, the store ahead in every month.](examples/monthly-sales.sheet.svg#Channels)](examples/monthly-sales.sheet.svg)
+
+[![A scatter chart of stopping distance against speed, from 10 to 130 km/h: the reaction distance grows in a straight line to 54 m, the braking distance in a curve to 93 m, and the total to 147 m.](examples/stopping-distance.sheet.svg#Chart)](examples/stopping-distance.sheet.svg)
 
 ## Embedding in markdown
 
@@ -172,6 +179,9 @@ cell's name, the formula bar and a status line.
   alignment, number formats, borders, and inserting, renaming and deleting sheets.
 - **The tabs** above the column letters show the file's sheets. Click a tab to show its sheet,
   double-click it to rename it, and click + to insert a sheet.
+- **Insert > Chart** makes a chart of the selection on a sheet of its own: column, line or
+  scatter. A form above the chart sets its data, titles, axes and legend
+  ([chart sheets](docs/chart-sheets.md)).
 - **Save** with Ctrl+S. Chrome and Edge write back to the file you pick; Firefox downloads a copy.
   Run `check` ([Commands](#commands)) on a saved sheet before you commit it.
 
@@ -234,6 +244,7 @@ explains what opening a sheet can do.
 [docs/](docs/README.md) holds the detail: [the file format](docs/file-format.md),
 [formulas](docs/formulas.md), [editing in a browser](docs/editing.md),
 [how formulas run](docs/security.md), [documents with several sheets](docs/multi-sheet-documents.md),
+[chart sheets](docs/chart-sheets.md),
 [what was verified](docs/verification.md) and [open items](docs/open-items.md).
 
 ## License

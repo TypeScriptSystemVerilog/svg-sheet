@@ -1,6 +1,6 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.8"` and `data-rows`, the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.9"` and `data-rows`, the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a
 page size, `data-page`, when one is set ([Pages](#pages)). A file can also hold several sheets
 ([Several sheets](#several-sheets)). The file has three parts, in this order, after the title and
@@ -202,7 +202,7 @@ A file with more than one sheet, or with one sheet that has a name of its own, t
 These are the root, the views and the first two pages of the conversions example:
 
 ```xml
-<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.8" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
+<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.9" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
 <view id="Length" viewBox="31 21 320 150"/>
 <view id="Weight" viewBox="31 192 320 150"/>
 <view id="Temperature" viewBox="31 363 320 150"/>
@@ -234,6 +234,59 @@ These are the root, the views and the first two pages of the conversions example
 - **A file with one sheet named Sheet1** is written as a file of one sheet always was, with or
   without a page.
 
+## Chart sheets
+
+A chart is a sheet of its own ([chart sheets](chart-sheets.md)). These are the lines of the
+monthly sales example's column chart, Channels, shortened:
+
+```xml
+<metadata class="ss-chart" data-name="Channels"><![CDATA[
+type column
+data Sales.A1_C13
+series columns
+labels row column
+title Sales by channel
+y-title Sales (k$)
+legend right
+]]></metadata>
+…
+<view id="Channels" viewBox="31 363 561 321"/>
+…
+<svg class="ss-sheet" data-name="Channels" data-chart="column" y="342" width="592" height="342">
+<rect class="ss-bg" x="31" y="21" width="561" height="321"/>
+<text class="ss-cti" x="311.5" y="47" text-anchor="middle">Sales by channel</text>
+<path class="ss-cg" d="M88.8 312.5H508.4M88.8 276.5H508.4…"/>
+<path class="ss-ca" d="M88.8 312.5H508.4"/>
+<text class="ss-ct" x="82.8" y="316" text-anchor="end">0</text>
+…
+<text class="ss-ct" x="106.3" y="326" text-anchor="middle">Jan</text>
+…
+<text class="ss-ct" transform="translate(53 184.5) rotate(-90)" text-anchor="middle">Sales (k$)</text>
+<clipPath id="clip-Channels.plot"><rect x="82.8" y="51" width="431.6" height="267"/></clipPath>
+<g clip-path="url(#clip-Channels.plot)">
+<path class="ss-s1 ss-bar" d="M92.3 312V239.5a4 4 0 0 1 4 -4H101.3a4 4 0 0 1 4 4V312Z…"/>
+<path class="ss-s2 ss-bar" d="M107.3 312V170.3a4 4 0 0 1 4 -4H116.3a4 4 0 0 1 4 4V312Z…"/>
+</g>
+<rect class="ss-s1" x="524.4" y="57" width="10" height="10" rx="2"/><text class="ss-ct" x="538.4" y="66">Online</text>
+<rect class="ss-s2" x="524.4" y="75" width="10" height="10" rx="2"/><text class="ss-ct" x="538.4" y="84">Store</text>
+</svg>
+```
+
+- **The chart block** holds the chart's settings, one a line, named after its sheet, in the place
+  of a sheet's table and inputs block. [Chart sheets](chart-sheets.md#the-chart-block) lists the
+  settings and what each takes.
+- **A chart's page** is an `<svg class="ss-sheet">` with `data-chart` in place of `data-rows`, and
+  a view, as any sheet's page is. It holds a white background the size of the page, then the
+  title, the grid, the axis, the tick and category labels and the axis titles, then the series in
+  a clip a little larger than the plot, then the legend. Its ids start with the sheet's name, as
+  `clip-Channels.plot`.
+- **Each series is a path** of class `ss-s1` to `ss-s8`, for its colour, and `ss-bar`, `ss-ln` or
+  `ss-mk`, for its columns, its line or its markers. The base style gives each its colour and its
+  marks; `ss-ct` is a chart's text, `ss-cti` its title, `ss-cg` its grid and `ss-ca` its axis.
+- **The reader goes by the block:** a sheet is a chart when a chart block names it, whatever its
+  page holds, and a chart block with no page adds a chart sheet after the others. The drawing is
+  always written again from the settings and the data.
+
 ## Diffs
 
 A diff then reads like this:
@@ -251,7 +304,9 @@ A diff then reads like this:
 | A row gets taller or shorter, because a value gains or loses a line break, or a cell's font size changes | The cell, the root line, the grid path, and every row number and cell below it, whose `y` changes. |
 | A row is inserted in the middle | Also every cell below it, whose `y` changes, the inputs block's lines for those cells, whose coordinates change, every formula whose references move, on this sheet or on another that names it, and the table's rows below it, which are renumbered. |
 | A sheet is added, deleted or moved | Its table, inputs block, view and page, and the view and page of each sheet after it, which move. A second sheet added to a file of one turns it into the multi-sheet form, which changes every line. A deleted sheet also changes each formula that named it, and the cells that show `#REF` for it. |
-| A sheet is renamed | The first lines of its table, inputs block and page, its view, and every cell line of it, whose ids change, and the line of each formula that names it. |
+| A sheet is renamed | The first lines of its table, inputs block and page, its view, and every cell line of it, whose ids change, and the line of each formula that names it, and of each chart's data. |
+| A value that a chart plots changes | Also the path of the value's series, and the labels on the axis if its ends move. |
+| A chart's setting changes | Its line in the chart block, and the lines of the chart that it changes. |
 | The page size changes | The root line, every view, and the first line of every page. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
@@ -261,7 +316,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.8" data-sha256="2313…9dc5"><![CDATA[/*! svg-sheet engine 0.8 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.9" data-sha256="7729…c6ee"><![CDATA[/*! svg-sheet engine 0.9 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -275,9 +330,11 @@ column widths, the inputs and the cells. It writes the table from the values. An
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.8 lets a formula name another sheet's cells, as `Costs.B4`, and
-writes files as 0.7 does, so `upgrade` changes a 0.7 sheet's root line and engine line only. A 0.7
-engine shows `#ERR` for a formula that names another sheet. Version 0.7 adds pages and files of
+**Older versions.** Version 0.9 adds chart sheets, with rules for them in the base style, so
+`upgrade` changes a 0.7 or 0.8 sheet's root line, base style line and engine line. An older
+engine reads a chart sheet as an empty sheet and drops its chart block. Version 0.8 lets a formula
+name another sheet's cells, as `Costs.B4`, and writes files as 0.7 does. A 0.7 engine shows
+`#ERR` for a formula that names another sheet. Version 0.7 adds pages and files of
 several sheets, with a rule for them in the base style; a file of one sheet named Sheet1 with no
 page is written as before. Version 0.6 made a
 row taller for a font size above 13 px in a cell's style, which no earlier version did, and added

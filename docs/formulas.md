@@ -24,7 +24,8 @@ sheet of a file is calculated together.
   exist, and `#CYCLE` on a circular reference, even one through other sheets. It shows `#NUM` for
   an infinite or not-a-number result, and `#VALUE` for a result that is not a number, text or
   true/false, such as a sheet on its own. `#REF` is a reference to a deleted row, column or sheet,
-  or a name after a sheet's name that isn't a cell or a range, such as `Costs.total`. `#TIMEOUT`
+  a name after a sheet's name that isn't a cell or a range, such as `Costs.total`, or a cell of a
+  [chart sheet](chart-sheets.md), which has none. `#TIMEOUT`
   is a recalculation that took too long ([security](security.md)). An error flows on to the cells
   that use it, on any sheet.
 
