@@ -1,6 +1,6 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.7"` and `data-rows`, the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.8"` and `data-rows`, the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a
 page size, `data-page`, when one is set ([Pages](#pages)). A file can also hold several sheets
 ([Several sheets](#several-sheets)). The file has three parts, in this order, after the title and
@@ -202,7 +202,7 @@ A file with more than one sheet, or with one sheet that has a name of its own, t
 These are the root, the views and the first two pages of the conversions example:
 
 ```xml
-<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.7" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
+<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.8" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
 <view id="Length" viewBox="31 21 320 150"/>
 <view id="Weight" viewBox="31 192 320 150"/>
 <view id="Temperature" viewBox="31 363 320 150"/>
@@ -212,7 +212,9 @@ These are the root, the views and the first two pages of the conversions example
 
 - **Each sheet has a name:** a letter, then up to 30 letters, digits, `-` or `_`. The name is its
   view's `id` and goes after `#` in an image's URL, so it is kept to what both take as they are. A
-  new sheet is named Sheet1, Sheet2 and so on.
+  new sheet is named Sheet1, Sheet2 and so on. A formula names a sheet by its name, as in
+  `Costs.B4`, so the editor gives a sheet no `-` and no name that a formula reads as something
+  else ([formulas](formulas.md)); `recalc` and `check` warn of a sheet with such a name.
 - **Each sheet's table and inputs block** carry its name, as
   `<metadata class="ss-table" data-name="Length">`. They come sheet by sheet after the title and
   description, in the order of the tabs.
@@ -227,7 +229,8 @@ These are the root, the views and the first two pages of the conversions example
   frames the first page, so the plain file shows the first sheet. Every view is the size of the
   root's frame. Safari gives every image of a file the root's shape, so a view of any other size
   would come out at the wrong scale ([Documents with several sheets](multi-sheet-documents.md)).
-- **Each sheet calculates on its own.** A formula sees only the cells of its own sheet.
+- **The sheets are calculated together.** A formula names another sheet's cells as `Costs.B4`, in
+  the inputs block of its own sheet, as in `B2 =Travel.D5` ([formulas](formulas.md)).
 - **A file with one sheet named Sheet1** is written as a file of one sheet always was, with or
   without a page.
 
@@ -246,9 +249,9 @@ A diff then reads like this:
 | A value shows in a column past the table's last | The table's every line, which each gain a cell. |
 | An image view setting changes | The root line, and the shapes behind the cells: the background, and the heading bands or the grid path, added or removed. No cell changes. |
 | A row gets taller or shorter, because a value gains or loses a line break, or a cell's font size changes | The cell, the root line, the grid path, and every row number and cell below it, whose `y` changes. |
-| A row is inserted in the middle | Also every cell below it, whose `y` changes, the inputs block's lines for those cells, whose coordinates change, every formula whose references move, and the table's rows below it, which are renumbered. |
-| A sheet is added, deleted or moved | Its table, inputs block, view and page, and the view and page of each sheet after it, which move. A second sheet added to a file of one turns it into the multi-sheet form, which changes every line. |
-| A sheet is renamed | The first lines of its table, inputs block and page, its view, and every cell line of it, whose ids change. |
+| A row is inserted in the middle | Also every cell below it, whose `y` changes, the inputs block's lines for those cells, whose coordinates change, every formula whose references move, on this sheet or on another that names it, and the table's rows below it, which are renumbered. |
+| A sheet is added, deleted or moved | Its table, inputs block, view and page, and the view and page of each sheet after it, which move. A second sheet added to a file of one turns it into the multi-sheet form, which changes every line. A deleted sheet also changes each formula that named it, and the cells that show `#REF` for it. |
+| A sheet is renamed | The first lines of its table, inputs block and page, its view, and every cell line of it, whose ids change, and the line of each formula that names it. |
 | The page size changes | The root line, every view, and the first line of every page. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
@@ -258,7 +261,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.7" data-sha256="8dfa…d9ff"><![CDATA[/*! svg-sheet engine 0.7 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.8" data-sha256="2313…9dc5"><![CDATA[/*! svg-sheet engine 0.8 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -272,8 +275,11 @@ column widths, the inputs and the cells. It writes the table from the values. An
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.7 adds pages and files of several sheets, with a rule for them in the
-base style; a file of one sheet named Sheet1 with no page is written as before. Version 0.6 made a
+**Older versions.** Version 0.8 lets a formula name another sheet's cells, as `Costs.B4`, and
+writes files as 0.7 does, so `upgrade` changes a 0.7 sheet's root line and engine line only. A 0.7
+engine shows `#ERR` for a formula that names another sheet. Version 0.7 adds pages and files of
+several sheets, with a rule for them in the base style; a file of one sheet named Sheet1 with no
+page is written as before. Version 0.6 made a
 row taller for a font size above 13 px in a cell's style, which no earlier version did, and added
 heavy borders, whose rule is in the base style too. Version 0.5 changed only the editor. So
 `upgrade` changes a 0.4, 0.5 or 0.6 sheet's root line, base style line and engine line and, in a 0.4

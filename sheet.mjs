@@ -111,7 +111,8 @@ async function withEngine(fn) {
 }
 
 const errorsLine = errors => errors.length ? `; errors in ${errors.map(([id, e]) => `${id} ${e}`).join(', ')}` : '';
-// Content larger than its page is cut off in the picture: worth a warning, not a failure.
+// Content larger than its page is cut off in the picture, and a sheet whose name no formula can use
+// still works: each is worth a warning, not a failure.
 const warningsLine = warnings => (warnings ?? []).map(w => `\n  warning: ${w}`).join('');
 
 function changedLines(a, b, max = 8) {

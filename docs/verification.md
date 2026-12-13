@@ -14,7 +14,11 @@ checked on 2026-12-12 with Chrome 158, Firefox 161, WebKit 27.2 (Playwright 1.66
 and Node 24, where `test.mjs` passed every check below. Under 0.7 each example has a page the size
 of its sheet, so its picture is the same size as under 0.6. Its file differs from its file under
 0.6 only in its root line, its base style line, which gains the rule for pages, its engine line,
-and the shapes behind its cells, which now name their size instead of `100%`.
+and the shapes behind its cells, which now name their size instead of `100%`. Version 0.8, which
+lets a formula name another sheet's cells, was checked on 2026-12-13 with Chrome 158, Firefox 161,
+WebKit 27.2 (Playwright 1.66), librsvg 2.61.3 and Node 24, where `test.mjs` passed every check
+below. Each example's file under 0.8 differs from its file under 0.7 only in its root line and its
+engine line.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -58,7 +62,7 @@ by the same browser. Firefox drew the Temperature image one pixel lower than its
 matches only with that offset. GitHub's page for the file showed the first sheet, Length, at
 320 × 150 with transparent padding, in Chrome and in WebKit.
 
-**`test.mjs`** passes all 243 of its checks:
+**`test.mjs`** passes all 263 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -66,13 +70,14 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.7 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.8 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.7, changing only its root line, its base style line, its engine line and the lines of the cells
+  moves each to 0.8, changing only its root line, its base style line, its engine line and the lines of the cells
   whose text it cuts off. A 0.4, a 0.5 and a 0.6 sheet each recalculate with their own engine and
-  pass `check`, and `upgrade` changes only their root line, base style line and engine line. The budget's
-  0.2, 0.3, 0.4, 0.5 and 0.6 forms upgrade to today's budget, without its page, byte for byte.
+  pass `check`, and `upgrade` changes only their root line, base style line and engine line. A 0.7
+  sheet does the same, and `upgrade` changes only its root line and engine line. The budget's
+  0.2, 0.3, 0.4, 0.5, 0.6 and 0.7 forms upgrade to today's budget, without its page, byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -145,7 +150,7 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   in its own row. `recalc` makes those rows 35, 49 and 22 px tall. It puts each first baseline
   where [the file format](file-format.md) says, and the second line at 18 px one 21 px pitch lower. `check` passes the file, and a
   second `recalc` leaves it byte-identical. Under 0.5, the same sheet's rows are 22 px, plus 15 px
-  for its line break, and `upgrade` gives the 0.7 sheet byte for byte.
+  for its line break, and `upgrade` gives the 0.8 sheet byte for byte.
 - **Several sheets, on the command line.** The conversions example has a view for each sheet, each
   the size of the root's frame, and the root frames the first. Each sheet is drawn in an
   `<svg class="ss-sheet">` the size of its page, the pages stacked down the file. Every id in a
@@ -153,9 +158,17 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   table and an inputs block of its own, named after it. `show --sheet` and `csv --sheet` print the
   sheet they name, without it they print the first, and a sheet that isn't there is named in the
   error with the sheets that are. With the page made smaller, `recalc` names an error's sheet with
-  its cell, as `Weight!B3 #ERR`, and warns of each sheet larger than its page; `check` passes with
+  its cell, as `Weight.B3 #ERR`, and warns of each sheet larger than its page; `check` passes with
   the same warnings. A file of one sheet with a page takes the page's size, its background covers
   only what the sheet uses, it passes `check`, and a second `recalc` leaves it byte-identical.
+- **Formulas that name another sheet, on the command line.** In the trip budget, Summary shows
+  what `=Travel.D5`, `=Stay.D4`, `=B4 / Stay.B2` and `=MAX(Travel.D2_D4, Stay.D2_D3)` give. An
+  error on Travel flows on to Summary's cells that use it, and Stay's cells stay clear of it.
+  `Travel.constructor`, a name on a sheet that isn't a cell or a range, is `#REF`; `Travel` on its
+  own is `#VALUE`; and a sheet that doesn't exist is `#ERR`. A loop from Stay to Summary and back is
+  `#CYCLE` on both. A file whose sheets are named `Q1` and `Stay-2` recalculates and passes `check`,
+  with a warning for each that no formula can name it, and why. The list of names a sheet can't
+  take holds every function a formula has.
 - **Several sheets, in the editor in Chrome:**
   - the conversions example opens byte for byte, with a tab for each sheet and +, and a dashed
     outline of the page from the corner of A1;
@@ -174,8 +187,20 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   - Export CSV exports the sheet shown as `units-Weight.csv` for `units.sheet.svg`;
   - with no page set, Page setup… shows the size of the picture, 585 × 265 for the budget;
   - inserting a sheet into a file of one with no page turns it into a file of two on default
-    pages, 801 × 441, which passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for
+    pages, 801 × 441, which the new sheet's 10 columns and 20 rows fill, and which passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for
     byte; renaming the only sheet writes it in the multi-sheet form, with its view.
+- **Formulas that name another sheet, in the editor in Chrome,** in the trip budget:
+  - typing into Travel recalculates Summary;
+  - a row inserted in Travel moves Summary's references to it, `Travel.D5` to `Travel.D6` and
+    `Travel.D2_D4` to `Travel.D2_D5`, and leaves `Stay.D2_D3` alone; deleting Travel's total row
+    turns the reference to it into `Travel.REF_ERROR`, which shows `#REF`;
+  - a row inserted in Summary moves Summary's own references and not those it names on Travel or
+    Stay;
+  - `=Travel.D3` filled down gives `=Travel.D4`;
+  - renaming Travel to Trips renames every reference to it; the names `Q1`, `A1_B2`, `Math`, `SUM`,
+    `if` and `Q1-costs` are refused, each with its reason in the status line;
+  - deleting Stay turns each reference to it into `REF_ERROR.D4` and the like, which show `#REF`,
+    and undoing every change gives back the file byte for byte.
 - **Line breaks.** A sheet holds two-line cells aligned left, right and centred, and a formula
   whose value has a blank line. `recalc` makes each row 15 px taller for each line break in its
   tallest value, moves the rows below, and sizes the fills, borders, grid path and picture to
@@ -227,6 +252,9 @@ matches only with that offset. GitHub's page for the file showed the first sheet
 - **Column widths and fill in Chrome:**
   - moving references for a fill: `$` on a column, a row or both, ranges with one end pinned,
     strings, template literals and properties left alone, and references moved off the sheet;
+  - moving references to another sheet, as `Costs.B4`, for a fill, for rows inserted or deleted
+    on that sheet or on the formula's own, and for a rename or a deleted sheet; `Math.LN2`, a
+    property after a name that isn't a sheet's, stays as it is;
   - the resize cursor on a column edge; dragging an edge, alone and with two columns selected;
     double-clicking an edge and Fit column width, each fitting the widest text; Ctrl+Z after each;
   - Ctrl+D, the fill handle and Ctrl+D on one cell each refill cells emptied from the budget, giving
@@ -244,7 +272,8 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   an edge that is on makes it heavy. A double click on an edge doesn't reach the cell under it,
   and a click between the lists, on a cell or on ☰ only closes the menu. Font size 24 makes a row
   35 px tall. In the conversions example, a click on a tab shows its sheet, and + inserts a sheet
-  after it, with its view in the file.
+  after it, with its view in the file. In the trip budget, typing into Travel recalculates
+  Summary's `=Travel.D5`.
 - **The sandbox, in Chrome and Firefox,** with the network on and a canary server. The page itself
   reaches the canary. No formula does, whether by fetch, `importScripts`, XHR, WebSocket,
   EventSource or (in Chrome) setting `location`. A formula sees no `document`, no

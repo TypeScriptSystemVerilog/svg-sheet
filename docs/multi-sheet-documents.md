@@ -1,7 +1,9 @@
 # Documents with several sheets
 
-Status: built in engine 0.7. [The file format](file-format.md#several-sheets) describes the lines,
-and [editing](editing.md#sheets) the tabs and menus. This document says why it works as it does.
+Status: built in engine 0.7, and formulas that name another sheet's cells in engine 0.8.
+[The file format](file-format.md#several-sheets) describes the lines, [editing](editing.md#sheets)
+the tabs and menus, and [formulas](formulas.md) the references between sheets. This document says
+why it works as it does.
 
 ## Goal
 
@@ -103,11 +105,18 @@ export any other sheet by the `id` of the group that draws it, as `rsvg-convert 
   what the author wants.
 - **The tabs sit between the toolbar and the column letters,** and the Sheet menu follows
   LibreOffice's: insert, rename, delete and move.
+- **A formula names another sheet's cells as `Costs.B4`,** and a range as `Costs.B4_B8` (engine
+  0.8). Excel's `Costs!B4` isn't JavaScript, so it would need rewriting before a formula runs. In
+  `Costs.B4` the sheet's name is a plain name in the formula, as `D4_D8` is. The cost is that a
+  sheet's name must mean nothing else in a formula: no `-`, and no cell, function or JavaScript
+  word. The editor refuses those names. A file that has one still opens, but no formula can name
+  that sheet, and `check` warns of it.
+- **Every sheet of a file is calculated in one job,** so a loop through several sheets is
+  `#CYCLE`, and the 3 s limit covers the whole file. References to a sheet move when its rows and
+  columns do, follow it when it is renamed, and become `#REF` when it is deleted, as in Excel.
 
 ## Open points
 
-- **Formulas that refer to other sheets,** as Excel's `Costs!B4`. Each sheet calculates on its own
-  today ([open items](open-items.md)).
 - **Charts on pages.** A chart would be drawn on a page as a sheet is.
 - **Relaxing the rule** if WebKit ever sizes each view by its own frame. The scratch branch
   `scratch/fragment-views` holds a small file that shows the problem, for a WebKit bug report.

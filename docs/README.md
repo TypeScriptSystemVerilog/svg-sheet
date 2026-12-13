@@ -6,7 +6,7 @@ detail:
 | Document | What it covers |
 | --- | --- |
 | [The file format](file-format.md) | What a sheet's file holds, line by line, and how a diff of it reads. |
-| [Formulas](formulas.md) | References, ranges, functions, errors, and how references move. |
+| [Formulas](formulas.md) | References, ranges, references to other sheets, functions, errors, and how references move. |
 | [Editing in a browser](editing.md) | Every menu item and key of the editor. |
 | [How formulas run](security.md) | The sandbox, the command line's browser, and what opening a sheet can do. |
 | [Documents with several sheets](multi-sheet-documents.md) | The design of multi-sheet documents, and why every page has one size. |
