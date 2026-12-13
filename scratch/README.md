@@ -84,3 +84,7 @@ around it.
 19. Markdown form, `#sheet-1` again, after the others: sheet 1.
 
     ![19](frame.svg#sheet-1)
+
+## Pages of one sheet, stacked
+
+[pages.md](pages.md) embeds one sheet of three pages as a stack of `<img align="left">` tags.
