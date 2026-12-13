@@ -23,7 +23,8 @@ A chart sheet has a name, a tab and a view, as any sheet does, and it shares the
 size. It has no cells. In place of cells it has a chart: a type, a range of data on another sheet
 of the file, and a few settings, listed under [the chart block](#the-chart-block).
 
-- **The chart fills its page,** with a white background. On a small page the chart leaves out the
+- **The chart fills its page,** or its pages when its sheet spans several
+  ([pages per sheet](pages-per-sheet.md)), with a white background. On a small page the chart leaves out the
   parts that don't fit, in this order, until its plot is at least 60 × 40 px: the x axis title,
   the y axis title, the legend and then the title. The plot is always drawn.
 - **Its name follows the rule for every sheet's name** ([formulas](formulas.md)), since it is a

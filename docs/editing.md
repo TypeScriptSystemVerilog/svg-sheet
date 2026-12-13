@@ -114,7 +114,7 @@ together.
 - **A click on a tab** shows that sheet. Each sheet keeps its selection while another is shown.
 - **+ or Sheet > Insert sheet** adds a sheet after the one shown, named Sheet1, Sheet2 and so on,
   and shows it. The new sheet has 10 columns of the default width and 20 rows, which fill the
-  default page, 801 × 441 px. A file's second sheet gives it the default page if it had none.
+  default page, 801 × 440 px. A file's second sheet gives it the default page if it had none.
 - **A double click on a tab, or Sheet > Rename sheet…,** turns the tab into a box for its name.
   Enter keeps the new name and Escape drops it. A name is a letter, then up to 30 letters, digits
   or `_`, that means nothing else in a formula: not a cell such as `Q1`, a function such as `SUM`,
@@ -130,14 +130,26 @@ together.
 
 Ctrl+Z undoes each of these.
 
-**Pages.** Every sheet of a file is drawn on a page of the same size, which is what its picture
-shows ([the file format](file-format.md#pages)). A dashed outline marks the page. File > Page
-setup… sets its width and height in px, from 100 × 50 to 4000 × 4000; Apply or Enter sets them.
-Page setup… > Set page to selection sizes the page to end at the selection's bottom-right corner.
-A page always starts where the picture does, at A1 or at the headings, so select from A1 to the
-last cell the picture should show. A file of one sheet can instead fit its picture to the sheet,
-as it does by default: Page setup… > Fit to content. Its Width and Height then show the picture's
-size.
+**Pages.** Every page of a file has the same size, and a sheet spans one page or several
+([the file format](file-format.md#pages), [pages per sheet](pages-per-sheet.md)). Each page is
+what one picture of the sheet shows. A dashed outline marks the sheet's pages, and a dashed line
+each break between two of them.
+
+- **File > Page setup…** sets the page's width in px, from 100 to 4000, and its height in rows of
+  the standard height, 22 px, from 3 to 181, so that such rows fill each page exactly. It also sets
+  how many pages the sheet shown spans, from 1 to 999. Apply or Enter sets them. A height that
+  isn't a whole number of rows, such as 441 px in a file from before 0.10, is kept until the rows
+  are changed, or until a sheet spans several pages.
+- **At a break,** the last row of a page grows to fill it when the next row doesn't fit, and the
+  editor draws it as the picture does. An edit above a break can move the breaks after it.
+- **Page setup… > Fit pages to sheet** gives the sheet shown as many pages as its rows need.
+- **Page setup… > Set page to selection** sizes the page to end at the selection's bottom-right
+  corner. A page always starts where the picture does, at A1 or at the headings, so select from A1
+  to the last cell the picture should show. When a sheet spans several pages, the height is rounded
+  down to whole rows.
+- **A file of one sheet** can instead fit its picture to the sheet, as it does by default: Page
+  setup… > Fit to content, which also takes it back to one page. Its fields then show the picture's
+  size.
 
 ## Charts
 
@@ -182,7 +194,9 @@ a document, through `<img>`, or in a converter ([the file format](file-format.md
 
 - **Show cell row/column headings** shows the column letters and row numbers. It is off in a new
   sheet. On a file with a page, it grows the page by the heading bands, 31 px across and 21 px
-  down, so that the picture shows the same cells; turning it off shrinks the page again.
+  down, so that the picture shows the same cells; turning it off shrinks the page again. When a
+  sheet spans several pages, the page grows by a whole row, 22 px, and the letters take that row
+  of the first page.
 - **Show cell grid** shows the lines between cells. It is on in a new sheet.
 
 While you edit, the headings and the grid always show, because selecting and resizing need them.

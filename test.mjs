@@ -24,6 +24,9 @@ const TRIP = path.join(HERE, 'examples/trip-budget.sheet.svg');
 // The chart examples: Sales, then Channels, a column chart, and Trend, a line chart, on 561 x 321
 // pages; and Distances, then Chart, a scatter chart with lines.
 const SALES = path.join(HERE, 'examples/monthly-sales.sheet.svg'), STOP = path.join(HERE, 'examples/stopping-distance.sheet.svg');
+// The example of pages per sheet: Plan, which spans three 801 x 440 pages, then Summary; and the
+// markdown page that embeds Plan as a stack of its pages.
+const PLAN = path.join(HERE, 'examples/savings-plan.sheet.svg'), PLAN_MD = path.join(HERE, 'examples/savings-plan.md');
 const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.sheet.svg')).sort();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -153,11 +156,50 @@ function chartPoints(name) {
 }
 const CHANNEL_POINTS = chartPoints('Channels'), TREND_POINTS = chartPoints('Trend');
 const IMG_SIZES = `[...document.images].map(i => i.getBoundingClientRect().width + 'x' + i.getBoundingClientRect().height).join()`;
-const staticResponse = url => url.endsWith('/fig.svg') ? rawSvg(svgBytes) : url.endsWith('/loan.svg') ? rawSvg(loanBytes)
+// The savings plan's Plan, through <img>: each page by its view, drawn alone, and the same part of
+// the sheet drawn as one picture of all three pages, plan-whole.svg, each on a magenta page; and the
+// three as a markdown stack, under the rules GitHub's stylesheet has for images.
+const PLAN_WHOLE = read(PLAN).replace(' width="801" height="440" viewBox="31 21 801 440">', ' width="801" height="1320" viewBox="31 21 801 1320">');
+const planPage = (k, whole) => '<!doctype html><body style="margin:0;background:#ff00ff">' + (whole
+  ? `<div style="width:801px;height:440px;overflow:hidden"><img src="plan-whole.svg" style="display:block;margin-top:-${(k - 1) * 440}px"></div>`
+  : `<img src="plan.svg#Plan${k > 1 ? '.' + k : ''}" style="display:block">`) + '</body>';
+const STACK_HTML = '<!doctype html><style>body{margin:0;background:#ff00ff}p{margin:0 0 16px}img{max-width:100%;box-sizing:content-box}img[align=left]{padding-right:20px}</style>\n' +
+  [1, 2, 3].map(k => `<p><a href="#"><img align="left" src="plan.svg#Plan${k > 1 ? '.' + k : ''}" alt="Plan, page ${k} of 3"></a></p>`).join('\n') + '\n<br clear="all">\n<p id="after">After the stack.</p>';
+// The sizes of the stack's images, the gaps between them, and how far below the stack the text after it starts.
+const STACK_GEOMETRY = `(() => { const r = e => e.getBoundingClientRect(), im = [...document.images];
+  return [im.map(i => i.width + 'x' + i.height).join(), im.slice(1).map((i, k) => r(i).top - r(im[k]).bottom).join(), r(document.getElementById('after')).top >= r(im[2]).bottom]; })()`;
+// How many pixels of a page differ between two screenshots, each with the page at the top left.
+function pageDiff(a, b) {
+  const p = pixels(a), q = pixels(b);
+  let n = 0;
+  for (let y = 0; y < 440; y++) for (let x = 0; x < 801; x++) if (p(x, y).some((v, k) => Math.abs(v - q(x, y)[k]) > 24)) n++;
+  return n;
+}
+const planResponse = url => /\/plan\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(PLAN)) : url.endsWith('/plan-whole.svg') ? rawSvg(PLAN_WHOLE)
+  : url.endsWith('/stack.html') ? { body: STACK_HTML, type: 'text/html' } : /\/plan-(page|part)-([123])\.html$/.test(url)
+  ? (m => ({ body: planPage(+m[2], m[1] === 'part'), type: 'text/html' }))(/\/plan-(page|part)-([123])\.html$/.exec(url)) : null;
+// Each page of Plan against the same part of the one picture, and the stack's geometry, in a browser
+// that loads base + a path and returns a screenshot of its viewport.
+async function planPages(load, shot, evalIn) {
+  const found = [];
+  for (const k of [1, 2, 3]) {
+    await load(`plan-page-${k}.html`);
+    const a = await shot(), size = await evalIn('document.images[0].width + "x" + document.images[0].height');
+    await load(`plan-part-${k}.html`);
+    const n = pageDiff(a, await shot());
+    if (size !== '801x440') found.push(`page ${k} is ${size}`);
+    if (n) found.push(`page ${k}: ${n} pixels differ from that part of the one picture`);
+  }
+  await load('stack.html');
+  const [sizes, gaps, below] = await evalIn(STACK_GEOMETRY);
+  if (sizes !== '801x440,801x440,801x440' || gaps !== '0,0' || !below) found.push(`the stack: sizes ${sizes}, gaps ${gaps}, text ${below ? 'below' : 'beside'} it`);
+  return found;
+}
+const staticResponse = url => planResponse(url) ?? (url.endsWith('/fig.svg') ? rawSvg(svgBytes) : url.endsWith('/loan.svg') ? rawSvg(loanBytes)
   : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : url.endsWith('/cut.svg') ? rawSvg(read(cutFile))
   : /\/conv\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(CONV)) : url.endsWith('/views.html') ? { body: VIEWS_HTML, type: 'text/html' }
   : /\/sales\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(SALES)) : url.endsWith('/channels.html') ? { body: CHART_HTML('Channels'), type: 'text/html' }
-  : url.endsWith('/trend.html') ? { body: CHART_HTML('Trend'), type: 'text/html' } : null;
+  : url.endsWith('/trend.html') ? { body: CHART_HTML('Trend'), type: 'text/html' } : null);
 const STATIC = [['budget on its own, behind the Raw page\'s CSP', 'fig.svg', POINTS], ['budget through <img>', 'img.html', POINTS],
   ['loan, with headings and no grid, on its own', 'loan.svg', LOAN_POINTS],
   ['the conversions example\'s sheets through <img>, each by its view, at the page\'s size, with transparent padding', 'views.html', VIEW_POINTS],
@@ -301,13 +343,13 @@ console.log('# command line');
 {
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
   // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
-  // and by 0.7 and 0.8, whose base style lacks the chart rules.
+  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9, whose base style 0.10 keeps.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
     const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
@@ -319,8 +361,9 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line, the base style line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
-       r.status === 0 && read(f) === read(FITTED) && diff.length === 6, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+    const style = v !== '0.9';
+    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
+       r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 6 : 4), r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
 }
 
@@ -340,6 +383,11 @@ console.log('# static view in Chrome');
       ok(`${mode}: fills, borders and grid where the file puts them, and no script ran`, !m.length && ran === 'undefined', [...m, `SvgSheet is ${ran}`].join('\n'));
       await page.close();
     }
+    const page = await browser.newPage({ width: 1000, height: 700, intercept: staticResponse });
+    const found = await planPages(async f => { await page.goto('https://raw.invalid/' + f); await sleep(300); },
+      async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'), e => page.eval(e));
+    ok('the savings plan\'s Plan through <img>: each of its 3 pages by its view is 801 x 440 and, pixel for pixel, that part of the sheet drawn as one picture; as a markdown stack, the pages follow one another with no gap',
+       !found.length, found.join('\n'));
   } finally {
     await browser.close();
   }
@@ -1034,6 +1082,114 @@ console.log('# charts');
      bt.includes('class="ss-s8 ss-bar"') && !bt.includes('ss-s9'), r.out);
 }
 
+console.log('# pages per sheet');
+{
+  const t = read(PLAN), viewsOf = x => x.split('\n').filter(l => l.startsWith('<view ')).map(l => /id="([^"]+)" viewBox="([^"]+)"/.exec(l).slice(1).join(' '));
+  // The top of row r, from its A cell, whose text is 15 px below it.
+  const topIn = (x, r, sheet = 'Plan') => +new RegExp(`<text id="${sheet}\\.A${r}"[^>]* y="(\\d+)"`).exec(x)[1] - 15;
+  // The same, from its row number, for a sheet without cells in column A: the first sheet's.
+  const numTop = (x, r) => +new RegExp(`<text class="ss-hd" x="50%" y="(\\d+)">${r}</text>`).exec(x)[1] - 15;
+  ok('the savings plan: Plan spans 3 pages of 801 x 440, each with a view of the root\'s size, Plan, Plan.2 and Plan.3, and Summary\'s view follows Plan\'s pages',
+     same(viewsOf(t), ['Plan 31 21 801 440', 'Plan.2 31 461 801 440', 'Plan.3 31 901 801 440', 'Summary 31 1362 801 440']) &&
+     t.includes('\n<svg class="ss-sheet" data-name="Plan" data-rows="50" data-pages="3" width="832" height="1341">\n') &&
+     t.includes('\n<svg class="ss-sheet" data-name="Summary" data-rows="10" y="1341" width="832" height="461">\n'), viewsOf(t).join('\n'));
+  ok('rows of the standard height fill page 1 exactly: row 20 ends where page 2 starts, and the line under it starts page 2', topIn(t, 20) === 440 && topIn(t, 21) === 462);
+  ok('in month 25 a note on two lines makes row 26 37 px tall, so row 40 no longer fits on page 2: row 39 grows by 7 px to fill the page, and row 40 starts page 3 with the line above it',
+     topIn(t, 27) - topIn(t, 26) === 37 && topIn(t, 40) - topIn(t, 39) === 29 && topIn(t, 40) === 902, [26, 27, 39, 40].map(r => topIn(t, r)).join());
+  ok('nothing grows on the last page, which has no page after it: Plan\'s background ends under row 50, and the rest of page 3 is transparent',
+     t.includes('\n<rect class="ss-bg" x="31" y="21" width="801" height="1123"/>\n'));
+  let f = copy('plan.sheet.svg', tmp, PLAN);
+  edit(f, /(<text id="Summary\.B5"[^>]*>)25</, '$110<');
+  let r = cli('recalc', f), u = read(f);
+  ok('an edit above a break moves the breaks after it: with the deposit raised from month 10, the note is in row 11, row 19 grows by 7 px, row 20 starts page 2, and page 2 ends on a row again',
+     r.status === 0 && !r.out.includes('warning') && topIn(u, 20) - topIn(u, 19) === 29 && topIn(u, 20) === 462 && topIn(u, 40) === 902 && topIn(u, 40) - topIn(u, 39) === 22,
+     r.out + [19, 20, 39, 40].map(x => topIn(u, x)).join());
+  f = copy('plan2.sheet.svg', tmp, PLAN);
+  edit(f, 'data-pages="3"', 'data-pages="2"');
+  r = cli('recalc', f);
+  ok('a sheet whose rows run past its last page: recalc warns, and the file has a view for each of its 2 pages',
+     r.status === 0 && r.out.includes('warning: sheet Plan is larger than its 2 pages of 801 x 440, so its picture is cut off') &&
+     same(viewsOf(read(f)), ['Plan 31 21 801 440', 'Plan.2 31 461 801 440', 'Summary 31 922 801 440']), r.out);
+  edit(f, 'data-pages="2"', 'data-pages="5"');
+  r = cli('recalc', f);
+  ok('a page that the rows don\'t reach: recalc warns of pages 4 and 5, and still writes their views',
+     r.status === 0 && r.out.includes('warning: sheet Plan has 5 pages, but its rows end on page 3, so pages 4 to 5 are empty') && read(f).includes('<view id="Plan.5" viewBox="31 1781 801 440"/>'), r.out);
+  // A file of one sheet, written by hand: data-pages at its root, and a value of 30 lines in A3.
+  f = path.join(tmp, 'tall.sheet.svg');
+  cli('new', f, '--cols', '4');
+  edit(f, ' data-rows="20"', ' data-rows="20" data-page="801x440" data-pages="2"');
+  edit(f, /(<title>|<svg class="ss-col")/, '<metadata class="ss-inputs"><![CDATA[\nA3 =Array(30).fill("line").join("\\n")\n]]></metadata>\n$1');
+  r = cli('recalc', f);
+  u = read(f);
+  ok('a file of one sheet with data-pages at its root is written in the multi-sheet form, with a view for each page',
+     r.status === 0 && same(viewsOf(u), ['Sheet1 31 21 801 440', 'Sheet1.2 31 461 801 440']) && u.includes('<svg class="ss-sheet" data-name="Sheet1" data-rows="20" data-pages="2"'), r.out);
+  ok('a row taller than a page is cut where the page ends, and nothing grows for it; recalc warns of it',
+     r.out.includes('warning: row 3 of sheet Sheet1 doesn\'t fit on a page, so a page break cuts it') && numTop(u, 3) === 66 && numTop(u, 4) === 66 + 7 + 15 * 30, r.out);
+  ok('and check passes it, warnings and all', cli('check', f).status === 0);
+  // When the rows fill the last page exactly, the line under the last row would start a page that
+  // isn't there, so the last row gives up a pixel and the line shows.
+  const blank = read(path.join(HERE, 'examples/blank.sheet.svg'));
+  ok('the blank sheet\'s 20 rows fill its 801 x 440 page exactly, so row 20 gives up a pixel, and the line under it shows at the bottom of the page',
+     blank.includes('M0 460.5H832M') && !blank.includes('M0 461.5H') && blank.includes('\n<rect class="ss-bg" x="31" y="21" width="801" height="440"/>\n'));
+  f = path.join(tmp, 'forty.sheet.svg');
+  cli('new', f, '--cols', '4', '--rows', '40');
+  edit(f, ' data-rows="40"', ' data-rows="40" data-page="801x440" data-pages="2"');
+  r = cli('recalc', f);
+  u = read(f);
+  ok('40 rows on 2 pages of 20: the line under row 20 starts page 2, and row 40, which ends page 2 exactly, gives up a pixel so that the line under it shows; recalc doesn\'t warn',
+     r.status === 0 && !r.out.includes('warning') && u.includes('M0 461.5H') && u.includes('M0 900.5H') && !u.includes('M0 901.5H'), r.out);
+  // With the headings, page 1 starts above the letters, and the letters take a row of the page's 21.
+  f = copy('heads.sheet.svg', tmp, PLAN);
+  edit(f, ' data-page="801x440"', ' data-page="832x462" data-headings="on"');
+  r = cli('recalc', f);
+  u = read(f);
+  ok('with the headings on a page of 21 rows, 832 x 462, page 1 holds the letters and rows 1 to 20, and each later page 21 rows; row 40 grows by 8 px so that row 41 starts page 3',
+     r.status === 0 && same(viewsOf(u), ['Plan 0 0 832 462', 'Plan.2 0 462 832 462', 'Plan.3 0 924 832 462', 'Summary 0 1386 832 462']) &&
+     topIn(u, 21) === 462 && topIn(u, 41) === 925 && topIn(u, 41) - topIn(u, 40) === 30 && (u.match(/<text class="ss-hd" x="50%" y="15">A<\/text>/g) || []).length === 2, viewsOf(u).join('\n') + [21, 40, 41].map(x => topIn(u, x)).join());
+  // A chart sheet spans pages too, and its chart fills them.
+  f = copy('tall-chart.sheet.svg', tmp, SALES);
+  edit(f, '<svg class="ss-sheet" data-name="Channels" data-chart="column"', '<svg class="ss-sheet" data-name="Channels" data-chart="column" data-pages="2"');
+  r = cli('recalc', f);
+  u = read(f);
+  ok('a chart sheet of 2 pages has a view for each, and its chart fills both: its background is 2 pages tall',
+     r.status === 0 && same(viewsOf(u), ['Sales 31 21 561 321', 'Channels 31 363 561 321', 'Channels.2 31 684 561 321', 'Trend 31 1026 561 321']) &&
+     u.split('data-name="Channels" data-chart')[1].includes('<rect class="ss-bg" x="31" y="21" width="561" height="642"/>'), viewsOf(u).join('\n'));
+}
+{
+  // sheet.mjs embeds: the stacks of pages in a markdown document.
+  let r = cli('embeds', PLAN_MD);
+  ok('embeds passes the savings plan\'s page, whose stack lists Plan\'s 3 pages in order', r.status === 0 && r.out.trim() === `${PLAN_MD}: ok`, r.out);
+  const dir = path.join(tmp, 'doc');
+  fs.mkdirSync(dir);
+  fs.copyFileSync(PLAN, path.join(dir, 'plan.sheet.svg'));
+  const md = path.join(dir, 'report.md'), img = (k, alt = 'Plan') => `<img align="left" src="plan.sheet.svg#Plan${k > 1 ? '.' + k : ''}" alt="${alt}">`;
+  const good = [img(1, 'Plan, page 1 of 3'), img(2, 'Plan, page 2 of 3'), img(3, 'Plan, page 3 of 3'), '<br clear="all">'];
+  fs.writeFileSync(md, ['# Report', '', 'Two pages, and no br:', '', img(1), img(2), '', 'Out of order, straight after text:', img(2), img(1), img(3), '<br clear="all">',
+    '', 'One image:', '', '![The plan](plan.sheet.svg)', '', 'Inline, ![x](plan.sheet.svg#Plan) here; page 2 alone, ![y](plan.sheet.svg#Plan.2), is fine.',
+    '', 'The summary: ![s](plan.sheet.svg#Summary)', '', 'No such sheet: <img src="plan.sheet.svg#Costs">', '', '```', img(2), '```', ''].join('\n'));
+  r = cli('embeds', md);
+  const lines = r.out.split('\n');
+  ok('embeds finds a stack with too few pages and no <br clear="all">, one out of order straight after text, a single image of page 1, one inline, and a view the file lacks; nothing else',
+     r.status === 1 && lines.length === 7 && r.out.includes('report.md:5: the stack of Plan in plan.sheet.svg: it lists pages 1, 2 of 3; no <br clear="all"> follows it') &&
+     r.out.includes('report.md:9: the stack of Plan in plan.sheet.svg: it lists pages 2, 1, 3 of 3; no blank line comes before it') &&
+     r.out.includes('report.md:16: an image of sheet Plan in plan.sheet.svg shows page 1 of its 3; embed it as a stack of every page\n') &&
+     r.out.includes('report.md:18: an image of sheet Plan in plan.sheet.svg shows page 1 of its 3; embed it as a stack of every page, on a line of its own') &&
+     r.out.includes('report.md:22: plan.sheet.svg has no sheet Costs'), r.out);
+  r = cli('embeds', md, '--write');
+  const fixed = read(md);
+  ok('embeds --write rewrites the three it can, each as a stack of every page with a blank line around it, and lists the two left to fix by hand',
+     r.status === 1 && r.out.startsWith(`${md}: rewrote 3 embeds; 2 left to fix by hand:`) && fixed.includes(['Two pages, and no br:', '', ...good, ''].join('\n')) &&
+     fixed.includes(['Out of order, straight after text:', '', ...good, ''].join('\n')) &&
+     fixed.includes(['One image:', '', ...good.map(l => l.replace(/alt="Plan,/, 'alt="The plan,')), ''].join('\n')), r.out + '\n' + fixed);
+  fs.writeFileSync(md, fixed.split('\n').filter(l => !/Inline|No such sheet/.test(l)).join('\n'));
+  r = cli('embeds', md);
+  ok('with those two lines gone, embeds passes the document', r.status === 0, r.out);
+  fs.writeFileSync(md, ['Text.', '', ...good, 'Text straight after.', ''].join('\n'));
+  r = cli('embeds', md, '--write');
+  ok('a stack with text straight after its <br clear="all">, which markdown would read as HTML, gets a blank line after it',
+     r.status === 0 && read(md) === ['Text.', '', ...good, '', 'Text straight after.', ''].join('\n'), r.out + read(md));
+}
+
 console.log('# several sheets in Chrome');
 {
   const browser = await launch();
@@ -1102,12 +1258,12 @@ console.log('# several sheets in Chrome');
     ok('five more Ctrl+Z undo the move, the rename, the note, the inserted sheet and the edit, giving back the file byte for byte', await text() === original, changed(original, await text()).join('\n'));
     await d.menu('File', 'Page setup…');
     const fit = await page.eval(`[...document.querySelectorAll('.menu .mi')].some(b => b.textContent === 'Fit to content')`);
-    await page.eval(`(document.querySelector('[data-page=width]').value = '360', document.querySelector('[data-page=height]').value = '160', 1)`);
+    await page.eval(`(document.querySelector('[data-page=width]').value = '360', document.querySelector('[data-page=height]').value = '8', 1)`);
     await d.click('.apply');
     await d.idle();
     const sized = (await text()).split('\n');
-    ok('File > Page setup… sets every sheet\'s page; a document with several sheets can\'t fit to content',
-       !fit && sized[1].includes(' data-page="360x160" width="360" height="160" viewBox="31 21 360 160"') && sized.includes('<view id="Weight" viewBox="31 202 360 160"/>'), sized[1]);
+    ok('File > Page setup… sets every sheet\'s page, its width in px and its height in rows: 8 rows is 176 px; a document with several sheets can\'t fit to content',
+       !fit && sized[1].includes(' data-page="360x176" width="360" height="176" viewBox="31 21 360 176"') && sized.includes('<view id="Weight" viewBox="31 218 360 176"/>'), sized[1]);
     // Columns A and B are 100 px wide and rows 22 px tall, and the picture starts at (31, 21).
     await d.click('[data-sheet=Length]');
     await d.drag('A1', 'B3');
@@ -1122,9 +1278,9 @@ console.log('# several sheets in Chrome');
     ok('Page setup… > Set page to selection ends every sheet\'s page at the selection\'s bottom-right corner: A1:B3 gives 201 x 67',
        toSel[0][1].includes(' data-page="201x67" width="201" height="67" viewBox="31 21 201 67"') && toSel[0].includes('<view id="Weight" viewBox="31 109 201 67"/>') &&
        toSel[1] === 'the page is 201 × 67 px', JSON.stringify([toSel[0][1], toSel[1]]));
-    ok('a page is at least 50 px tall, so A1 alone gives 101 x 50 and the status line says why; Ctrl+Z twice gives back the 360 x 160 page',
+    ok('a page is at least 50 px tall, so A1 alone gives 101 x 50 and the status line says why; Ctrl+Z twice gives back the 360 x 176 page',
        small[0].includes(' data-page="101x50" width="101" height="50"') && small[1] === 'the page is 101 × 50 px, since a page is 100 to 4000 px wide and 50 to 4000 px tall' &&
-       unset.includes(' data-page="360x160"'), JSON.stringify([small, unset]));
+       unset.includes(' data-page="360x176"'), JSON.stringify([small, unset]));
     await d.click('[data-sheet=Weight]');
     await d.menu('File', 'Export CSV');
     const csvFile = path.join(downloads, 'units-Weight.csv');
@@ -1137,13 +1293,13 @@ console.log('# several sheets in Chrome');
     await d.menu('File', 'Page setup…');
     const fields = await page.eval(`[...document.querySelectorAll('[data-page]')].map(i => i.value).join(' x ')`);
     await d.key('Escape');
-    ok('with no page set, Page setup… shows the size of the picture, which fits the sheet: 585 x 265 for the budget', fields === '585 x 265', fields);
+    ok('with no page set, Page setup… shows the size of the picture, which fits the sheet: 585 px wide and 12 rows tall for the budget, on 1 page', fields === '585 x 12 x 1', fields);
     await d.menu('Sheet', 'Insert sheet');
     const two = await text(), twoFile = path.join(tmp, 'two.sheet.svg');
     fs.writeFileSync(twoFile, two);
     const newCols = [...two.matchAll(/<svg class="ss-col" id="Sheet2\.col-([A-Z]+)"/g)].map(m => m[1]).join('');
-    ok('inserting a sheet into a file with one turns it into a document of two, Sheet1 and Sheet2, on default pages of 10 columns and 20 rows, 801 x 441, which the new sheet\'s 10 columns and 20 rows fill; it passes check',
-       two.split('\n')[1].includes(' data-page="801x441" width="801" height="441" viewBox="31 21 801 441"') && two.includes('<view id="Sheet1"') &&
+    ok('inserting a sheet into a file with one turns it into a document of two, Sheet1 and Sheet2, on default pages of 10 columns and 20 rows, 801 x 440, which the new sheet\'s 10 columns and 20 rows fill; it passes check',
+       two.split('\n')[1].includes(' data-page="801x440" width="801" height="440" viewBox="31 21 801 440"') && two.includes('<view id="Sheet1"') &&
        two.includes('<view id="Sheet2"') && two.includes('<text id="Sheet1.A1"') && newCols === 'ABCDEFGHIJ' && two.includes('<svg class="ss-sheet" data-name="Sheet2" data-rows="20"') &&
        cli('check', twoFile).status === 0, two.split('\n')[1] + ' ' + newCols);
     await d.menu('Sheet', 'Delete sheet');
@@ -1152,14 +1308,14 @@ console.log('# several sheets in Chrome');
     await d.click('menu:Fit to content');
     await d.idle();
     ok('deleting it leaves one sheet on its page, and Page setup… > Fit to content gives back the file byte for byte',
-       back.split('\n')[1].includes(' data-rows="12" data-page="801x441" width="801" height="441"') && !sheetPart(back).includes('<view') && await text() === one, back.split('\n')[1]);
+       back.split('\n')[1].includes(' data-rows="12" data-page="801x440" width="801" height="440"') && !sheetPart(back).includes('<view') && await text() === one, back.split('\n')[1]);
     await d.dblclick('[data-sheet=Sheet1]');
     await d.type('Budget');
     await d.enter();
     await d.idle();
     const named = await text();
     ok('renaming the only sheet writes it in the multi-sheet form, with its view, since the name is what an image\'s URL picks',
-       named.includes('<view id="Budget" viewBox="31 21 801 441"/>') && named.includes('<svg class="ss-sheet" data-name="Budget"') && named.includes('<text id="Budget.A1"'), named.split('\n')[1]);
+       named.includes('<view id="Budget" viewBox="31 21 801 440"/>') && named.includes('<svg class="ss-sheet" data-name="Budget"') && named.includes('<text id="Budget.A1"'), named.split('\n')[1]);
 
     // The trip budget, whose Summary names the cells of Travel and Stay, as in =Travel.D5.
     const t = copy('trip.sheet.svg', tmp, TRIP), trip = read(t);
@@ -1225,6 +1381,73 @@ console.log('# several sheets in Chrome');
     for (let i = 0; i < 2; i++) await d.ctrl('z');
     await d.idle();
     ok('Ctrl+Z puts back the sheet and the name, giving back the file byte for byte', await text() === trip, changed(trip, await text()).join('\n'));
+  } finally {
+    await browser.close();
+  }
+}
+
+console.log('# pages in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 1000, height: 700 });
+    const f = copy('plan.sheet.svg', tmp, PLAN), original = read(f);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page), text = () => page.eval('SvgSheet.text()'), status = () => page.eval(`document.querySelector('.st').textContent`);
+    // The dashed outline round the sheet's pages, and the dashed line at each break between two.
+    const marks = () => page.eval(`[...document.querySelectorAll('#ss-ui .pg')].map(e => e.localName === 'rect' ? ['x', 'y', 'width', 'height'].map(k => e.getAttribute(k)).join() : e.getAttribute('d')).join(' | ')`);
+    const y = id => page.eval(`document.getElementById(${q(id)}).getAttribute('y')`);
+    ok('the editor opens the savings plan byte for byte and shows Plan whole: a dashed outline round its 3 pages, a dashed line at each break, and row 40 after the second, as the picture has it',
+       await text() === original && await marks() === '31.5,21.5,800,1319 | M31 461.5h801M31 901.5h801' && await y('A40') === '917', await marks());
+    await d.menu('File', 'Page setup…');
+    const fields = await page.eval(`[...document.querySelectorAll('.pagef [data-page]')].map(i => i.value).join()`);
+    await page.eval(`(document.querySelector('[data-page=pages]').value = '4', 1)`);
+    await d.click('.apply');
+    await d.idle();
+    const four = [await text(), await marks()];
+    ok('File > Page setup… shows the page, 801 px wide and 20 rows tall, and Plan\'s 3 pages; 4 pages gives Plan a fourth view, and Summary\'s moves down a page',
+       fields === '801,20,3' && four[0].includes('<view id="Plan.4" viewBox="31 1341 801 440"/>') && four[0].includes('<view id="Summary" viewBox="31 1802 801 440"/>') &&
+       four[1].startsWith('31.5,21.5,800,1759 | '), fields + ' ' + four[1]);
+    await d.menu('File', 'Page setup…', 'Fit pages to sheet');
+    ok('Page setup… > Fit pages to sheet gives Plan the 3 pages its rows need, and the file back byte for byte', await text() === original && await status() === 'sheet Plan spans 3 pages', await status());
+    await d.click('[data-sheet=Summary]');
+    await d.entry('B5', '10');
+    await d.click('[data-sheet=Plan]');
+    const moved = [await y('A20'), await text()];
+    ok('typing 10 into Summary\'s B5 moves the note to month 10, and on Plan row 19 grows so that row 20 starts page 2, in the editor as in the file',
+       moved[0] === '477' && moved[1].includes('<text id="Plan.A20" x="100%" dx="-4" y="477"'), moved[0]);
+    await d.ctrl('z');
+    await d.idle();
+    await d.click('[data-sheet=Plan]');
+    await d.menu('File', 'Page setup…');
+    await page.eval(`(document.querySelector('[data-page=height]').value = '21', 1)`);
+    await d.click('.apply');
+    await d.idle();
+    const rows21 = (await text()).split('\n')[1];
+    await d.ctrl('z');
+    await d.idle();
+    ok('a height of 21 rows gives every page 462 px', rows21.includes(' data-page="801x462" width="801" height="462"'), rows21);
+    await d.menu('View', 'Image view', 'Show cell row/column headings');
+    const heads = (await text()).split('\n')[1];
+    await d.ctrl('z');
+    await d.idle();
+    ok('with a sheet of several pages, Show cell row/column headings adds the letters to a page as a row of their own: 801 x 440 becomes 832 x 462', heads.includes(' data-page="832x462" data-headings="on"'), heads);
+    ok('Ctrl+Z gives back the file byte for byte', await text() === original, changed(original, await text()).join('\n'));
+    // A file of one sheet with no page, given 2 pages, and fitted to its content again.
+    const g = copy('one.sheet.svg', tmp, FITTED), one = read(g);
+    await page.goto('file://' + g);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    await d.menu('File', 'Page setup…');
+    await page.eval(`(document.querySelector('[data-page=pages]').value = '2', 1)`);
+    await d.click('.apply');
+    await d.idle();
+    const split = await text();
+    await d.menu('File', 'Page setup…');
+    await d.click('menu:Fit to content');
+    await d.idle();
+    ok('a file of one sheet given 2 pages is written in the multi-sheet form, on pages of whole rows, 585 x 264, with views Sheet1 and Sheet1.2; Fit to content gives back the file byte for byte',
+       split.split('\n')[1].includes(' data-page="585x264"') && split.includes('<view id="Sheet1.2" viewBox="31 285 585 264"/>') && await text() === one, split.split('\n')[1]);
   } finally {
     await browser.close();
   }
@@ -1852,6 +2075,10 @@ console.log('# views in WebKit');
         await page.close();
       }
       ok(`WebKit ${wk.version()}, three loads: each sheet by its view at the page's size, with transparent padding, the plain file showing the first, and a chart by its view`, !found.length, found.join('\n'));
+      const wp = await wk.newPage({ viewport: { width: 1000, height: 700 } }), pf = [];
+      for (let k = 0; k < 3; k++) pf.push(...await planPages(async f => { await wp.goto(`http://127.0.0.1:${srv.address().port}/${f}`); await sleep(400); }, () => wp.screenshot(), e => wp.evaluate(e)));
+      await wp.close();
+      ok(`WebKit ${wk.version()}, three rounds: each of Plan's pages by its view at 801 x 440, pixel for pixel as that part of the one picture, and the stack with no gap`, !pf.length, pf.join('\n'));
     } finally {
       srv.close();
       await wk.close();
@@ -1883,6 +2110,8 @@ console.log('# Firefox');
         if (file === 'views.html') m.push(...viewRegions(png), ...(await ff.eval(IMG_SIZES) === '320x150,320x150,320x150,320x150' ? [] : [`sizes ${await ff.eval(IMG_SIZES)}`]));
         ok(`static view, ${mode}: fills, borders and grid where the file puts them`, !m.length, m.join('\n'));
       }
+      const found = await planPages(async f => { await ff.goto(`http://127.0.0.1:${srv.address().port}/${f}`); await sleep(300); }, () => ff.shot(), e => ff.eval(e));
+      ok('static view, the savings plan\'s Plan through <img>: each page by its view, pixel for pixel as that part of the one picture, and the stack with no gap', !found.length, found.join('\n'));
       await ff.goto(`http://127.0.0.1:${srv.address().port}/cut.svg`);
       await sleep(300);
       const cutWrong = cutMisses(pixels(await ff.shot()), -31, -21);

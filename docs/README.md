@@ -11,6 +11,7 @@ detail:
 | [How formulas run](security.md) | The sandbox, the command line's browser, and what opening a sheet can do. |
 | [Documents with several sheets](multi-sheet-documents.md) | The design of multi-sheet documents, and why every page has one size. |
 | [Chart sheets](chart-sheets.md) | Charts, each a sheet of its own: making them, their settings, how they are drawn, and why. |
+| [Pages per sheet](pages-per-sheet.md) | A sheet that spans several pages, where its rows break, and embedding it in markdown as a stack of images. |
 | [What was verified](verification.md) | What the tests check, in which browsers, and what isn't verified. |
 | [Open items](open-items.md) | What is missing or could be better. |
 

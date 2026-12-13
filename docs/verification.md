@@ -22,7 +22,12 @@ engine line. Version 0.9, which adds chart sheets, was checked on 2026-12-13 wit
 and tools, where `test.mjs` passed every check below. Each earlier example's file under 0.9 differs
 from its file under 0.8 only in its root line, its base style line, which gains the rules for
 charts, and its engine line. The two chart examples were also inspected by eye, in Chrome, through
-`<img>` and in the editor.
+`<img>` and in the editor. Version 0.10, which lets a sheet span several pages, was checked on
+2026-12-13 with the same browsers and tools, where `test.mjs` passed every check below. Each earlier
+example's file under 0.10 differs from its file under 0.9 only in its root line and its engine line;
+the blank sheet also takes the new default page, 801 × 440, which its 20 rows fill exactly, so its
+last row gives up a pixel and its last grid line moves up one. The savings plan example
+was also inspected by eye, in Chrome, through `<img>` and in the editor.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -53,6 +58,13 @@ It reads the points from the file: the middle of the first column of each series
 of the first marker of each line, which must be the series' colour, and the page's white above the
 plot. WebKit shows `#Channels` on each of its three loads, with the same points.
 
+**Pages of a sheet through `<img>`.** In Chrome, Firefox and WebKit, `test.mjs` shows each page of
+the savings plan's Plan through `<img>`, by its view, `#Plan`, `#Plan.2` and `#Plan.3`, on a magenta
+page. Each is 801 × 440 and identical, pixel for pixel, to the same part of the sheet drawn as one
+picture of all three pages. As a markdown stack, under the rules GitHub's stylesheet has for
+images, the three follow one another with no gap, and the text after them starts below them.
+WebKit does all this three times.
+
 **On GitHub.** Headless Chrome loaded this repository's pages on github.com. The README's four
 pictures are `<img>` elements whose source is the file's Raw link, and each links to the file's
 page. The file's page shows the budget in an iframe from viewscreen.githubusercontent.com, which
@@ -72,7 +84,18 @@ by the same browser. Firefox drew the Temperature image one pixel lower than its
 matches only with that offset. GitHub's page for the file showed the first sheet, Length, at
 320 × 150 with transparent padding, in Chrome and in WebKit.
 
-**`test.mjs`** passes all 293 of its checks:
+**Pages per sheet on GitHub.** On 2026-12-13, before 0.10 was built, a sheet of three 801 × 440
+pages and a markdown file with its stack were pushed to the scratch branch `scratch/fragment-views`.
+Headless Chrome 158, Firefox 161 and WebKit 27.2 loaded the markdown file's page in light and dark
+mode, at pixel ratios 1, 2 and 3, in columns from 309 to 1012 px wide; WebKit loaded each setting
+three times. GitHub kept `align="left"` and `clear="all"`. There was no gap at either seam, each page
+was 801 × 440 in a wide column, and at full size the stack matched the same sheet drawn as one
+picture, pixel for pixel. Safari on macOS and on an iPad showed the stack correctly, checked by eye.
+A stack straight after a line of text put the text after it beside the later pages in WebKit and
+Safari, which is why a stack needs a blank line before it
+([pages per sheet](pages-per-sheet.md#evidence)).
+
+**`test.mjs`** passes all 326 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -80,14 +103,14 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.9 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.10 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.9, changing only its root line, its base style line, its engine line and the lines of the cells
+  moves each to 0.10, changing only its root line, its base style line, its engine line and the lines of the cells
   whose text it cuts off. A 0.4, a 0.5, a 0.6, a 0.7 and a 0.8 sheet each recalculate with their
   own engine and pass `check`, and `upgrade` changes only their root line, base style line and
-  engine line. The budget's 0.2, 0.3, 0.4, 0.5, 0.6, 0.7 and 0.8 forms upgrade to today's budget,
-  without its page, byte for byte.
+  engine line; a 0.9 sheet's base style line stays too. The budget's 0.2 to 0.9 forms upgrade to
+  today's budget, without its page, byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -191,13 +214,14 @@ matches only with that offset. GitHub's page for the file showed the first sheet
     status line;
   - Move sheet right and Delete sheet work, Ctrl+Z puts a deleted sheet back, and undoing every
     change gives back the file byte for byte;
-  - File > Page setup… sets every sheet's page, and a file of several sheets can't fit to content;
+  - File > Page setup… sets every sheet's page, its width in px and its height in rows, 8 rows
+    giving 176 px, and a file of several sheets can't fit to content;
   - Page setup… > Set page to selection ends the page at the selection's bottom-right corner, 201 ×
     67 px for A1:B3, and keeps a page's limits, 101 × 50 px for A1 alone, saying why;
   - Export CSV exports the sheet shown as `units-Weight.csv` for `units.sheet.svg`;
-  - with no page set, Page setup… shows the size of the picture, 585 × 265 for the budget;
+  - with no page set, Page setup… shows the size of the picture, 585 px and 12 rows for the budget;
   - inserting a sheet into a file of one with no page turns it into a file of two on default
-    pages, 801 × 441, which the new sheet's 10 columns and 20 rows fill, and which passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for
+    pages, 801 × 440, which the new sheet's 10 columns and 20 rows fill, and which passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for
     byte; renaming the only sheet writes it in the multi-sheet form, with its view.
 - **Formulas that name another sheet, in the editor in Chrome,** in the trip budget:
   - typing into Travel recalculates Summary;
@@ -236,6 +260,32 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   - deleting the data's sheet turns the charts' data into `REF_ERROR.A1_C13` and the like, and
     each chart says why in place of its plot;
   - Ctrl+Z, on a chart sheet too, undoes every change, giving back the file byte for byte.
+- **Pages per sheet, on the command line.** In the savings plan, Plan spans three pages, each with a
+  view of the root's size, and Summary's view follows Plan's pages. Rows of the standard height fill
+  page 1 exactly. A note on two lines in month 25 makes its row 37 px tall, so the last row on page
+  2 grows by 7 px and the next row starts page 3; nothing grows on the last page, whose unused part
+  stays transparent. When the rows fill the last page exactly, in the blank sheet and in a sheet of 40
+  rows on 2 pages, the last row gives up a pixel so that the line under it shows. With the deposit raised from month 10, the note moves up, the breaks after it
+  move, and page 2 ends on a row again. With 2 pages, `recalc` warns that the rows run past the
+  last page, and with 5 that pages 4 and 5 are empty. A file of one sheet with `data-pages` at its
+  root is written in the multi-sheet form, a row of 30 lines is cut at the break and warned of, and
+  `check` passes. With the headings, the letters take a row of page 1, and each later page holds 21
+  rows. A chart sheet of two pages has a view for each, and its chart fills both.
+- **`sheet.mjs embeds`.** It passes the savings plan's page. In a document of its own it finds a
+  stack with too few pages and no `<br clear="all">`, one out of order straight after text, a single
+  image of page 1, one inside a line of text, and a view the file lacks, and nothing else: a later
+  page alone, a sheet of one page and a stack inside a code block pass. `--write` rewrites the three
+  it can, and lists the two it can't; with those gone, the document passes. A stack with text
+  straight after its `<br clear="all">` gets a blank line after it.
+- **Pages, in the editor in Chrome,** in the savings plan:
+  - the example opens byte for byte, with a dashed outline round Plan's three pages, a dashed line
+    at each break, and its rows where the picture has them;
+  - File > Page setup… shows 801 px, 20 rows and 3 pages; 4 pages gives Plan a fourth view and
+    moves Summary's, and Fit pages to sheet gives back the 3 pages and the file byte for byte;
+  - typing 10 into Summary's B5 moves Plan's breaks, in the editor as in the file;
+  - 21 rows gives every page 462 px, and the headings make the page 832 × 462;
+  - a file of one sheet given 2 pages is written in the multi-sheet form on pages of whole rows, and
+    Fit to content gives it back byte for byte.
 - **Line breaks.** A sheet holds two-line cells aligned left, right and centred, and a formula
   whose value has a blank line. `recalc` makes each row 15 px taller for each line break in its
   tallest value, moves the rows below, and sizes the fills, borders, grid path and picture to

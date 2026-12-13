@@ -21,7 +21,8 @@ engine version that closed it, and a new item goes at the end.
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([editing](editing.md)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 81.6 KB to every file; each example is 85 to 100 KB in all. A
+10. **Open:** The engine adds 84.5 KB to every file; each example is 88 to 103 KB in all, and the
+    savings plan, with 50 rows of formulas, 128 KB. A
     minifier that renames identifiers would roughly halve that. A file with several sheets carries
     the engine once for all of them.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
@@ -60,3 +61,9 @@ engine version that closed it, and a new item goes at the end.
     view, which the engine draws: column, line and scatter ([chart sheets](chart-sheets.md)).
 25. **Open:** Charts in dark mode, labels on a chart's points or columns, and a tooltip in the
     editor ([chart sheets](chart-sheets.md#open-points)).
+26. **Closed (2026-12-13, engine 0.10):** A sheet longer than its page was cut off, so tables of
+    very different heights needed a file each. A sheet now spans as many pages as it needs, each
+    with its own view, and a markdown document embeds it as a stack of images, which
+    `sheet.mjs embeds` checks ([pages per sheet](pages-per-sheet.md)).
+27. **Open:** In Safari, images of a sheet's pages that are not floats come out cut off partway down
+    the second page ([pages per sheet](pages-per-sheet.md#open-points)). A stack doesn't use them.

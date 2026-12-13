@@ -20,7 +20,8 @@ every host name fails to resolve, and every request the page makes is answered f
 refused. It loads a blank page that holds the pinned release from `releases/` and hands it the
 sheet's text. The engine reads the text with `DOMParser`, so the file's own script never runs, and
 then computes in the same iframe and worker as in a browser. The command line therefore runs
-exactly the browser's engine, inside the browser's sandbox.
+exactly the browser's engine, inside the browser's sandbox. `sheet.mjs embeds` starts no browser
+and runs no engine: it reads a markdown document and the sheets it names as text.
 
 **What opening a sheet can do.** Opening a sheet runs its script. From `file://`, Chrome and
 Firefox give the page an opaque origin, so it can't read other files. A tampered engine could still:
