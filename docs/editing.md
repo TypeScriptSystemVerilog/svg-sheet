@@ -1,0 +1,169 @@
+# Editing in a browser
+
+Open the file from disk in Chrome, Edge or Firefox. A toolbar above the grid holds the menu button
+(☰), the selected cell's name, the formula bar, the button that expands it (▾) and a status line.
+Below it, a tab for each of the file's sheets sits above the column letters ([Sheets](#sheets)).
+Save is in the File menu.
+
+**Selecting.** Click a cell to select it, and drag or shift-click to select a range. Click a column
+letter or a row number to select the whole column or row, and drag or shift-click across letters or
+numbers to select several. Click the corner above the row numbers to select everything. The arrow
+keys move the selection, and with shift they extend it.
+
+**Typing.** Type to replace a cell. To change a formula or value, click in the formula bar, or
+press Enter or F2, or double-click the cell; each opens the cell's input for editing. Enter and Tab
+save the edit and move down or right, Shift+Enter and Shift+Tab move up or left, Escape drops the
+edit, and Ctrl+S saves it and then the file. An edit started in the cell shows in the formula bar
+as you type, and a click on the bar carries it on there.
+
+**Line breaks.** Alt+Enter (Option+Enter on a Mac) starts a new line in the cell, as in Excel, in
+the edit box or in the formula bar. The edit box grows a line at a time as you type, and the row
+grows to fit when you save the edit. The formula bar shows one line at a time, and the arrow keys
+move between its lines, until you expand it.
+
+**Expanding the formula bar.** To see every line of a cell, click ▾ at the right end of the
+formula bar, or press Ctrl+Shift+U, as in Excel. The bar becomes as tall as the input with the
+most lines in the sheet: at least 3 lines and at most 10, scrolling past 10. The grid moves down to
+make room. The height follows the sheet, not the selected cell, so the grid stays put as the
+selection moves; only an edit that changes the most lines moves it. ▴ or Ctrl+Shift+U collapses the
+bar again. Either way, an edit in progress goes on. The file doesn't record the bar, so a sheet
+always opens with it collapsed.
+
+On Linux, the input method usually takes Ctrl+Shift+U to start typing a character by its Unicode
+number. On the grid, the key still expands and collapses the bar. While you edit a cell, it types
+a character as it does elsewhere, so use the button there.
+
+**Column widths.** Drag the edge between two column letters to change the width of the column to
+its left. If whole columns are selected and the column is one of them, they all take the new
+width. Double-click the edge to fit the column to its widest line of text, as drawn, counting
+text that is cut off in full; Format > Fit column width does the same for the selected columns.
+Row heights follow the values ([the file format](file-format.md)); they can't be set by hand.
+
+**Fill.** Fill copies cells, with their styles, and moves the references in their formulas
+([formulas](formulas.md)):
+
+- **Fill down** (Ctrl+D) copies the top row of the selection into the rows below it. With one row
+  selected, it copies the row above into it.
+- **Fill right** (Ctrl+R) does the same with the left column.
+- **The fill handle,** the small square at the selection's bottom-right corner, copies the
+  selection over the cells you drag it across, down, up, left or right, repeating it as often as
+  it fits.
+
+Fill copies; it doesn't continue a series such as 1, 2, 3.
+
+**The menu.** ☰ opens a list of menus: File, Edit, View, Insert, Format and Sheet. Pointing at one, or
+clicking it, opens its items in a list to its right, and an item marked ▸ opens another list to
+the right of that one. An item acts on the selection, then closes the menu. The arrow keys move
+through the lists: up and down within one, right into an item's list and left back out of it.
+Enter runs the item, and Escape closes the menu.
+
+While the menu is open, a click anywhere outside its lists only closes it, as in a desktop
+program: it doesn't select a cell, so a click that misses an item never changes the selection. A
+click or double click inside a list never reaches the sheet under it either; a quick double click
+on a border edge counts as two clicks on the edge.
+
+| Menu | Items |
+| --- | --- |
+| File | Save (Ctrl+S), Save as…, Download a copy, Export CSV, Page setup… ([Sheets](#sheets)). |
+| Edit | Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Fill ▸ Down (Ctrl+D) or Right (Ctrl+R), Clear contents (Delete), Delete rows, Delete columns. |
+| View | Expand formula bar (Ctrl+Shift+U), and Image view ▸ Show cell row/column headings and Show cell grid (below). |
+| Insert | Rows above, Rows below, Columns left, Columns right. |
+| Format | Bold (Ctrl+B) and Italic (Ctrl+I), which toggle; Font size ▸, from 9 to 36 px; Text colour ▸, from seven swatches with black first, Automatic or a colour picker; Fill colour ▸, from twelve swatches in two rows (nine soft colours, white, and yellow and green for highlighting), No fill or a colour picker; Alignment ▸ General, Left, Centre or Right; Number ▸ the number formats; Borders ▸ (below); Fit column width; Clear formatting (Ctrl+\\). |
+| Sheet | Insert sheet, Rename sheet…, Delete sheet, Move sheet left, Move sheet right ([Sheets](#sheets)). |
+
+- **Inserting or deleting** acts on as many rows or columns as are selected, and moves the
+  references in every formula to match.
+- **A tick** marks Bold or Italic when every selected cell has it, and the selected cell's font
+  size, alignment and number format. Each item shows its key, if it has one.
+- **A font size** above 13 px makes the row taller ([the file format](file-format.md)). **General**
+  alignment puts numbers on the right and text on the left.
+- **Clear formatting** takes off a cell's class, style, number format, alignment, fill and
+  borders, and leaves its input.
+- **On a Mac,** the keys use ⌘ in place of Ctrl, and Redo is ⇧⌘Z. Ctrl+Shift+Z is Redo too.
+
+**Borders.** Format > Borders draws the selection as 2 × 2 cells, and each of the six lines of
+that grid sets one edge of the selection: the top, bottom, left and right of its outline, the
+lines between its rows, and the lines between its columns. A border is regular, 1 px wide, or
+heavy, 2 px wide. A heavy border usually goes on one side of a selection, as a separator, such as
+the line under the loan schedule's header.
+
+- **Each click** moves an edge on from off to regular, then to heavy, then back to off. An edge
+  that is only partly drawn, or drawn at both weights, goes to regular.
+- **A line in the grid** is thin and dashed when its edge is off, solid when it is regular, thick
+  when it is heavy, and grey and dashed when it is partly drawn.
+- **One row** has no lines between rows, so that line of the grid is pale and does nothing. So
+  does the line between columns for one column, and both for one cell.
+- **All and None** are a radio pair. All makes every edge regular, and None takes every edge off.
+  Each shows ticked when every edge is as it would make it.
+- **The list stays open,** so you can set several edges in turn. Ctrl+Z works while it is open.
+
+An edge is one line, whichever cell draws it: a cell's top border is the same line as the bottom
+border of the cell above it. So the grid shows the edge above the selection as the cells above
+draw it, and setting that edge sets their bottom border too, if they have one: turning it off
+takes it off, and making it heavy makes theirs heavy. A border that is set goes to the cells in
+the selection; a line between selected cells goes to the cells on both sides of it.
+
+## Sheets
+
+A file can hold several sheets. Each has a tab above the column letters, and the sheet shown is the
+one its tab marks. Each sheet has its own cells, columns and rows, and calculates on its own: a
+formula sees only the cells of its own sheet.
+
+- **A click on a tab** shows that sheet. Each sheet keeps its selection while another is shown.
+- **+ or Sheet > Insert sheet** adds a sheet after the one shown, named Sheet1, Sheet2 and so on,
+  and shows it. A file's second sheet gives it the default page if it had none: 10 columns of the
+  default width and 20 rows, 801 × 441 px.
+- **A double click on a tab, or Sheet > Rename sheet…,** turns the tab into a box for its name.
+  Enter keeps the new name and Escape drops it. A name is a letter, then up to 30 letters, digits,
+  `-` or `_`, and no two sheets share one; the status line says why a name is refused. The name is
+  the sheet's view in an image's URL, as in `report.sheet.svg#Costs`, so renaming a sheet means
+  updating the embeds that use it.
+- **Sheet > Delete sheet** deletes the sheet shown, and shows the next. A file keeps at least one.
+- **Sheet > Move sheet left and right** move the sheet shown among the tabs, which is also the order
+  of the sheets in the file.
+
+Ctrl+Z undoes each of these.
+
+**Pages.** Every sheet of a file is drawn on a page of the same size, which is what its picture
+shows ([the file format](file-format.md#pages)). A dashed outline marks the page. File > Page
+setup… sets its width and height in px, from 100 × 50 to 4000 × 4000; Apply or Enter sets them.
+Page setup… > Set page to selection sizes the page to end at the selection's bottom-right corner.
+A page always starts where the picture does, at A1 or at the headings, so select from A1 to the
+last cell the picture should show. A file of one sheet can instead fit its picture to the sheet,
+as it does by default: Page setup… > Fit to content. Its Width and Height then show the picture's
+size.
+
+## Copy and paste, undo, the image view and saving
+
+**Copy and paste.** Copy puts the selection's values on the clipboard as tab-separated text, which
+is what Excel puts there, so a formula is copied as its value; use Fill to copy formulas. Paste reads tab-separated text into the sheet from the selected cell
+onwards, grows the sheet if needed, and selects what it pasted. Values such as `1,234.5` and `12.5%`
+become numbers again. The keys always work. Edit > Paste uses the browser's Clipboard API, so
+the browser may ask you first; Firefox shows a small Paste button to click.
+
+**Undo** keeps the last 100 changes. **Redo** makes the changes undone again, until the next change.
+
+**Image view.** Two settings under View > Image view decide how the saved file looks where no script runs: in
+a document, through `<img>`, or in a converter ([the file format](file-format.md)).
+
+- **Show cell row/column headings** shows the column letters and row numbers. It is off in a new
+  sheet. On a file with a page, it grows the page by the heading bands, 31 px across and 21 px
+  down, so that the picture shows the same cells; turning it off shrinks the page again.
+- **Show cell grid** shows the lines between cells. It is on in a new sheet.
+
+While you edit, the headings and the grid always show, because selecting and resizing need them.
+The settings are saved in the file, and Ctrl+Z undoes a change to them.
+
+**Saving.** A page opened from disk can't write its own file, so every save goes through the
+browser:
+
+- **Save** (Ctrl+S), in Chrome and Edge, asks where to save the first time, using the File System
+  Access API. After that, it writes to the same file without asking. Pick the file you opened to
+  save in place. In Firefox, which has no File System Access API, Save downloads a copy.
+- **Save as…** (Chrome and Edge) asks where to save again.
+- **Download a copy** downloads the updated sheet under its own name.
+- **Export CSV** downloads the values of the sheet shown, as shown, with standard CSV quoting. It
+  names the file after the sheet's: `budget.sheet.svg` gives `budget.csv`, and the sheet Costs of
+  `report.sheet.svg` gives `report-Costs.csv`.
+
+Run `check` ([commands](../README.md#commands)) on a saved sheet before you commit it.

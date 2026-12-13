@@ -1,0 +1,264 @@
+# What was verified
+
+This was checked on 2026-12-09, with Chrome 158, Firefox 161, librsvg 2.61.3 and Node 24, and on
+GitHub on 2026-12-10. Version 0.4, which cuts text off, and version 0.5, which expands the formula
+bar, were checked on 2026-12-10 with Chrome 131, Firefox 162, librsvg 2.58.0 and Node 24, where
+`test.mjs` passed every check below. In Chrome and in librsvg, each example's picture under 0.4 is
+identical, pixel for pixel, to its picture under 0.3, and so is its picture under 0.5. Version 0.6,
+which puts the menu into lists and adds the Format items, was checked on 2026-12-11 with Chrome
+158, Firefox 161, librsvg 2.61.3 and Node 24, where `test.mjs` passed every check below. Each
+example's file under 0.6 differs from its file under 0.5 only in its root line, its base style
+line, which gains the rule for heavy borders, and its engine line, except that the loan schedule's
+line under its header is now heavy. Version 0.7, which adds pages and files of several sheets, was
+checked on 2026-12-12 with Chrome 158, Firefox 161, WebKit 27.2 (Playwright 1.66), librsvg 2.61.3
+and Node 24, where `test.mjs` passed every check below. Under 0.7 each example has a page the size
+of its sheet, so its picture is the same size as under 0.6. Its file differs from its file under
+0.6 only in its root line, its base style line, which gains the rule for pages, its engine line,
+and the shapes behind its cells, which now name their size instead of `100%`.
+
+**The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
+`default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
+pixels from a screenshot: the frame lines above and left of the table, grid lines, the header and
+total fills, four borders and an empty cell. The grid would sit 32 px lower if the script had run.
+It also opens the loan example, which shows the headings and no grid. There it reads eleven
+pixels: the heading bands, the header's fill, both pixels of the heavy line under the header and
+one pixel on each side of it, a regular border, and two places where a grid line would be. librsvg
+rendered every example correctly to PNG and, through cairo, to a PDF whose text can be selected,
+and the tests read the same eleven pixels from its picture of the loan.
+It also rendered the tests' sheet of line breaks, below, with every line in place, and their
+sheet of cut-off text, cutting off each text where the browsers do. With that sheet's clips taken
+out, 8 of the 15 boxes its tests read come out wrong, in Chrome and in librsvg, so the tests catch
+text that isn't cut off. The screenshots and the renders were also inspected by eye.
+
+**The views of a file with several sheets.** In Chrome, Firefox and WebKit, `test.mjs` shows the
+conversions example through `<img>` four times on a magenta page: the plain file, then `#Length`,
+`#Weight` and `#Temperature`. Each image is 320 × 150, the page's size. In each it reads the
+header's fill, a body cell, the transparent padding right of the table and below it, and a point
+that is padding only in Weight, the shortest sheet. The plain file's image is identical, pixel for
+pixel, to `#Length`'s, and `#Weight`'s and `#Temperature`'s differ from it. WebKit loads the page
+three times, since its mistakes depend on timing. librsvg renders the plain file at 320 × 150, the
+first sheet with transparent padding.
+
+**On GitHub.** Headless Chrome loaded this repository's pages on github.com. The README's four
+pictures are `<img>` elements whose source is the file's Raw link, and each links to the file's
+page. The file's page shows the budget in an iframe from viewscreen.githubusercontent.com, which
+draws it with an `<img>`. The Raw link redirects to raw.githubusercontent.com, which serves the
+file as `image/svg+xml` with the policy `default-src 'none'; style-src 'unsafe-inline'; sandbox`,
+the same one the static-view tests use; opened there, the engine didn't run. **Download raw file**
+saved a file identical, byte for byte, to the one on main. Opened from disk, its engine ran and
+recalculated it.
+
+**Several sheets on GitHub.** On 2026-12-12, with the branch that adds 0.7 pushed to github.com,
+headless Chrome 158, Firefox 161 and WebKit 27.2 loaded the README, both on its own page and on
+the branch's front page. GitHub kept each image's `#Length`, `#Weight` or `#Temperature` in its
+source. Each browser was started three times: twice for three loads of the README's page, and once
+for two loads of the front page. On every load each of the three images was 320 × 150, and, with
+magenta behind it, identical pixel for pixel to the same view drawn from a local copy of the file
+by the same browser. Firefox drew the Temperature image one pixel lower than its box reports, so it
+matches only with that offset. GitHub's page for the file showed the first sheet, Length, at
+320 × 150 with transparent padding, in Chrome and in WebKit.
+
+**`test.mjs`** passes all 243 of its checks:
+
+- **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
+  each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
+  edited without `recalc`. It fails a changed engine line (and one whose `data-sha256` was changed
+  to match), a second script element, an `onload` attribute, a background that is not a colour, and
+  a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
+  sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
+  moves it to 0.7 at the same column widths, with its `data-f` inputs in the block. Every
+  example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
+  sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
+  moves each to 0.7, changing only its root line, its base style line, its engine line and the lines of the cells
+  whose text it cuts off. A 0.4, a 0.5 and a 0.6 sheet each recalculate with their own engine and
+  pass `check`, and `upgrade` changes only their root line, base style line and engine line. The budget's
+  0.2, 0.3, 0.4, 0.5 and 0.6 forms upgrade to today's budget, without its page, byte for byte.
+- **The table.** The budget opens with a markdown table of its values under the column letters
+  and beside the row numbers. In every example, the table comes straight after the title and
+  description, then the inputs block, then the styles. `check` fails a table row that doesn't match
+  the values, and names the row, and `recalc` writes it back. `check` also fails a table whose CDATA
+  ends early, followed by a script. A new sheet with nothing in it has no table. In Chrome, values
+  holding `]]>`, `<script>`, line breaks and `|` show in the table split, as text, as `<br>` and as
+  `\|`; the line-break sheet below shows its breaks as `<br>`.
+- **The inputs block.** No example has a `data-f`, and the tour's block holds its formulas
+  unescaped. `recalc` makes cells of lines a tool added to the block, with or without the space,
+  and `check` passes the result. `check` fails a block whose CDATA ends early, followed by a
+  script. In Chrome and Firefox, inputs holding `]]>`, `<script>`, `&&`, quotes, tabs and line
+  breaks come back from the block as typed, with their values, and the page still has one script
+  element. In Chrome, the block holds them with no escaping, `check` passes the file, and `recalc`
+  leaves it byte-identical.
+- **Editing in Chrome, from `file://`,** with real mouse and key events:
+  - the engine's first recalculation gives the file byte for byte;
+  - typing into a quantity recalculates every total;
+  - the formula bar shows a cell's formula, and a formula typed there commits on Enter; Escape
+    drops an edit there, and an edit started in the cell carries over to the bar;
+  - column letters, row numbers, shift-clicks and the corner select columns, rows and everything;
+  - inserting a row moves the rows below and every reference to them, a row typed into the gap
+    joins the subtotal's range, and deleting it moves everything back;
+  - inserting and then deleting a column gives the file back byte for byte;
+  - deleting a row that a formula uses gives `#REF`, and Ctrl+Z puts it back;
+  - ☰ opens File, Edit, View, Insert and Format, and Format opens its list to its right, with its
+    first item level with Format. Pointing at an item, with no click, opens its list after a short
+    pause, and pointing at another item closes it;
+  - a fill colour swatch; Bold from the menu and off with Ctrl+B; Italic with Ctrl+I and off from
+    the menu; a font size of 24 px, which makes the row 35 px tall, puts the text 25 px below the
+    top of the row, and shows ticked in its list; a text colour, and Automatic; Centre alignment,
+    and General; and a number format;
+  - the Fill colour list has twelve swatches in two rows of six, and Text colour has seven in a
+    row, Black first. Black and Highlight green apply;
+  - the border grid, over two rows and two columns. It shows the bottom edge on, where the row
+    below draws that line as its top border. A click turns the top edge on, and the grid stays
+    open. All draws every edge and shows ticked. A second click on the line between the columns
+    makes it heavy on the cells on both sides, and All no longer shows ticked; a third takes it
+    off them. Making the bottom edge heavy makes the row below's top border heavy too. None takes
+    every edge off, the row below's top border included, and Ctrl+Z works with the grid open;
+  - a quick double click on an edge counts as two clicks, making it heavy, and doesn't reach the
+    cell under it. A click between the lists, on a cell or on ☰ only closes the menu, and leaves
+    the selection as it was. Over the menu, a column edge under it shows no resize cursor;
+  - a double click in the edit box selects a word and keeps the edit going. Before 0.6 it started
+    the edit again, losing what had been typed;
+  - the grid for one cell has no inner lines, and a click on one does nothing. For one row it has
+    no line between rows; there, an edge on in two of the three cells shows partly on, and a
+    click turns it on in all three. For one column it has no line between columns;
+  - Ctrl+\ clears a cell's formatting and its row shrinks back; Ctrl+Z puts it back, and Ctrl+Y
+    and Edit > Redo clear it again;
+  - the arrow keys move through the menu, into a list and back out of it, and Enter runs an item
+    and closes the menu;
+  - Ctrl+C, Ctrl+V and the menu's Cut, Paste, Copy, Clear contents and Undo, through the real
+    clipboard;
+  - pasting Excel-style text (a quoted tab, `1,234.5`, `12.5%`) fills cells and grows the sheet;
+  - Export CSV downloads what `csv` prints;
+  - Download a copy saves what the engine writes, the copy passes `check`, and its diff touches
+    only cell lines, inputs block lines, the table and the lines that size the sheet;
+  - the menu shows the keys for its items;
+  - the toolbar has no Save button; Save as… asks for a file once, and the menu's Save and Ctrl+S
+    then write to it again. A stand-in for the file picker recorded what was written, because the
+    real picker needs a person.
+- **The image view in Chrome.** View > Image view ticks the budget's settings. Turning headings on
+  writes `data-headings="on"`, grows the budget's 585 × 265 page to 616 × 286 so that the picture
+  shows the whole sheet with its headings, and changes only the root line and the shapes
+  behind the cells. Turning the grid off removes the grid lines from the file. The menu closes
+  after each setting, as after any item; opened again, it ticks both. The editor still shows the
+  headings and the grid. The result passes
+  `check`, `recalc` keeps it, and two Ctrl+Z give back the file byte for byte.
+- **Font sizes.** A sheet holds a cell at 24 px, a two-line cell at 18 px and a cell at 10 px, each
+  in its own row. `recalc` makes those rows 35, 49 and 22 px tall. It puts each first baseline
+  where [the file format](file-format.md) says, and the second line at 18 px one 21 px pitch lower. `check` passes the file, and a
+  second `recalc` leaves it byte-identical. Under 0.5, the same sheet's rows are 22 px, plus 15 px
+  for its line break, and `upgrade` gives the 0.7 sheet byte for byte.
+- **Several sheets, on the command line.** The conversions example has a view for each sheet, each
+  the size of the root's frame, and the root frames the first. Each sheet is drawn in an
+  `<svg class="ss-sheet">` the size of its page, the pages stacked down the file. Every id in a
+  sheet starts with its name, no id repeats, and each cell's clip is its own. Each sheet has a
+  table and an inputs block of its own, named after it. `show --sheet` and `csv --sheet` print the
+  sheet they name, without it they print the first, and a sheet that isn't there is named in the
+  error with the sheets that are. With the page made smaller, `recalc` names an error's sheet with
+  its cell, as `Weight!B3 #ERR`, and warns of each sheet larger than its page; `check` passes with
+  the same warnings. A file of one sheet with a page takes the page's size, its background covers
+  only what the sheet uses, it passes `check`, and a second `recalc` leaves it byte-identical.
+- **Several sheets, in the editor in Chrome:**
+  - the conversions example opens byte for byte, with a tab for each sheet and +, and a dashed
+    outline of the page from the corner of A1;
+  - a click on a tab shows its sheet; typing into Weight recalculates it, Length is as it was, and
+    the file changes only in Weight's cells and its table's row;
+  - Sheet > Insert sheet adds Sheet1 after the sheet shown, with its view and page in the file, and
+    the later views move down;
+  - a double click on a tab renames it in place, and the file's view and ids follow; a name that
+    doesn't start with a letter, or that another sheet has, is refused with the reason in the
+    status line;
+  - Move sheet right and Delete sheet work, Ctrl+Z puts a deleted sheet back, and undoing every
+    change gives back the file byte for byte;
+  - File > Page setup… sets every sheet's page, and a file of several sheets can't fit to content;
+  - Page setup… > Set page to selection ends the page at the selection's bottom-right corner, 201 ×
+    67 px for A1:B3, and keeps a page's limits, 101 × 50 px for A1 alone, saying why;
+  - Export CSV exports the sheet shown as `units-Weight.csv` for `units.sheet.svg`;
+  - with no page set, Page setup… shows the size of the picture, 585 × 265 for the budget;
+  - inserting a sheet into a file of one with no page turns it into a file of two on default
+    pages, 801 × 441, which passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for
+    byte; renaming the only sheet writes it in the multi-sheet form, with its view.
+- **Line breaks.** A sheet holds two-line cells aligned left, right and centred, and a formula
+  whose value has a blank line. `recalc` makes each row 15 px taller for each line break in its
+  tallest value, moves the rows below, and sizes the fills, borders, grid path and picture to
+  match. It writes each line after the first as a `<tspan>` one line lower, and a blank line as
+  an empty `<tspan/>`. The inputs block keeps only the formula, since typed text with line
+  breaks reads back from its cell. `check` passes the file, a second `recalc` leaves it
+  byte-identical, and `show` prints each line of a cell on its own line. In the static view in
+  Chrome, and in the editor in Chrome and Firefox, every line starts where the same text does on
+  its own in that column. In the editor in Chrome:
+  - a click low in a tall row selects that row, and a click below it the next row;
+  - Alt+Enter starts a new line, the edit box grows a line, and Enter saves both lines and grows
+    the row;
+  - F2 then Enter leaves a cell with a line break as it was;
+  - Alt+Enter works in the formula bar too;
+  - fitting a column measures a cell's longest line, not its lines end to end;
+  - a line break at the start or end of a value, a value that is only a line break, and a run of
+    blank lines all read back from the cell exactly;
+  - ▾ expands the formula bar to show every line of the input with the most lines, and moves the
+    grid down to make room; the focus stays on the grid, and the file doesn't change;
+  - the expanded bar keeps its height as the selection moves, by key or by a click, to cells with
+    fewer lines. Past 10 lines it stops growing and scrolls, the next cell selected shows from its
+    first line, and the bar shrinks again when the long inputs are cleared;
+  - Ctrl+Shift+U collapses the bar, and the grid moves back;
+  - Ctrl+Shift+U and the button work while editing in the cell or in the bar, and the edit goes on;
+  - on the grid, Ctrl+Shift+U taken by an input method, which the page sees as `Process`, also
+    expands and collapses the bar, and the focus comes back to the grid. While editing, the
+    input method keeps it.
+
+  By hand, on 2026-12-10, in Firefox 162 on a Linux desktop (COSMIC on Wayland, with IBus as the
+  input method), Ctrl+Shift+U on the grid expanded and collapsed the bar, and typing afterwards
+  started an edit. While editing, it started typing a character by its Unicode number.
+
+  In Firefox, Alt+Enter starts a new line in the cell, the button expands the formula bar while
+  the arrow keys still move the selection, and Ctrl+Shift+U collapses it.
+- **Cut-off text.** A sheet holds long text aligned left, right and centred, beside cells that
+  are empty and cells that aren't. `recalc` gives each cell whose text could run into a cell with
+  an input a clip of its own column, as `100%`, and of the empty cells between, in px. Text with
+  no such cell on the side it runs to has no clip, and neither do numbers. `check` passes the file,
+  and a second `recalc` leaves it byte-identical. Widening a column changes only the cells whose
+  text may cross it to reach a cell with an input; widening a column whose own cells are cut off
+  changes none. In librsvg, in the static view in Chrome and Firefox, and in the editor in
+  Chrome, the tests read 15 boxes of the picture (librsvg is skipped where it isn't installed): text runs on over empty cells and stops at the first cell
+  with an input, centred text stops as far out on both sides as the nearer one allows, a formula
+  that shows nothing stops text, a fill with no input doesn't, and a number runs on uncut. In the
+  editor in Chrome:
+  - typing into the empty cell beside text that runs on cuts it off, clearing the cell lets it
+    run on again, and Ctrl+Z cuts it off again;
+  - fitting a column measures text that is cut off by its whole length.
+- **Column widths and fill in Chrome:**
+  - moving references for a fill: `$` on a column, a row or both, ranges with one end pinned,
+    strings, template literals and properties left alone, and references moved off the sheet;
+  - the resize cursor on a column edge; dragging an edge, alone and with two columns selected;
+    double-clicking an edge and Fit column width, each fitting the widest text; Ctrl+Z after each;
+  - Ctrl+D, the fill handle and Ctrl+D on one cell each refill cells emptied from the budget, giving
+    the file back byte for byte; Fill right copies a formula and its format across.
+- **The examples are what fill makes.** In the loan schedule, emptying rows 10 to 20 and filling
+  row 9 down gives the file back byte for byte. In the test scores, the same holds for row 4 filled
+  down and column B filled right.
+- **Editing in Firefox,** over WebDriver BiDi, with real events. The first recalculation gives the
+  file byte for byte, and an edit recalculates. A formula typed into the formula bar commits on
+  Enter. Dragging a column edge resizes it, and the fill handle and Ctrl+D refill emptied cells. The
+  menu inserts a row, and Ctrl+Z takes it out.
+  Ctrl+C, Ctrl+V and Ctrl+X work, and so do the menu's Copy and Paste. Save as… says it needs
+  Chrome or Edge. View > Image view changes the file, and the editor still shows the headings
+  and the grid. In the border grid, a click turns an edge on, All draws every edge, and a click on
+  an edge that is on makes it heavy. A double click on an edge doesn't reach the cell under it,
+  and a click between the lists, on a cell or on ☰ only closes the menu. Font size 24 makes a row
+  35 px tall. In the conversions example, a click on a tab shows its sheet, and + inserts a sheet
+  after it, with its view in the file.
+- **The sandbox, in Chrome and Firefox,** with the network on and a canary server. The page itself
+  reaches the canary. No formula does, whether by fetch, `importScripts`, XHR, WebSocket,
+  EventSource or (in Chrome) setting `location`. A formula sees no `document`, no
+  `RTCPeerConnection` and no `sendBeacon`. An endless loop shows `#TIMEOUT` after about 3.5 s, and
+  the sheet recovers once it is removed.
+
+**Not verified:**
+
+1. How GitLab and other code hosts show the file.
+2. Edge. Safari only as Playwright's build of WebKit on Linux in the tests, and by eye on macOS.
+3. Excel itself. Only the text format Excel uses was checked.
+4. The real file picker.
+5. Firefox's Paste prompt. The tests turn it off with a testing preference.
+6. The fill handle dragged up or to the left. Only down is tested.
+7. A real desktop clipboard. The tests used each headless browser's own.
+8. Ctrl+Shift+U through a Linux input method in Chrome and Edge. It was checked by hand in
+   Firefox only; the tests can't run an input method.

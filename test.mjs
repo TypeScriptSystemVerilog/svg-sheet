@@ -17,6 +17,8 @@ import { sha256 } from './build.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXAMPLE = path.join(HERE, 'examples/home-office-budget.sheet.svg');
+// The example with several sheets: Length, Weight and Temperature on 320 x 150 pages.
+const CONV = path.join(HERE, 'examples/conversions.sheet.svg');
 const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.sheet.svg')).sort();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -33,6 +35,11 @@ const cli = (...args) => {
   const r = spawnSync(process.execPath, [path.join(HERE, 'sheet.mjs'), ...args], { encoding: 'utf8' });
   return { status: r.status, out: r.stdout + r.stderr, stdout: r.stdout };
 };
+// The budget without its page, its picture fitted to the sheet, as in files written before 0.7.
+const FITTED = path.join(tmp, 'fitted.sheet.svg');
+fs.copyFileSync(EXAMPLE, FITTED);
+edit(FITTED, / data-page="\d+x\d+"/, '');
+cli('recalc', FITTED);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // A sheet's text without its base style and its engine, whose code names every class the engine writes.
 // Inputs that need escaping in an attribute or in JSON, and what they give.
@@ -106,10 +113,30 @@ const IMG_HTML = '<!doctype html><body style="margin:0"><img src="fig.svg" width
 const rawSvg = body => ({ body, type: 'image/svg+xml', headers: { 'Content-Security-Policy': RAW_CSP, 'X-Content-Type-Options': 'nosniff' } });
 // The sheet of text cut off, which the cut-off tests write before the Firefox tests read it.
 const cutFile = path.join(tmp, 'cut.svg');
+// The conversions example through <img>: the plain file, then each sheet by its view, two to a row,
+// on a magenta page so that transparent padding shows. Every image should be the page's 320 x 150.
+const VIEWS = [['plain', 'conv.svg', 0, 0], ['#Length', 'conv.svg#Length', 320, 0], ['#Weight', 'conv.svg#Weight', 0, 160], ['#Temperature', 'conv.svg#Temperature', 320, 160]];
+const VIEWS_HTML = '<!doctype html><body style="margin:0;background:#ff00ff">' +
+  VIEWS.map(([, src, x, y]) => `<img src="${src}" style="position:absolute;left:${x}px;top:${y}px">`).join('') + '</body>';
+// In each: the header's fill past its text, a body cell, and the padding right of the table and below it. Weight
+// has 3 rows of values and the others 5, so a point in the sixth row is padding only in Weight.
+const VIEW_POINTS = VIEWS.flatMap(([name, , x, y]) => [[`${name}: header fill`, x + 95, y + 8, '#ddebf7'], [`${name}: a body cell`, x + 120, y + 35, '#ffffff'],
+  [`${name}: padding right of the table`, x + 315, y + 60, '#ff00ff'], [`${name}: padding below the table`, x + 150, y + 146, '#ff00ff'],
+  [`${name}: row 6`, x + 110, y + 120, name === '#Weight' ? '#ff00ff' : '#ffffff']]);
+// The plain file shows the first sheet, Length, exactly as #Length does; Weight and Temperature differ.
+function viewRegions(png) {
+  const px = pixels(png), region = (x0, y0) => { const out = []; for (let y = y0; y < y0 + 150; y++) for (let x = x0; x < x0 + 320; x++) out.push(px(x, y).join()); return out.join(';'); };
+  const [plain, length, weight, temperature] = VIEWS.map(([, , x, y]) => region(x, y));
+  return [...(plain === length ? [] : ['the plain file does not look as #Length does']), ...(weight !== length ? [] : ['#Weight looks as #Length does']),
+          ...(temperature !== length ? [] : ['#Temperature looks as #Length does'])];
+}
+const IMG_SIZES = `[...document.images].map(i => i.getBoundingClientRect().width + 'x' + i.getBoundingClientRect().height).join()`;
 const staticResponse = url => url.endsWith('/fig.svg') ? rawSvg(svgBytes) : url.endsWith('/loan.svg') ? rawSvg(loanBytes)
-  : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : url.endsWith('/cut.svg') ? rawSvg(read(cutFile)) : null;
+  : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : url.endsWith('/cut.svg') ? rawSvg(read(cutFile))
+  : /\/conv\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(CONV)) : url.endsWith('/views.html') ? { body: VIEWS_HTML, type: 'text/html' } : null;
 const STATIC = [['budget on its own, behind the Raw page\'s CSP', 'fig.svg', POINTS], ['budget through <img>', 'img.html', POINTS],
-  ['loan, with headings and no grid, on its own', 'loan.svg', LOAN_POINTS]];
+  ['loan, with headings and no grid, on its own', 'loan.svg', LOAN_POINTS],
+  ['the conversions example\'s sheets through <img>, each by its view, at the page\'s size, with transparent padding', 'views.html', VIEW_POINTS]];
 
 // ---- the command line ---------------------------------------------------------------------------
 
@@ -201,9 +228,16 @@ console.log('# command line');
   ok('the budget opens with a markdown table of its values under the column letters and beside the row numbers',
      t.includes('\n<metadata class="ss-table"><![CDATA[\n| | A | B | C | D | E |\n|---|---|---|---|---|---|\n| 1 | Home office budget | | | | |\n') &&
      t.includes('\n| 10 | Discount on orders over $1,000 | 10% | | -124.65 | |\n| 11 | Sales tax | 8.25% | | 92.55 | |\n| 12 | Total | | | 1,214.38 | |\n]]></metadata>\n'));
-  ok('in every example the table comes straight after the title and description, then the inputs block, then the styles',
-     EXAMPLES.every(n => { const l = read(path.join(HERE, 'examples', n)).split('\n'), i = s => l.findIndex(x => x.startsWith(s));
-       return i('<desc>') + 1 === i('<metadata class="ss-table">') && i('<metadata class="ss-table">') < i('<metadata class="ss-inputs">') && i('<metadata class="ss-inputs">') < i('<style class="ss-base">'); }));
+  // A document with several sheets has a table and an inputs block for each, sheet by sheet. An
+  // empty sheet, such as the blank example, has neither.
+  ok('in every example the tables come straight after the title and description, each followed by its inputs block, then the styles',
+     EXAMPLES.every(n => {
+       const l = read(path.join(HERE, 'examples', n)).split('\n'), i = s => l.findIndex(x => x.startsWith(s));
+       if (!l.some(x => x.startsWith('<metadata'))) return n === 'blank.sheet.svg';
+       const kinds = l.slice(i('<desc>') + 1, i('<style class="ss-base">')).filter(x => x.startsWith('<metadata')).map(x => /class="ss-(table|inputs)"(?: data-name="([^"]*)")?/.exec(x).slice(1).join(':'));
+       const names = [...new Set(kinds.map(k => k.split(':')[1]))];
+       return l[i('<desc>') + 1].startsWith('<metadata class="ss-table"') && kinds.join() === names.flatMap(nm => [`table:${nm}`, `inputs:${nm}`]).join();
+     }));
   const f = copy('stale-table.svg');
   edit(f, '| 12 | Total | | | 1,214.38 | |', '| 12 | Total | | | 1,214.39 | |');
   let r = cli('check', f);
@@ -246,10 +280,10 @@ console.log('# command line');
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
-    const f = copy(`v${v}.svg`), cuts = v === '0.2' || v === '0.3';
+    const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
     fs.writeFileSync(f, read(f).split('\n').map(l => l.startsWith('<script') ? line : l).join('\n'));
     let r = cli('recalc', f);
     const was = read(f);
@@ -258,8 +292,8 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget byte for byte, and changes only the root line, the base style line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
-       r.status === 0 && read(f) === read(EXAMPLE) && diff.length === 6, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line, the base style line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
+       r.status === 0 && read(f) === read(FITTED) && diff.length === 6, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
 }
 
@@ -273,7 +307,8 @@ console.log('# static view in Chrome');
       const page = await browser.newPage({ width: 640, height: 500, intercept: staticResponse });
       await page.goto('https://raw.invalid/' + file);
       await sleep(300);
-      const m = misses(Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'), points);
+      const png = Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'), m = misses(png, points);
+      if (file === 'views.html') m.push(...viewRegions(png), ...(await page.eval(IMG_SIZES) === '320x150,320x150,320x150,320x150' ? [] : [`sizes ${await page.eval(IMG_SIZES)}`]));
       const ran = await page.eval('typeof SvgSheet');
       ok(`${mode}: fills, borders and grid where the file puts them, and no script ran`, !m.length && ran === 'undefined', [...m, `SvgSheet is ${ran}`].join('\n'));
       await page.close();
@@ -437,8 +472,8 @@ console.log('# editing in Chrome');
     await d.click('menu:Format');
     const geo = await page.eval(`(() => { const [a, b] = document.querySelectorAll('.menu'), f = [...a.children].find(x => x.textContent === 'Format').getBoundingClientRect();
       const r = b.getBoundingClientRect(), first = b.querySelector('.mi').getBoundingClientRect(); return [Math.round(r.left - f.right), Math.round(first.top - f.top)]; })()`);
-    ok('☰ opens File, Edit, View, Insert and Format, and Format opens its list to its right, the first item level with it',
-       tops === 'File,Edit,View,Insert,Format' && Math.abs(geo[0]) <= 2 && geo[1] === 0, `${tops} ${JSON.stringify(geo)}`);
+    ok('☰ opens File, Edit, View, Insert, Format and Sheet, and Format opens its list to its right, the first item level with it',
+       tops === 'File,Edit,View,Insert,Format,Sheet' && Math.abs(geo[0]) <= 2 && geo[1] === 0, `${tops} ${JSON.stringify(geo)}`);
     // Pointing, with no click: each list is named by its first item.
     const open = () => page.eval(`[...document.querySelectorAll('.menu')].map(l => l.querySelector('.mi')?.textContent ?? '').join(' | ')`);
     const seen = [];
@@ -714,7 +749,7 @@ console.log('# editing in Chrome');
       ok('Download a copy saves what the engine writes, and it passes check', s === await page.eval('SvgSheet.text()') && r.status === 0, r.out);
       // The paste reached two new columns, so the table's every row gains two cells.
       ok(`its diff touches only cell lines, the table, and the lines that size the sheet (${ids.filter(x => /^[A-Z]+\d+$/.test(x)).length} cells)`,
-         ids.every(x => /^[A-Z]+\d+$/.test(x) || /^not a cell: (<svg xmlns|<path class="ss-line"|<text class="ss-hd"|<svg class="ss-col"|\|)/.test(x)), ids.join('\n'));
+         ids.every(x => /^[A-Z]+\d+$/.test(x) || /^not a cell: (<svg xmlns|<rect class="ss-bg"|<path class="ss-line"|<text class="ss-hd"|<svg class="ss-col"|\|)/.test(x)), ids.join('\n'));
     } else ok('Download a copy saves the file', false, fs.readdirSync(downloads).join(', '));
 
     // The real picker needs a person; this stands in for it with a handle that records what is written.
@@ -757,8 +792,8 @@ console.log('# image view in Chrome');
     ok('View > Image view ticks the budget\'s settings: headings off, grid on', await boxes() === 'headings=false,grid=true', await boxes());
     ok('the editor shows the headings and the grid although the picture has no headings', await shown() === '2,1', await shown());
     await d.menu('View', 'Image view', 'Show cell row/column headings');
-    ok('Show cell row/column headings writes data-headings="on" and shows the whole sheet, letters and numbers included',
-       /data-headings="on" width="616" height="286" viewBox="0 0 616 286"/.test(await rootLine()), await rootLine());
+    ok('Show cell row/column headings writes data-headings="on" and grows the page by the heading bands, so the picture shows the whole sheet, letters and numbers included',
+       / data-page="616x286" data-headings="on" width="616" height="286" viewBox="0 0 616 286"/.test(await rootLine()), await rootLine());
     const withHeads = await page.eval('SvgSheet.text()');
     const diff = changed(original, withHeads);
     ok('turning headings on changes only the root line and the shapes behind the cells (2 lines out, 4 in, two of them the heading bands)',
@@ -783,7 +818,7 @@ console.log('# image view in Chrome');
     ok('and a second Ctrl+Z the headings, with the menu showing it', (await page.eval('SvgSheet.text()')) === original && await boxes() === 'headings=false,grid=true', await boxes());
     await page.eval(`SvgSheet.commit(${JSON.stringify(TRICKY)}).then(() => 1)`);
     const t = await page.eval('SvgSheet.text()');
-    const back = await page.eval(`(c => ${JSON.stringify(TRICKY.map(([id]) => id))}.map(id => c[id].input))(SvgSheet.parse(SvgSheet.text()).cells)`);
+    const back = await page.eval(`(c => ${JSON.stringify(TRICKY.map(([id]) => id))}.map(id => c[id].input))(SvgSheet.parse(SvgSheet.text()).sheets[0].cells)`);
     const vals = await page.eval(`(v => ${JSON.stringify(TRICKY.map(([id]) => id))}.map(id => v[id]))(SvgSheet.values())`);
     ok('inputs with ]]>, <script>, &&, quotes, tabs and line breaks come back from the block as typed', same(back, TRICKY.map(([, s]) => s)), JSON.stringify(back));
     ok('and give their values', same(vals, TRICKY_VALUES), JSON.stringify(vals));
@@ -837,6 +872,181 @@ console.log('# font sizes');
      r.out + JSON.stringify(numbers(was)));
   r = cli('upgrade', old);
   ok(`and upgrade gives the ${CURRENT.split('/')[1]} sheet byte for byte`, r.status === 0 && read(old) === t, r.out);
+}
+
+console.log('# several sheets');
+{
+  const t = read(CONV), root = t.split('\n')[1];
+  const views = [...sheetPart(t).matchAll(/<view id="([^"]+)" viewBox="([^"]+)"\/>/g)].map(m => m[1] + ' ' + m[2]);
+  ok('a document with several sheets has a view for each, all the size of the root\'s frame, and the root frames the first',
+     /data-page="320x150" width="320" height="150" viewBox="31 21 320 150"/.test(root) && same(views, ['Length 31 21 320 150', 'Weight 31 192 320 150', 'Temperature 31 363 320 150']),
+     root + '\n' + views.join('\n'));
+  const pages = [...t.matchAll(/<svg class="ss-sheet" data-name="([^"]+)" data-rows="(\d+)"(?: y="(\d+)")? width="(\d+)" height="(\d+)">/g)].map(m => m.slice(1).join(' '));
+  ok('each sheet is drawn in an <svg class="ss-sheet"> the size of its page, which cuts off what runs past it, the pages stacked down the file',
+     same(pages, ['Length 6  351 171', 'Weight 4 171 351 171', 'Temperature 6 342 351 171']) && t.includes('svg.ss-sheet{overflow:hidden}'), pages.join('\n'));
+  const ids = [...sheetPart(t).matchAll(/ id="([^"]+)"/g)].map(m => m[1]), names = ['Length', 'Weight', 'Temperature'];
+  const clips = [...t.matchAll(/<text id="([^"]+)"[^>]* clip-path="url\(#clip-([^)]+)\)"/g)];
+  ok('every id in a sheet starts with its name, so no id repeats and each cell\'s clip is its own',
+     ids.length === new Set(ids).size && ids.filter(x => !names.includes(x)).every(x => /^(clip-)?(Length|Weight|Temperature)\./.test(x)) &&
+     clips.length && clips.every(m => m[1] === m[2]), ids.filter(x => !/^(clip-)?(Length|Weight|Temperature)\./.test(x)).join(' '));
+  const blocks = [...t.matchAll(/<metadata class="ss-(table|inputs)" data-name="([^"]+)">/g)].map(m => m[1] + ':' + m[2]).join();
+  ok('each sheet has a table and an inputs block of its own, named after it, sheet by sheet',
+     blocks === 'table:Length,inputs:Length,table:Weight,inputs:Weight,table:Temperature,inputs:Temperature', blocks);
+  let r = cli('show', CONV, '--sheet', 'Weight');
+  ok('show --sheet prints the sheet it names', r.status === 0 && /\n1 +Kilograms +Pounds +Ounces\n2 +1 +2\.20 +35\.3\n/.test(r.stdout), r.out);
+  r = cli('csv', CONV, '--sheet', 'Temperature');
+  const first = cli('csv', CONV).stdout;
+  ok('csv --sheet prints that sheet, and without --sheet show and csv print the first',
+     r.status === 0 && r.stdout.startsWith('Celsius,Fahrenheit,Kelvin\r\n-40,-40.0,233.15\r\n') && first.startsWith('Metres,Feet,Inches\r\n'), r.out + first.slice(0, 40));
+  r = cli('show', CONV, '--sheet', 'Volume');
+  ok('a sheet that isn\'t there is named in the error, with the sheets that are', r.status === 2 && r.out.trim() === 'sheet: no sheet is named Volume; the sheets are Length, Weight, Temperature', r.out);
+  const f = copy('sheets.svg', tmp, CONV);
+  edit(f, 'B3 =A3 * 2.20462', 'B3 =A3 * nope');
+  edit(f, 'data-page="320x150"', 'data-page="320x100"');
+  r = cli('recalc', f);
+  ok('recalc names an error\'s sheet with its cell, and warns of each sheet larger than its page, which the picture cuts off',
+     r.status === 0 && r.out.includes('errors in Weight!B3 #ERR') && r.out.includes('warning: sheet Length is larger than its 320 x 100 page') &&
+     r.out.includes('warning: sheet Temperature is larger') && !r.out.includes('sheet Weight is larger'), r.out);
+  r = cli('check', f);
+  ok('check passes it with the same warnings: content past the page is cut off in the picture, not an error', r.status === 0 && r.out.includes('warning: sheet Length'), r.out);
+  // One sheet with a page of its own, larger than the budget.
+  const g = copy('paged.svg');
+  edit(g, /data-page="585x265"/, 'data-page="700x300"');
+  r = cli('recalc', g);
+  const pt = read(g), pr = pt.split('\n')[1];
+  ok('one sheet with a page: the root takes the page\'s size, and the background covers only the part the sheet uses, the rest transparent',
+     r.status === 0 && pr.includes(' data-page="700x300" width="700" height="300" viewBox="31 21 700 300"') && pt.includes('\n<rect class="ss-bg" x="31" y="21" width="585" height="265"/>\n') &&
+     !sheetPart(pt).includes('<view') && !sheetPart(pt).includes('class="ss-sheet"') && pt.includes('<text id="A1"'), pr);
+  ok('it passes check, and a second recalc leaves it byte-identical', cli('check', g).status === 0 && cli('recalc', g).status === 0 && read(g) === pt);
+}
+
+console.log('# several sheets in Chrome');
+{
+  const browser = await launch();
+  try {
+    const downloads = path.join(tmp, 'sheet-downloads');
+    fs.mkdirSync(downloads);
+    await browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, eventsEnabled: true });
+    const page = await browser.newPage({ width: 1000, height: 700 });
+    const f = copy('units.sheet.svg', tmp, CONV), original = read(f);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page), text = () => page.eval('SvgSheet.text()');
+    const tabsNow = () => page.eval(`[...document.querySelectorAll('.tabs > *')].map(b => (b.localName === 'input' ? b.value : b.textContent) + (b.classList.contains('on') ? '*' : '')).join()`);
+    const status = () => page.eval(`document.querySelector('.st').textContent`);
+    ok('the editor opens a document with several sheets byte for byte, with a tab for each and + to add one, the first sheet shown',
+       await text() === original && await tabsNow() === 'Length*,Weight,Temperature,+', await tabsNow());
+    const outline = await page.eval(`(r => ['visibility', 'x', 'y', 'width', 'height'].map(k => r.getAttribute(k)).join())(document.querySelector('#ss-ui .pg'))`);
+    ok('a dashed outline marks the page, from the corner of A1, since the picture has no headings', outline === 'visible,31.5,21.5,319,149', outline);
+    await d.click('[data-sheet=Weight]');
+    await d.entry('A2', '2');
+    const weight = [await d.text('B2'), await page.eval('SvgSheet.model.name'), await tabsNow()];
+    await d.click('[data-sheet=Length]');
+    const length = [await d.text('B2'), await d.input('A2')];
+    ok('a click on a tab shows its sheet: typing into Weight recalculates Weight, and Length is as it was',
+       same(weight, ['4.41', 'Weight', 'Length,Weight*,Temperature,+']) && same(length, ['3.28', '1']), JSON.stringify([weight, length]));
+    const t1 = await text(), lines = changed(original, t1);
+    ok('the file keeps every sheet: only Weight\'s cells and its table\'s row change', t1.includes('\n| 2 | 2 | 4.41 | 70.5 |\n') &&
+       lines.length === 8 && lines.every(x => x.includes('id="Weight.') || x.startsWith('| 2 | ')), lines.join('\n'));
+    await d.menu('Sheet', 'Insert sheet');
+    await d.entry('A1', 'note');
+    const inserted = [await tabsNow(), await text()];
+    ok('Sheet > Insert sheet adds Sheet1 after the sheet shown and shows it; the file gains its view and page, and later views move down',
+       inserted[0] === 'Length,Sheet1*,Weight,Temperature,+' && inserted[1].includes('<view id="Sheet1" viewBox="31 192 320 150"/>') &&
+       inserted[1].includes('<view id="Temperature" viewBox="31 534 320 150"/>') && inserted[1].includes('<text id="Sheet1.A1" x="4" y="37">note</text>'), inserted[0]);
+    await d.dblclick('[data-sheet=Sheet1]');
+    await d.type('Notes');
+    await d.enter();
+    await d.idle();
+    const renamed = [await tabsNow(), await text()];
+    await d.dblclick('[data-sheet=Notes]');
+    await d.type('2nd');
+    await d.enter();
+    await d.idle();
+    const bad = [await tabsNow(), await status()];
+    await d.dblclick('[data-sheet=Notes]');
+    await d.type('Weight');
+    await d.enter();
+    await d.idle();
+    const taken = [await tabsNow(), await status()];
+    ok('a double click on a tab renames it in place, and the file\'s view and ids follow the name',
+       renamed[0] === 'Length,Notes*,Weight,Temperature,+' && renamed[1].includes('<view id="Notes"') && renamed[1].includes('id="Notes.A1"') && !sheetPart(renamed[1]).includes('Sheet1'), renamed[0]);
+    ok('a name that doesn\'t start with a letter, or that another sheet has, is refused, and the status line says why',
+       bad[0] === renamed[0] && bad[1].startsWith('not renamed: a sheet\'s name is a letter') && taken[0] === renamed[0] && taken[1] === 'not renamed: another sheet is already named Weight',
+       JSON.stringify([bad, taken]));
+    await d.menu('Sheet', 'Move sheet right');
+    const moved = await tabsNow();
+    await d.menu('Sheet', 'Delete sheet');
+    const deleted = await tabsNow();
+    await d.ctrl('z');
+    await d.idle();
+    const undone = await tabsNow();
+    ok('Move sheet right moves it, Delete sheet deletes it and shows the next, and Ctrl+Z puts it back',
+       moved === 'Length,Weight,Notes*,Temperature,+' && deleted === 'Length,Weight,Temperature*,+' && undone === moved, JSON.stringify([moved, deleted, undone]));
+    for (let i = 0; i < 5; i++) await d.ctrl('z');
+    await d.idle();
+    ok('five more Ctrl+Z undo the move, the rename, the note, the inserted sheet and the edit, giving back the file byte for byte', await text() === original, changed(original, await text()).join('\n'));
+    await d.menu('File', 'Page setup…');
+    const fit = await page.eval(`[...document.querySelectorAll('.menu .mi')].some(b => b.textContent === 'Fit to content')`);
+    await page.eval(`(document.querySelector('[data-page=width]').value = '360', document.querySelector('[data-page=height]').value = '160', 1)`);
+    await d.click('.apply');
+    await d.idle();
+    const sized = (await text()).split('\n');
+    ok('File > Page setup… sets every sheet\'s page; a document with several sheets can\'t fit to content',
+       !fit && sized[1].includes(' data-page="360x160" width="360" height="160" viewBox="31 21 360 160"') && sized.includes('<view id="Weight" viewBox="31 202 360 160"/>'), sized[1]);
+    // Columns A and B are 100 px wide and rows 22 px tall, and the picture starts at (31, 21).
+    await d.click('[data-sheet=Length]');
+    await d.drag('A1', 'B3');
+    await d.menu('File', 'Page setup…', 'Set page to selection');
+    const toSel = [(await text()).split('\n'), await status()];
+    await d.click('A1');
+    await d.menu('File', 'Page setup…', 'Set page to selection');
+    const small = [(await text()).split('\n')[1], await status()];
+    for (let i = 0; i < 2; i++) await d.ctrl('z');
+    await d.idle();
+    const unset = (await text()).split('\n')[1];
+    ok('Page setup… > Set page to selection ends every sheet\'s page at the selection\'s bottom-right corner: A1:B3 gives 201 x 67',
+       toSel[0][1].includes(' data-page="201x67" width="201" height="67" viewBox="31 21 201 67"') && toSel[0].includes('<view id="Weight" viewBox="31 109 201 67"/>') &&
+       toSel[1] === 'the page is 201 × 67 px', JSON.stringify([toSel[0][1], toSel[1]]));
+    ok('a page is at least 50 px tall, so A1 alone gives 101 x 50 and the status line says why; Ctrl+Z twice gives back the 360 x 160 page',
+       small[0].includes(' data-page="101x50" width="101" height="50"') && small[1] === 'the page is 101 × 50 px, since a page is 100 to 4000 px wide and 50 to 4000 px tall' &&
+       unset.includes(' data-page="360x160"'), JSON.stringify([small, unset]));
+    await d.click('[data-sheet=Weight]');
+    await d.menu('File', 'Export CSV');
+    const csvFile = path.join(downloads, 'units-Weight.csv');
+    ok('Export CSV exports the sheet shown, named after the file and the sheet: units.sheet.svg gives units-Weight.csv',
+       await waitFile(csvFile) && read(csvFile).startsWith('Kilograms,Pounds,Ounces\r\n1,2.20,35.3\r\n'), fs.readdirSync(downloads).join(', '));
+    // A file with one sheet and no page becomes a document of several when a sheet is added, and goes back.
+    const g = copy('one.sheet.svg', tmp, FITTED), one = read(g);
+    await page.goto('file://' + g);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    await d.menu('File', 'Page setup…');
+    const fields = await page.eval(`[...document.querySelectorAll('[data-page]')].map(i => i.value).join(' x ')`);
+    await d.key('Escape');
+    ok('with no page set, Page setup… shows the size of the picture, which fits the sheet: 585 x 265 for the budget', fields === '585 x 265', fields);
+    await d.menu('Sheet', 'Insert sheet');
+    const two = await text(), twoFile = path.join(tmp, 'two.sheet.svg');
+    fs.writeFileSync(twoFile, two);
+    ok('inserting a sheet into a file with one turns it into a document of two, Sheet1 and Sheet2, on default pages of 10 columns and 20 rows, 801 x 441, which passes check',
+       two.split('\n')[1].includes(' data-page="801x441" width="801" height="441" viewBox="31 21 801 441"') && two.includes('<view id="Sheet1"') &&
+       two.includes('<view id="Sheet2"') && two.includes('<text id="Sheet1.A1"') && cli('check', twoFile).status === 0, two.split('\n')[1]);
+    await d.menu('Sheet', 'Delete sheet');
+    const back = await text();
+    await d.menu('File', 'Page setup…');
+    await d.click('menu:Fit to content');
+    await d.idle();
+    ok('deleting it leaves one sheet on its page, and Page setup… > Fit to content gives back the file byte for byte',
+       back.split('\n')[1].includes(' data-rows="12" data-page="801x441" width="801" height="441"') && !sheetPart(back).includes('<view') && await text() === one, back.split('\n')[1]);
+    await d.dblclick('[data-sheet=Sheet1]');
+    await d.type('Budget');
+    await d.enter();
+    await d.idle();
+    const named = await text();
+    ok('renaming the only sheet writes it in the multi-sheet form, with its view, since the name is what an image\'s URL picks',
+       named.includes('<view id="Budget" viewBox="31 21 801 441"/>') && named.includes('<svg class="ss-sheet" data-name="Budget"') && named.includes('<text id="Budget.A1"'), named.split('\n')[1]);
+  } finally {
+    await browser.close();
+  }
 }
 
 console.log('# line breaks');
@@ -937,7 +1147,7 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
     const EDGES = [['E1', '\nlead'], ['E2', 'trail\n'], ['E3', '\n'], ['E4', 'a\n\n\nb']];
     await page.eval(`SvgSheet.commit(${q(EDGES)}).then(() => 1)`);
     const t = await page.eval('SvgSheet.text()'), cellOf = id => t.split('\n').find(l => l.includes(`<text id="${id}"`)) ?? '';
-    const back = await page.eval(`(c => ${q(EDGES.map(([id]) => id))}.map(id => c[id] && c[id].input))(SvgSheet.parse(SvgSheet.text()).cells)`);
+    const back = await page.eval(`(c => ${q(EDGES.map(([id]) => id))}.map(id => c[id] && c[id].input))(SvgSheet.parse(SvgSheet.text()).sheets[0].cells)`);
     ok('a leading, trailing or lone line break, and a run of blank lines, read back from the cell exactly, with nothing in the inputs block',
        same(back, EDGES.map(([, v]) => v)) && !/\nE\d/.test(/<metadata class="ss-inputs">[\s\S]*?<\/metadata>/.exec(t)[0]) &&
        cellOf('E1').endsWith('><tspan x="4" dy="15">lead</tspan></text>') && cellOf('E2').endsWith('>trail<tspan/></text>') &&
@@ -945,7 +1155,8 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
        JSON.stringify(back) + '\n' + ['E1', 'E2', 'E3', 'E4'].map(cellOf).join('\n'));
 
     // The formula bar, collapsed and expanded. E4's input has the most lines in the sheet, 4, so
-    // expanded the bar is 32 + 3 * 20 = 92 px tall.
+    // expanded the bar is 32 + 3 * 20 = 92 px tall. The sheets' tabs, 26 px, sit between the bar
+    // and the sheet, so the picture starts 26 px higher still.
     const barNow = () => page.eval(`(f => ({ h: +f.closest('foreignObject').getAttribute('height'), top: +document.documentElement.getAttribute('viewBox').split(' ')[1],
       all: f.scrollHeight <= f.clientHeight, scroll: f.scrollTop, value: f.value,
       focus: document.activeElement === f ? 'bar' : document.activeElement.matches('.ed') ? 'cell' : 'grid' }))(document.querySelector('.f'))`);
@@ -956,7 +1167,7 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
     await d.click('.xb');
     let x = await barNow();
     ok('▾ expands the formula bar to show all of E4, the input with the most lines (4), and moves the grid down 60 px; the focus stays on the grid and the file doesn\'t change',
-       collapsed.h === 32 && collapsed.top === -32 && !collapsed.all && x.h === 92 && x.top === -92 && x.all && x.value === 'a\n\n\nb' && x.focus === 'grid' &&
+       collapsed.h === 32 && collapsed.top === -58 && !collapsed.all && x.h === 92 && x.top === -118 && x.all && x.value === 'a\n\n\nb' && x.focus === 'grid' &&
        await a1() === y0 + 60 && await page.eval('SvgSheet.text()') === file, JSON.stringify([collapsed, x, y0, await a1()]));
     await d.key('ArrowUp', { code: 'ArrowUp', windowsVirtualKeyCode: 38 });
     const up = await barNow();
@@ -980,7 +1191,7 @@ const linesLineUp = s => s.first.every(([a, b]) => a === b) && s.second.every(([
        tall.h === 212 && !tall.all && scrolled.scroll === 100 && next.value === long(12) && next.scroll === 0 && x.h === 92, JSON.stringify([tall, scrolled, next, x]));
     await expandKey();
     x = await barNow();
-    ok('Ctrl+Shift+U collapses it, and the grid moves back', x.h === 32 && x.top === -32 && await a1() === y0 && x.focus === 'grid', JSON.stringify([x, await a1()]));
+    ok('Ctrl+Shift+U collapses it, and the grid moves back', x.h === 32 && x.top === -58 && await a1() === y0 && x.focus === 'grid', JSON.stringify([x, await a1()]));
     // On Linux the input method takes Ctrl+Shift+U to start typing a character by its Unicode
     // number, and the page sees the key as Process, by its code alone. These tests can't run an
     // input method; they send the key as the page then sees it.
@@ -1332,6 +1543,43 @@ console.log('# formula sandbox in Chrome (network on, with a canary server)');
   }
 }
 
+// ---- WebKit, Safari's engine: the views of a document with several sheets ---------------------------
+// Safari gives every image of a file the root's shape, so every view must have it. This runs with
+// Playwright's build of WebKit when it is installed (npm install, then npx playwright install webkit),
+// and is skipped otherwise.
+
+console.log('# views in WebKit');
+{
+  const pw = await import('playwright').catch(() => null);
+  const wk = pw ? await pw.webkit.launch().catch(e => { console.log('skip  WebKit: ' + e.message.split('\n').find(l => l.trim())); return null; })
+    : (console.log('skip  WebKit: Playwright is not installed'), null);
+  if (wk) {
+    const srv = http.createServer((qq, r) => {
+      const x = staticResponse(qq.url);
+      if (!x) { r.writeHead(404); r.end(); return; }
+      r.writeHead(200, { 'Content-Type': x.type, ...x.headers });
+      r.end(x.body);
+    });
+    await new Promise(r => srv.listen(0, '127.0.0.1', r));
+    try {
+      // WebKit's mistakes depend on timing, so the page is loaded three times.
+      const found = [];
+      for (let k = 0; k < 3; k++) {
+        const page = await wk.newPage({ viewport: { width: 640, height: 500 } });
+        await page.goto(`http://127.0.0.1:${srv.address().port}/views.html`);
+        await sleep(500);
+        const png = await page.screenshot(), sizes = await page.evaluate(IMG_SIZES);
+        found.push(...misses(png, VIEW_POINTS), ...viewRegions(png), ...(sizes === '320x150,320x150,320x150,320x150' ? [] : [`sizes ${sizes}`]));
+        await page.close();
+      }
+      ok(`WebKit ${wk.version()}, three loads: each sheet by its view at the page's size, with transparent padding, and the plain file showing the first`, !found.length, found.join('\n'));
+    } finally {
+      srv.close();
+      await wk.close();
+    }
+  }
+}
+
 // ---- Firefox: the static view, editing, the menu, copy and paste, and the sandbox ---------------------
 
 console.log('# Firefox');
@@ -1352,7 +1600,8 @@ console.log('# Firefox');
       for (const [mode, file, points] of STATIC) {
         await ff.goto(`http://127.0.0.1:${srv.address().port}/${file}`);
         await sleep(300);
-        const m = misses(await ff.shot(), points);
+        const png = await ff.shot(), m = misses(png, points);
+        if (file === 'views.html') m.push(...viewRegions(png), ...(await ff.eval(IMG_SIZES) === '320x150,320x150,320x150,320x150' ? [] : [`sizes ${await ff.eval(IMG_SIZES)}`]));
         ok(`static view, ${mode}: fills, borders and grid where the file puts them`, !m.length, m.join('\n'));
       }
       await ff.goto(`http://127.0.0.1:${srv.address().port}/cut.svg`);
@@ -1507,10 +1756,22 @@ console.log('# Firefox');
       await ff.keys([{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }]);
       await ff.eval(`SvgSheet.commit(${JSON.stringify(TRICKY)}).then(() => 1)`);
       const ids = JSON.stringify(TRICKY.map(([id]) => id));
-      const typed = await ff.eval(`(c => ${ids}.map(id => c[id].input))(SvgSheet.parse(SvgSheet.text()).cells)`);
+      const typed = await ff.eval(`(c => ${ids}.map(id => c[id].input))(SvgSheet.parse(SvgSheet.text()).sheets[0].cells)`);
       const gave = await ff.eval(`(v => ${ids}.map(id => v[id]))(SvgSheet.values())`);
       ok('inputs with ]]>, <script>, &&, quotes, tabs and line breaks come back from the block as typed, with their values, and no script element is added',
          same(typed, TRICKY.map(([, x]) => x)) && same(gave, TRICKY_VALUES) && await ff.eval(`document.getElementsByTagNameNS('*', 'script').length`) === 1, JSON.stringify([typed, gave]));
+      // Several sheets: a click on a tab shows its sheet, and + inserts one after it.
+      const u = copy('units.sheet.svg', ff.base, CONV);
+      await ff.goto('file://' + u);
+      await ff.eval('SvgSheet.ready.then(() => 1)');
+      await click('[data-sheet=Weight]');
+      const sheetShown = [await ff.eval('SvgSheet.model.name'), await ff.eval(`document.getElementById('B2').textContent`)];
+      await click('.tab.add');
+      await idle();
+      const ffTabs = await ff.eval(`[...document.querySelectorAll('.tabs > *')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')).join()`);
+      ok('several sheets: a click on a tab shows its sheet, and + inserts a sheet after it, with its view in the file',
+         same(sheetShown, ['Weight', '2.20']) && ffTabs === 'Length,Weight,Sheet1*,Temperature,+' && (await ff.eval('SvgSheet.text()')).includes('<view id="Sheet1" viewBox="31 363 320 150"/>'),
+         JSON.stringify([sheetShown, ffTabs]));
       const b = copy('breaks.svg', ff.base, breaksFile);
       await ff.goto('file://' + b);
       await ff.eval('SvgSheet.ready.then(() => 1)');

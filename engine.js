@@ -5,20 +5,20 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.6 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.7 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.6';
+  const VERSION = '0.7';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
-  const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, LIMIT_MS = 3000;
+  const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, TABS = 26, LIMIT_MS = 3000;
   const CELL = /^([A-Z]{1,2})([1-9][0-9]{0,4})$/;
   const REF_WORD = /^(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,4})$/;
   const NUM = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
   const COLOR = /^#[0-9a-f]{3}([0-9a-f]{3})?$/;
   const BASE_CSS = 'text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif;font-size:13px;fill:#1f2328;font-variant-numeric:tabular-nums}' +
     'svg svg{overflow:visible}.ss-bg{fill:#fff}.ss-head{fill:#f0f2f5}.ss-line{stroke:#d5d9de;stroke-width:1;fill:none}' +
-    '.ss-hd{fill:#6e7781;font-size:11px;text-anchor:middle}.ss-bd{stroke:#1f2328;stroke-width:1}.ss-hv{stroke-width:2}';
+    '.ss-hd{fill:#6e7781;font-size:11px;text-anchor:middle}.ss-bd{stroke:#1f2328;stroke-width:1}.ss-hv{stroke-width:2}svg.ss-sheet{overflow:hidden}';
   // The policy for the formula sandbox. A blob worker inherits it from the iframe that starts it.
   const CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:";
 
@@ -45,40 +45,70 @@
   const baseline = f => BASELINE + Math.round((pitch(f) - LINE) * 4 / 5);
 
   // ---- the model ---------------------------------------------------------------------------------
-  // {title, desc, css, rows, widths: [px per column], headings, grid, cells: {A1: {input, cls, style, fmt, align, bg, border}}}
-  // A cell's input is what was typed: "=expression", a number, or text ("'" forces text).
-  // headings and grid are how the file looks as a picture: the column letters and row numbers
-  // (off unless data-headings="on") and the grid lines (on unless data-grid="off").
+  // A document: {title, desc, css, headings, grid, page, sheets}. headings and grid are how the file
+  // looks as a picture: the column letters and row numbers (off unless data-headings="on") and the
+  // grid lines (on unless data-grid="off"). page is the size of every sheet's picture, {w, h} in px,
+  // or null for a picture that fits its one sheet. Each sheet is {name, rows, widths: [px per column],
+  // cells: {A1: {input, cls, style, fmt, align, bg, border}}}. A cell's input is what was typed:
+  // "=expression", a number, or text ("'" forces text).
+  // A document with one sheet named Sheet1 is written as one sheet always was. Any other document
+  // is written in its multi-sheet form: each sheet on a page of its own, with a view named after it.
 
   const ATTRS = [['class', 'cls'], ['style', 'style'], ['data-fmt', 'fmt'], ['data-align', 'align'], ['data-bg', 'bg'], ['data-border', 'border']];
+  const SHEET1 = 'Sheet1', NAME = /^[A-Za-z][A-Za-z0-9_-]{0,30}$/;
+  const multi = d => d.sheets.length > 1 || d.sheets[0].name !== SHEET1;
+  // A page is 100 to 4000 px wide and 50 to 4000 px tall.
+  const pageOf = s => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: Math.min(Math.max(+m[1], 100), 4000), h: Math.min(Math.max(+m[2], 50), 4000) } : null; };
+  // Where the picture starts within a sheet: 1 px above and left of A1 without headings.
+  const origin = d => d.headings ? [0, 0] : [GUTTER - 1, ROW - 1];
+  // The default page holds 10 columns of the default width and 20 rows: 801 x 441 px without
+  // headings, and 832 x 462 with them.
+  const defaultPage = d => { const [x0, y0] = origin(d); return { w: GUTTER + 10 * WIDTH - x0, h: ROW * 21 - y0 }; };
 
   function parseDoc(root) {
-    const m = { title: '', desc: '', css: '', rows: +root.getAttribute('data-rows') || 0, widths: [],
-      headings: root.getAttribute('data-headings') === 'on', grid: root.getAttribute('data-grid') !== 'off', cells: {} };
-    // Version 0.1 inset each column's <svg> by PAD on both sides.
-    const inset = root.getAttribute('data-sheet') === 'svg-sheet/0.1' ? 2 * PAD : 0;
+    const d = { title: '', desc: '', css: '', headings: root.getAttribute('data-headings') === 'on', grid: root.getAttribute('data-grid') !== 'off',
+      page: pageOf(root.getAttribute('data-page')), sheets: [] };
     for (const el of root.children) {
-      if (el.localName === 'title') m.title = el.textContent;
-      else if (el.localName === 'desc') m.desc = el.textContent;
-      else if (el.localName === 'style' && el.getAttribute('class') === 'ss-user') m.css = el.textContent.trim();
+      if (el.localName === 'title') d.title = el.textContent;
+      else if (el.localName === 'desc') d.desc = el.textContent;
+      else if (el.localName === 'style' && el.getAttribute('class') === 'ss-user') d.css = el.textContent.trim();
     }
-    for (const el of root.querySelectorAll('svg.ss-col')) {
-      const k = /^col-([A-Z]{1,2})$/.exec(el.id || '');
-      if (k) m.widths[colIndex(k[1])] = el.hasAttribute('width') ? +el.getAttribute('width') + inset : WIDTH;
+    const inputsOf = name => {
+      let inputs = {};
+      for (const el of root.querySelectorAll('metadata.ss-inputs')) if ((el.getAttribute('data-name') || SHEET1) === name) inputs = { ...inputs, ...readInputs(el.textContent) };
+      return inputs;
+    };
+    const pages = [...root.children].filter(el => el.localName === 'svg' && el.getAttribute('class') === 'ss-sheet');
+    for (const el of pages) {
+      const name = el.getAttribute('data-name') || '';
+      if (NAME.test(name) && !d.sheets.some(x => x.name === name)) d.sheets.push(readSheet(el, name, name + '.', inputsOf(name), 0));
     }
-    let inputs = {};
-    for (const el of root.querySelectorAll('metadata.ss-inputs')) inputs = { ...inputs, ...readInputs(el.textContent) };
-    for (const el of root.querySelectorAll('text[id]')) {
-      if (!CELL.test(el.id)) continue;
+    // Version 0.1 inset each column's <svg> by PAD on both sides.
+    if (!pages.length) d.sheets.push(readSheet(root, SHEET1, '', inputsOf(SHEET1), root.getAttribute('data-sheet') === 'svg-sheet/0.1' ? 2 * PAD : 0));
+    if (!d.sheets.length) d.sheets.push({ name: SHEET1, rows: 0, widths: [], cells: {} });
+    return d;
+  }
+  // One sheet, from the element that draws it. In the multi-sheet form, every id in a sheet starts
+  // with its name and a dot, as in Costs.A1, so that the sheets' ids don't clash.
+  function readSheet(el, name, prefix, inputs, inset) {
+    const s = { name, rows: +el.getAttribute('data-rows') || 0, widths: [], cells: {} };
+    const own = id => id && id.startsWith(prefix) ? id.slice(prefix.length) : '';
+    for (const col of el.querySelectorAll('svg.ss-col')) {
+      const k = /^col-([A-Z]{1,2})$/.exec(own(col.id));
+      if (k) s.widths[colIndex(k[1])] = col.hasAttribute('width') ? +col.getAttribute('width') + inset : WIDTH;
+    }
+    for (const t of el.querySelectorAll('text[id]')) {
+      const id = own(t.id);
+      if (!CELL.test(id)) continue;
       // Before the inputs block, a cell's input was its data-f attribute.
-      const c = { input: el.id in inputs ? inputs[el.id] : el.hasAttribute('data-f') ? el.getAttribute('data-f') : shown(el) };
-      for (const [a, k] of ATTRS) if (el.hasAttribute(a)) c[k] = el.getAttribute(a);
+      const c = { input: id in inputs ? inputs[id] : t.hasAttribute('data-f') ? t.getAttribute('data-f') : shown(t) };
+      for (const [a, k] of ATTRS) if (t.hasAttribute(a)) c[k] = t.getAttribute(a);
       if (c.bg !== undefined) c.bg = COLOR.test(c.bg.toLowerCase()) ? c.bg.toLowerCase() : undefined;
       if (c.border !== undefined) c.border = sides(c.border);
-      m.cells[el.id] = c;
+      s.cells[id] = c;
     }
-    for (const [id, input] of Object.entries(inputs)) if (!m.cells[id] && input) m.cells[id] = { input };
-    return m;
+    for (const [id, input] of Object.entries(inputs)) if (!s.cells[id] && input) s.cells[id] = { input };
+    return s;
   }
 
   // What a cell shows: its text, with a line break before each <tspan>, since each line after the
@@ -104,11 +134,12 @@
     return out;
   }
 
-  function inputsBlock(entries) {
+  // name is the sheet's, in the multi-sheet form; in the one-sheet form the block has none.
+  function inputsBlock(entries, name) {
     if (!entries.length) return [];
     const end = ']]' + '>';
     const line = ([id, s]) => id + ' ' + strip(s).replace(/\r\n?/g, '\n').replace(/\n/g, '\n\t').split(end).join(']]' + end + '<![CDATA[>');
-    return ['<metadata class="ss-inputs"><![CDATA[', ...entries.map(line), end + '</metadata>'];
+    return [`<metadata class="ss-inputs"${name ? ` data-name="${name}"` : ''}><![CDATA[`, ...entries.map(line), end + '</metadata>'];
   }
 
   function parse(text) {
@@ -254,7 +285,7 @@
   // Columns are not padded, so a changed value changes one row. The table ends at the last row and
   // column that show anything.
 
-  function tableBlock(m, vals) {
+  function tableBlock(m, vals, name) {
     const { rows, cols } = shownSize(m, vals);
     if (!rows) return [];
     const end = ']]' + '>';
@@ -262,7 +293,7 @@
     const line = cells => '|' + cells.map(s => s ? ' ' + s + ' ' : ' ').join('|') + '|';
     const head = ['', ...Array.from({ length: cols }, (x, c) => colName(c))];
     const body = table(m, vals, false).slice(0, rows).map((row, r) => line([String(r + 1), ...row.slice(0, cols).map(md)]));
-    return ['<metadata class="ss-table"><![CDATA[', line(head), '|' + head.map(() => '---').join('|') + '|', ...body, end + '</metadata>'];
+    return [`<metadata class="ss-table"${name ? ` data-name="${name}"` : ''}><![CDATA[`, line(head), '|' + head.map(() => '---').join('|') + '|', ...body, end + '</metadata>'];
   }
 
   // ---- the canonical file -----------------------------------------------------------------------
@@ -280,20 +311,62 @@
   // letters and beside the numbers frame the table; the letters and numbers stay in the file, out
   // of view, so that turning headings on or off changes only the root line and the shapes around it.
 
-  function serialize(m, vals, engineLine) {
-    const g = extent(m, vals), out = [], heads = !!m.headings, grid = m.grid !== false;
-    const ids = Object.keys(m.cells).sort((a, b) => { const p = where(a), q = where(b); return p.c - q.c || p.r - q.r; });
-    const x0 = heads ? 0 : GUTTER - 1, y0 = heads ? 0 : ROW - 1, w = g.W - x0, h = g.H - y0, at = heads ? '' : ` x="${x0}" y="${y0}"`;
-    out.push('<?xml version="1.0" encoding="UTF-8"?>');
-    out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-rows="${g.rows}"${heads ? ' data-headings="on"' : ''}${grid ? '' : ' data-grid="off"'} width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">`);
-    if (m.title) out.push(`<title>${escText(m.title)}</title>`);
-    if (m.desc) out.push(`<desc>${escText(m.desc)}</desc>`);
-    out.push(...tableBlock(m, vals));
-    out.push(...inputsBlock(ids.map(id => [id, m.cells[id].input]).filter(([id, s]) => s !== display(vals[id], m.cells[id].fmt))));
-    out.push(`<style class="ss-base">${BASE_CSS}</style>`);
-    if (m.css) out.push(`<style class="ss-user">`, escText(m.css).replace(/&#10;/g, '\n'), '</style>');
-    out.push(`<rect class="ss-bg"${at} width="100%" height="100%"/>`);
-    if (heads) out.push(`<rect class="ss-head" width="100%" height="${ROW}"/>`, `<rect class="ss-head" width="${GUTTER}" height="100%"/>`);
+  // The multi-sheet form puts each sheet in an <svg class="ss-sheet"> of its page's size, which cuts
+  // off whatever runs past the page, and stacks the pages down the file. Each sheet has a <view>
+  // named after it that frames its page, and the root frames the first page, so the plain file shows
+  // the first sheet and "file.sheet.svg#Costs" the sheet Costs. Every view is the root's size: Safari
+  // gives every image of a file the root's shape, so views of other sizes come out at the wrong scale.
+  // vals holds the values of each sheet in turn.
+
+  function serialize(d, vals, engineLine) {
+    const heads = !!d.headings, grid = d.grid !== false, [x0, y0] = origin(d), out = ['<?xml version="1.0" encoding="UTF-8"?>'];
+    const flags = `${heads ? ' data-headings="on"' : ''}${grid ? '' : ' data-grid="off"'}`;
+    const top = () => {
+      if (d.title) out.push(`<title>${escText(d.title)}</title>`);
+      if (d.desc) out.push(`<desc>${escText(d.desc)}</desc>`);
+    };
+    const styles = () => {
+      out.push(`<style class="ss-base">${BASE_CSS}</style>`);
+      if (d.css) out.push(`<style class="ss-user">`, escText(d.css).replace(/&#10;/g, '\n'), '</style>');
+    };
+    const blocks = (sh, v, name) => out.push(...tableBlock(sh, v, name), ...inputsBlock(sortedIds(sh).map(id => [id, sh.cells[id].input]).filter(([id, t]) => t !== display(v[id], sh.cells[id].fmt)), name));
+    if (!multi(d)) {
+      const sh = d.sheets[0], v = vals[0], g = extent(sh, v), page = d.page;
+      const w = page ? page.w : g.W - x0, h = page ? page.h : g.H - y0;
+      out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-rows="${g.rows}"${page ? ` data-page="${page.w}x${page.h}"` : ''}${flags} width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">`);
+      top();
+      blocks(sh, v, '');
+      styles();
+      out.push(...drawSheet(d, sh, v, '', !!page));
+    } else {
+      const page = d.page || defaultPage(d), slot = y0 + page.h;
+      out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-page="${page.w}x${page.h}"${flags} width="${page.w}" height="${page.h}" viewBox="${x0} ${y0} ${page.w} ${page.h}">`);
+      top();
+      d.sheets.forEach((sh, i) => blocks(sh, vals[i], sh.name));
+      styles();
+      d.sheets.forEach((sh, i) => out.push(`<view id="${sh.name}" viewBox="${x0} ${i * slot + y0} ${page.w} ${page.h}"/>`));
+      d.sheets.forEach((sh, i) => {
+        out.push(`<svg class="ss-sheet" data-name="${sh.name}" data-rows="${extent(sh, vals[i]).rows}"${i ? ` y="${i * slot}"` : ''} width="${x0 + page.w}" height="${y0 + page.h}">`);
+        out.push(...drawSheet(d, sh, vals[i], sh.name + '.', true), '</svg>');
+      });
+    }
+    if (engineLine) out.push(engineLine);
+    out.push('</svg>', '');
+    return out.join('\n');
+  }
+  // A sheet's cells, column by column, as they are written.
+  const sortedIds = sh => Object.keys(sh.cells).sort((a, b) => { const p = where(a), q = where(b); return p.c - q.c || p.r - q.r; });
+
+  // The shapes and cells of one sheet. prefix starts every id, in the multi-sheet form. On a page,
+  // the background and the heading bands cover only the part of the page the sheet uses, and the
+  // rest of the page is transparent.
+  function drawSheet(d, sh, v, prefix, paged) {
+    const g = extent(sh, v), out = [], heads = !!d.headings, grid = d.grid !== false, [x0, y0] = origin(d), ids = sortedIds(sh);
+    if (paged) out.push(`<rect class="ss-bg" x="${x0}" y="${y0}" width="${g.W - x0}" height="${g.H - y0}"/>`);
+    else out.push(`<rect class="ss-bg"${heads ? '' : ` x="${x0}" y="${y0}"`} width="100%" height="100%"/>`);
+    if (heads) {
+      out.push(`<rect class="ss-head" width="${paged ? g.W : '100%'}" height="${ROW}"/>`, `<rect class="ss-head" width="${GUTTER}" height="${paged ? g.H : '100%'}"/>`);
+    }
     if (grid) {
       // One path: the line under each row, then the line right of the row numbers and of each column.
       const across = g.tops.slice(1).map(y => 'M0 ' + (y - 0.5) + 'H' + g.W);
@@ -305,17 +378,22 @@
     out.push('</svg>');
     let i = 0;
     for (let c = 0; c < g.cols; c++) {
-      out.push(`<svg class="ss-col" id="col-${colName(c)}" x="${g.lefts[c]}" width="${g.widths[c]}">`);
+      out.push(`<svg class="ss-col" id="${prefix}col-${colName(c)}" x="${g.lefts[c]}" width="${g.widths[c]}">`);
       out.push(`<text class="ss-hd" x="50%" y="${BASELINE}">${colName(c)}</text>`);
       for (; i < ids.length && where(ids[i]).c === c; i++) {
         const r = where(ids[i]).r;
-        out.push(cellLine(ids[i], m.cells[ids[i]], vals[ids[i]], g.tops[r], g.tops[r + 1] - g.tops[r], room(m, g, r, c)));
+        out.push(cellLine(prefix + ids[i], sh.cells[ids[i]], v[ids[i]], g.tops[r], g.tops[r + 1] - g.tops[r], room(sh, g, r, c)));
       }
       out.push('</svg>');
     }
-    if (engineLine) out.push(engineLine);
-    out.push('</svg>', '');
-    return out.join('\n');
+    return out;
+  }
+  // The sheets whose content is larger than the page, which the picture cuts off.
+  function overflows(d, vals) {
+    const [x0, y0] = origin(d), page = d.page || (multi(d) ? defaultPage(d) : null);
+    if (!page) return [];
+    return d.sheets.filter((sh, i) => { const g = extent(sh, vals[i]); return g.W - x0 > page.w || g.H - y0 > page.h; })
+      .map(sh => `sheet ${sh.name} is larger than its ${page.w} x ${page.h} page, so its picture is cut off`);
   }
 
   // A regular border is 1 px wide, on the grid line. A heavy one is 2 px: the grid line and the
@@ -569,18 +647,27 @@
 
   if (document.documentElement.localName !== 'svg') {
     let calc = null;
+    // Errors name their cell, and in the multi-sheet form its sheet too, as in Costs!B4.
     const recalc = async text => {
       calc = calc || sandbox(document.body);
-      const m = parse(text), vals = await calc(m);
-      const errors = Object.keys(vals).filter(id => vals[id] && typeof vals[id] === 'object').map(id => [id, vals[id].e]);
-      return { m, vals, errors };
+      const d = parse(text), vals = [];
+      for (const sh of d.sheets) vals.push(await calc(sh));
+      const errors = d.sheets.flatMap((sh, i) => Object.keys(vals[i]).filter(id => vals[i][id] && typeof vals[i][id] === 'object')
+        .map(id => [(multi(d) ? sh.name + '!' : '') + id, vals[i][id].e]));
+      return { d, vals, errors };
+    };
+    // The sheet named name, or the first.
+    const pick = (d, name) => {
+      const i = name ? d.sheets.findIndex(sh => sh.name === name) : 0;
+      if (i < 0) throw new Error(`no sheet is named ${name}; the sheets are ${d.sheets.map(sh => sh.name).join(', ')}`);
+      return i;
     };
     api.recalcText = async (text, engineLine) => {
-      const { m, vals, errors } = await recalc(text);
-      return { text: serialize(m, vals, engineLine), errors };
+      const { d, vals, errors } = await recalc(text);
+      return { text: serialize(d, vals, engineLine), errors, warnings: overflows(d, vals) };
     };
-    api.tableText = async (text, inputs) => { const { m, vals } = await recalc(text); return table(m, vals, inputs); };
-    api.csvText = async text => { const { m, vals } = await recalc(text); return csv(m, vals); };
+    api.tableText = async (text, inputs, name) => { const { d, vals } = await recalc(text), i = pick(d, name); return table(d.sheets[i], vals[i], inputs); };
+    api.csvText = async (text, name) => { const { d, vals } = await recalc(text), i = pick(d, name); return csv(d.sheets[i], vals[i]); };
     return;
   }
 
@@ -589,7 +676,10 @@
   const root = document.documentElement, me = document.currentScript;
   const engineLine = `<script data-engine="${me.getAttribute('data-engine')}" data-sha256="${me.getAttribute('data-sha256')}"><![CDATA[` +
     me.textContent + ']]' + '></' + 'script>';
-  const model = parseDoc(root);
+  // The document, and the sheet being edited, model, whose values are vals. allVals holds every
+  // sheet's values, in the document's order.
+  const doc = parseDoc(root);
+  let model = doc.sheets[0], allVals = [];
   let vals = {}, sel = { r: 1, c: 0, r2: 1, c2: 0 }, editing = null, active = null, pending = Promise.resolve(), drag = null, menuOpen = false, handle = null;
   // Whether the formula bar is expanded, and the most lines any cell's input has (render).
   let expanded = false, most = 1;
@@ -621,7 +711,14 @@
     '.bgrid{display:block;margin:4px 12px 2px 22px}.bgrid .vis{stroke:#afb8c1;stroke-width:1;stroke-dasharray:3 3}.bgrid .on .vis{stroke:#1f2328;stroke-width:2;stroke-dasharray:none}' +
     '.bgrid .heavy .vis{stroke:#1f2328;stroke-width:5;stroke-dasharray:none}.bgrid .mixed .vis{stroke:#8c959f;stroke-width:2.5;stroke-dasharray:4 2}.bgrid .na .vis{stroke:#eaeef2;stroke-dasharray:none}.bgrid .hit{stroke:transparent;stroke-width:12;cursor:pointer}' +
     '.bgrid .na .hit{pointer-events:none}.bgrid g:not(.na):hover .vis{stroke:#0969da}.menu .radios{display:flex;gap:14px;padding:2px 12px 6px 22px}.radios label{display:flex;align-items:center;gap:4px;cursor:pointer}' +
-    '#ss-ui .fh{fill:#0969da;stroke:#fff;stroke-width:1;cursor:crosshair}#ss-ui .ft{fill:none;stroke:#0969da;stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}';
+    '#ss-ui .fh{fill:#0969da;stroke:#fff;stroke-width:1;cursor:crosshair}#ss-ui .ft{fill:none;stroke:#0969da;stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}' +
+    '#ss-ui .pg{fill:none;stroke:#8250df;stroke-width:1;stroke-dasharray:6 4;pointer-events:none}' +
+    '.tabs{display:flex;align-items:flex-end;gap:2px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:12px Arial,Helvetica,sans-serif}' +
+    '.tab{margin:0;padding:3px 10px;border:1px solid #d5d9de;border-bottom:0;border-radius:4px 4px 0 0;background:#eaeef2;color:#57606a;white-space:nowrap}.tab.on{background:#fff;color:#1f2328;font-weight:bold}' +
+    '.tabname{width:120px;margin:0;padding:2px 6px;border:2px solid #0969da;border-radius:4px 4px 0 0;font:12px Arial,Helvetica,sans-serif;outline:none}' +
+    '.menu .pagef{display:flex;align-items:center;gap:6px;padding:4px 12px 6px 22px;white-space:nowrap}.menu .pagef input{width:64px;font:inherit;padding:2px 4px;border:1px solid #d5d9de;border-radius:4px}';
+  // The edge of the page, which the picture of each sheet shows and cuts off at.
+  const pageRect = el('rect', { class: 'pg', visibility: 'hidden' }, ui);
   const selRect = el('rect', { class: 'sel' }, ui);
   // The fill handle at the selection's corner, and the outline of a fill being dragged.
   const fillRect = el('rect', { class: 'ft', visibility: 'hidden' }, ui);
@@ -637,6 +734,9 @@
   const formula = el('textarea', { rows: 1, wrap: 'off', spellcheck: 'false', class: 'f', title: 'The selected cell\'s input: click to edit it' }, bar, XH);
   const expandBtn = el('button', { type: 'button', class: 'xb' }, bar, XH);
   const status = el('span', { class: 'st' }, bar, XH);
+  // The sheets' tabs, between the toolbar and the column letters.
+  const tabFo = el('foreignObject', { x: 0, y: -TABS, height: TABS }, ui);
+  const tabs = el('div', { class: 'tabs' }, tabFo, XH);
   const edFo = el('foreignObject', { visibility: 'hidden' }, ui);
   const input = el('textarea', { rows: 1, wrap: 'off', spellcheck: 'false', class: 'ed' }, edFo, XH);
   // While the menu is open, a transparent backdrop under it covers the sheet and the toolbar, so
@@ -671,19 +771,22 @@
 
   function layout() {
     // A margin of 4 keeps the whole fill handle on screen at the last row and column.
-    const g = geom(), W = Math.max(g.W + 4, 480, menuOpen ? +menuFo.getAttribute('width') : 0);
-    const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0);
+    const g = geom(), page = doc.page || (multi(doc) ? defaultPage(doc) : null), [x0, y0] = origin(doc);
+    const W = Math.max(g.W + 4, 480, menuOpen ? +menuFo.getAttribute('width') : 0, page ? x0 + page.w + 4 : 0);
+    const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0, page ? y0 + page.h + 4 : 0);
     // The bar sits above the sheet, at negative y, so it grows upwards and the sheet keeps its
     // coordinates. Expanded, it is as many lines tall as the input with the most lines in the
     // sheet, from 3 to 10, and scrolls past that. It follows the sheet, not the selected cell, so
     // the grid doesn't move under the pointer as the selection moves.
-    const bh = BAR + BAR_LINE * (expanded ? Math.min(Math.max(most, 3), 10) - 1 : 0);
+    const bh = BAR + BAR_LINE * (expanded ? Math.min(Math.max(most, 3), 10) - 1 : 0), top = bh + TABS;
     root.setAttribute('width', W);
-    root.setAttribute('height', H + bh);
-    root.setAttribute('viewBox', `0 ${-bh} ${W} ${H + bh}`);
+    root.setAttribute('height', H + top);
+    root.setAttribute('viewBox', `0 ${-top} ${W} ${H + top}`);
     barFo.setAttribute('width', W);
-    barFo.setAttribute('y', -bh);
+    barFo.setAttribute('y', -top);
     barFo.setAttribute('height', bh);
+    tabFo.setAttribute('width', W);
+    for (const [k, v] of Object.entries(page ? { x: x0 + 0.5, y: y0 + 0.5, width: page.w - 1, height: page.h - 1, visibility: 'visible' } : { visibility: 'hidden' })) pageRect.setAttribute(k, v);
     bar.classList.toggle('x', expanded);
     formula.style.height = bh - 8 + 'px';
     expandBtn.textContent = expanded ? '▴' : '▾';
@@ -691,7 +794,7 @@
     clampSel();
     const b = box(sel.r, sel.c, sel.r2, sel.c2);
     for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.w, height: b.h })) selRect.setAttribute(k, v);
-    for (const [k, v] of Object.entries({ x: 0, y: -bh, width: W, height: H + bh, visibility: menuOpen ? 'visible' : 'hidden' })) backdrop.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ x: 0, y: -top, width: W, height: H + top, visibility: menuOpen ? 'visible' : 'hidden' })) backdrop.setAttribute(k, v);
     handleRect.setAttribute('x', b.x + b.w - 4);
     handleRect.setAttribute('y', b.y + b.h - 4);
     const id = cellId(sel.r, sel.c);
@@ -702,26 +805,36 @@
 
   // Draw the sheet from its canonical text, so what is shown is what Save writes, except that the
   // headings and the grid always show here: editing needs them, whatever the picture shows.
+  // Only the sheet being edited is drawn, as a document of that one sheet would draw it.
   function render() {
-    const fresh = new DOMParser().parseFromString(serialize({ ...model, headings: true, grid: true }, vals, ''), 'image/svg+xml').documentElement;
+    const view = { ...doc, headings: true, grid: true, page: null, sheets: [{ ...model, name: SHEET1 }] };
+    const fresh = new DOMParser().parseFromString(serialize(view, [vals], ''), 'image/svg+xml').documentElement;
     for (const n of [...root.childNodes]) if (n !== me && n !== ui) n.remove();
     for (const n of [...fresh.childNodes]) root.insertBefore(document.importNode(n, true), me);
     root.setAttribute('data-rows', fresh.getAttribute('data-rows'));
     if (menuOpen) refreshMenu();
+    renderTabs();
     most = Object.values(model.cells).reduce((n, c) => Math.max(n, c.input.split('\n').length), 1);
     layout();
   }
 
+  // Every sheet is recalculated, each on its own: a formula refers only to cells of its own sheet.
   function recalc() {
     pending = pending.then(async () => {
-      try { vals = await calc(model); say(`svg-sheet ${VERSION} · formulas sandboxed`); }
-      catch (x) { say(`recalculation failed: ${x.message}`); }
+      try {
+        const next = [];
+        for (const sh of doc.sheets) next.push(await calc(sh));
+        allVals = next;
+        say(`svg-sheet ${VERSION} · formulas sandboxed`);
+      } catch (x) { say(`recalculation failed: ${x.message}`); }
+      vals = allVals[doc.sheets.indexOf(model)] || {};
       render();
     });
     return pending;
   }
 
-  const snapshot = () => JSON.stringify({ rows: model.rows, widths: model.widths, headings: model.headings, grid: model.grid, cells: model.cells });
+  // The document as undo keeps it, with which sheet was being edited.
+  const snapshot = () => JSON.stringify({ page: doc.page, headings: doc.headings, grid: doc.grid, sheets: doc.sheets, active: doc.sheets.indexOf(model) });
   // Every change goes through here, so Ctrl+Z can put back the model as it was.
   const remember = s => { undo.push(s); if (undo.length > 100) undo.shift(); redo.length = 0; };
   function change(fn) {
@@ -734,12 +847,103 @@
   function travel(from, to, word) {
     if (!from.length) return say(`nothing to ${word}`);
     to.push(snapshot());
-    Object.assign(model, JSON.parse(from.pop()));
+    const { active, ...back } = JSON.parse(from.pop());
+    Object.assign(doc, back);
+    model = doc.sheets[active] || doc.sheets[0];
     return recalc();
   }
   const undoLast = () => travel(undo, redo, 'undo'), redoLast = () => travel(redo, undo, 'redo');
   const cell = id => model.cells[id] || (model.cells[id] = { input: '' });
   const commit = changes => change(() => { for (const [id, s] of changes) cell(id).input = s; });
+
+  // ---- sheets ---------------------------------------------------------------------------------------
+  // A tab per sheet, and + to insert one. A click on a tab shows its sheet, and a double click
+  // renames it in place. Each sheet keeps its selection while another is shown.
+
+  const sels = new WeakMap(), A1 = () => ({ r: 1, c: 0, r2: 1, c2: 0 });
+  let renaming = null;
+  function showSheet(sh) {
+    if (sh === model) return;
+    if (editing) endEdit(true, 0, 0);
+    sels.set(model, { ...sel });
+    model = sh;
+    vals = allVals[doc.sheets.indexOf(sh)] || {};
+    sel = sels.get(sh) || A1();
+    render();
+    focusGrid();
+  }
+  // Sheet1, Sheet2 and so on: the first such name no sheet has.
+  const freeName = () => { let n = 1; while (doc.sheets.some(sh => sh.name === 'Sheet' + n)) n++; return 'Sheet' + n; };
+  // A new sheet goes after the one being edited. A document's second sheet gives it a page, if it
+  // had none, since every sheet then needs one.
+  function insertSheet() {
+    if (editing) endEdit(true, 0, 0);
+    const sh = { name: freeName(), rows: 20, widths: Array(8).fill(WIDTH), cells: {} }, at = doc.sheets.indexOf(model) + 1;
+    sels.set(model, { ...sel });
+    return change(() => { doc.sheets.splice(at, 0, sh); if (!doc.page) doc.page = defaultPage(doc); model = sh; sel = A1(); });
+  }
+  function deleteSheet() {
+    if (doc.sheets.length < 2) return say('a document keeps at least one sheet');
+    if (editing) endEdit(true, 0, 0);
+    const at = doc.sheets.indexOf(model);
+    return change(() => { doc.sheets.splice(at, 1); model = doc.sheets[Math.min(at, doc.sheets.length - 1)]; sel = sels.get(model) || A1(); });
+  }
+  function moveSheet(dir) {
+    const at = doc.sheets.indexOf(model), to = at + dir;
+    if (to < 0 || to >= doc.sheets.length) return;
+    return change(() => { doc.sheets.splice(to, 0, ...doc.sheets.splice(at, 1)); });
+  }
+  // A sheet's name is its view's name in an image's URL, as in report.sheet.svg#Costs, so it is
+  // kept to what a URL and an SVG id both take as they are.
+  const nameProblem = (v, sh) => !NAME.test(v) ? 'a sheet\'s name is a letter, then up to 30 letters, digits, - or _' :
+    doc.sheets.some(x => x !== sh && x.name === v) ? `another sheet is already named ${v}` : '';
+  function renameSheet(sh, v) {
+    const problem = nameProblem(v, sh);
+    if (problem) return say(`not renamed: ${problem}`);
+    if (v !== sh.name) return change(() => { sh.name = v; });
+  }
+  function startRename(sh) {
+    const b = [...tabs.querySelectorAll('.tab')].find(x => x.getAttribute('data-sheet') === sh.name);
+    if (!b || renaming) return;
+    if (editing) endEdit(true, 0, 0);
+    const box = el('input', { class: 'tabname', value: sh.name, spellcheck: 'false', maxlength: '31', 'aria-label': 'Sheet name' }, null, XH);
+    b.replaceWith(box);
+    renaming = box;
+    box.focus();
+    box.select();
+    const done = keep => {
+      if (renaming !== box) return;
+      renaming = null;
+      if (keep) renameSheet(sh, box.value.trim());
+      renderTabs(true);
+      focusGrid();
+    };
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); }
+      e.stopPropagation();
+    });
+    box.addEventListener('blur', () => done(true));
+  }
+  // The tabs are rebuilt only when the sheets or their names change, so that the second click of a
+  // double click lands on the tab the first one did.
+  function renderTabs(rebuild) {
+    if (renaming) return;
+    const names = doc.sheets.map(sh => sh.name).join('/');
+    if (rebuild || tabs.getAttribute('data-names') !== names) {
+      tabs.textContent = '';
+      tabs.setAttribute('data-names', names);
+      for (const sh of doc.sheets) {
+        const b = el('button', { type: 'button', class: 'tab', 'data-sheet': sh.name, title: 'Double-click to rename' }, tabs, XH);
+        b.textContent = sh.name;
+        b.addEventListener('click', () => showSheet(doc.sheets.find(x => x.name === b.getAttribute('data-sheet'))));
+        b.addEventListener('dblclick', () => startRename(doc.sheets.find(x => x.name === b.getAttribute('data-sheet'))));
+      }
+      const add = el('button', { type: 'button', class: 'tab add', title: 'Insert sheet' }, tabs, XH);
+      add.textContent = '+';
+      add.addEventListener('click', insertSheet);
+    }
+    for (const b of tabs.querySelectorAll('.tab[data-sheet]')) b.classList.toggle('on', b.getAttribute('data-sheet') === model.name);
+  }
 
   // ---- rows and columns ---------------------------------------------------------------------------
 
@@ -917,7 +1121,7 @@
   // ---- saving and exporting -----------------------------------------------------------------------
 
   const fileName = () => decodeURIComponent(location.pathname.split('/').pop() || '') || 'sheet.svg';
-  const text = () => serialize(model, vals, engineLine);
+  const text = () => serialize(doc, allVals, engineLine);
   function download(body, name, type) {
     const a = el('a', { download: name }, bar, XH);
     a.href = URL.createObjectURL(new Blob([body], { type }));
@@ -928,7 +1132,8 @@
   async function downloadCopy() { await pending; download(text(), fileName(), 'image/svg+xml'); say(`downloaded ${fileName()}`); }
   async function exportCsv() {
     await pending;
-    const name = fileName().replace(/\.svg$/i, '') + '.csv';
+    // budget.sheet.svg gives budget.csv, and the sheet Costs of report.sheet.svg report-Costs.csv.
+    const name = fileName().replace(/(\.sheet)?\.svg$/i, '') + (multi(doc) ? '-' + model.name : '') + '.csv';
     download(csv(model, vals), name, 'text/csv');
     say(`exported ${name}`);
   }
@@ -1084,12 +1289,54 @@
       for (const r of row.querySelectorAll('input')) r.checked = real.every(k => st[k] === (r.getAttribute('data-borders') === 'all' ? 'on' : 'off'));
     };
   }
+  // Page setup: the size of every sheet's picture, in px. A document with one sheet can instead fit
+  // its picture to the sheet, as it does by default, and the fields then show the picture's size.
+  function pageSetup(list) {
+    const f = el('div', { class: 'pagef' }, list, XH), g = geom(), [x0, y0] = origin(doc);
+    const p = doc.page || (doc.sheets.length === 1 ? pageOf((g.W - x0) + 'x' + (g.H - y0)) : defaultPage(doc));
+    const num = (label, v) => {
+      el('span', {}, f, XH).textContent = label;
+      return el('input', { type: 'number', min: label === 'Width' ? 100 : 50, max: 4000, value: v, 'data-page': label.toLowerCase() }, f, XH);
+    };
+    const w = num('Width', p.w), h = num('Height', p.h);
+    el('span', {}, f, XH).textContent = 'px';
+    const apply = () => {
+      const W = Math.round(+w.value), H = Math.round(+h.value);
+      if (!(W >= 100 && W <= 4000 && H >= 50 && H <= 4000)) return say('a page is 100 to 4000 px wide and 50 to 4000 px tall');
+      showMenu(false);
+      if (!doc.page || doc.page.w !== W || doc.page.h !== H) change(() => { doc.page = { w: W, h: H }; });
+    };
+    const b = el('button', { type: 'button', class: 'apply' }, f, XH);
+    b.textContent = 'Apply';
+    b.addEventListener('click', apply);
+    for (const x of [w, h]) x.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+    item(list, 'Set page to selection', pageToSelection);
+    if (doc.sheets.length === 1) item(list, 'Fit to content', () => { if (doc.page) change(() => { doc.page = null; }); }, { ticked: () => !doc.page });
+  }
+  // The headings add a band above the sheet and one left of it, so turning them on or off grows or
+  // shrinks a page by as much, and the picture keeps showing the same cells.
+  function keepCells() {
+    if (!doc.page) return;
+    const s = doc.headings ? 1 : -1;
+    doc.page = pageOf((doc.page.w + s * (GUTTER - 1)) + 'x' + (doc.page.h + s * (ROW - 1)));
+  }
+  // A page starts where the picture does, at A1 or at the headings, so the selection sets where it
+  // ends: at the selection's bottom-right corner, within a page's limits.
+  function pageToSelection() {
+    const [x0, y0] = origin(doc), b = box(sel.r, sel.c, sel.r2, sel.c2), W = b.x + b.w - x0, H = b.y + b.h - y0;
+    const p = pageOf(W + 'x' + H), note = p.w === W && p.h === H ? '' : ', since a page is 100 to 4000 px wide and 50 to 4000 px tall';
+    const done = () => say(`the page is ${p.w} × ${p.h} px${note}`);
+    if (doc.page && doc.page.w === p.w && doc.page.h === p.h) return done();
+    change(() => { doc.page = p; }).then(done);
+  }
   const MENUS = [
     ['File', l => {
       item(l, 'Save', save, { key: MOD + 'S' });
       item(l, 'Save as…', () => saveTo(true));
       item(l, 'Download a copy', downloadCopy);
       item(l, 'Export CSV', exportCsv);
+      rule(l);
+      item(l, 'Page setup…', null, { sub: pageSetup });
     }],
     ['Edit', l => {
       item(l, 'Undo', undoLast, { key: MOD + 'Z', disabled: !undo.length });
@@ -1110,7 +1357,7 @@
       item(l, 'Image view', null, { sub: m => {
         el('div', { class: 'cap' }, m, XH).textContent = 'How the saved file looks as a picture';
         for (const [name, k] of [['Show cell row/column headings', 'headings'], ['Show cell grid', 'grid']]) {
-          item(m, name, () => change(() => { model[k] = !model[k]; }), { ticked: () => model[k], attrs: { 'data-opt': k } });
+          item(m, name, () => change(() => { doc[k] = !doc[k]; if (k === 'headings') keepCells(); }), { ticked: () => doc[k], attrs: { 'data-opt': k } });
         }
       } });
     }],
@@ -1133,6 +1380,14 @@
       rule(l);
       item(l, 'Fit column width', fitSelected);
       item(l, 'Clear formatting', clearFormat, { key: MOD + '\\' });
+    }],
+    ['Sheet', l => {
+      item(l, 'Insert sheet', insertSheet);
+      item(l, 'Rename sheet…', () => startRename(model));
+      item(l, 'Delete sheet', deleteSheet, { disabled: doc.sheets.length < 2 });
+      rule(l);
+      item(l, 'Move sheet left', () => moveSheet(-1), { disabled: !doc.sheets.indexOf(model) });
+      item(l, 'Move sheet right', () => moveSheet(1), { disabled: doc.sheets.indexOf(model) === doc.sheets.length - 1 });
     }],
   ];
 
@@ -1250,7 +1505,7 @@
     if (menuOpen && e.key === 'Escape') { showMenu(false); return; }
     // With the focus in the menu, which the border grid leaves open, Ctrl+Z and the other Ctrl
     // letter keys still work; the menu takes the rest, such as the arrow keys.
-    if (barFo.contains(e.target) || menuFo.contains(e.target) && (!mod || e.key.length > 1)) return;
+    if (barFo.contains(e.target) || tabFo.contains(e.target) || menuFo.contains(e.target) && (!mod || e.key.length > 1)) return;
     const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
     if (arrows[e.key]) { e.preventDefault(); move(...arrows[e.key], e.shiftKey); }
     else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); const c = model.cells[cellId(sel.r, sel.c)]; startEdit(c ? c.input : ''); }
@@ -1272,7 +1527,7 @@
   const point = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(root.getScreenCTM().inverse());
   // Whether a pointer event is on the toolbar, the edit box or the menu, which the sheet's own
   // handlers leave alone: a click, a double click or a hover there never acts on the cells under it.
-  const onUi = e => [barFo, edFo, menuFo, backdrop].some(n => n.contains(e.target));
+  const onUi = e => [barFo, tabFo, edFo, menuFo, backdrop].some(n => n.contains(e.target));
   const cellOf = p => {
     const g = geom(), k = g.lefts.findIndex((x, i) => p.x < x + g.widths[i]);
     const r = p.y < 0 ? Math.floor(p.y / ROW) : p.y < g.H ? g.tops.findIndex(y => y > p.y) - 1 : g.rows + 1 + Math.floor((p.y - g.H) / ROW);
@@ -1403,7 +1658,7 @@
   }
   for (const type of ['copy', 'cut']) {
     document.addEventListener(type, e => {
-      if (editing || menuFo.contains(e.target)) return;
+      if (editing || menuFo.contains(e.target) || tabFo.contains(e.target)) return;
       e.preventDefault();
       e.clipboardData.setData('text/plain', copyText());
       if (type === 'cut') clear();
@@ -1417,14 +1672,16 @@
     return commit(changes);
   }
   document.addEventListener('paste', e => {
-    if (editing || menuFo.contains(e.target)) return;
+    if (editing || menuFo.contains(e.target) || tabFo.contains(e.target)) return;
     e.preventDefault();
     pasteText(e.clipboardData.getData('text/plain'));
   });
 
   Object.assign(api, {
-    model, commit, copyText, save, saveTo, text, values: () => vals, idle: () => pending, selection: () => ({ ...sel }),
-    csv: () => csv(model, vals), menu: showMenu,
+    doc, commit, copyText, save, saveTo, text, values: () => vals, idle: () => pending, selection: () => ({ ...sel }),
+    csv: () => csv(model, vals), menu: showMenu, sheet: name => { const sh = doc.sheets.find(x => x.name === name); if (sh) showSheet(sh); },
   });
+  // The sheet being edited.
+  Object.defineProperty(api, 'model', { get: () => model });
   api.ready = recalc().then(focusGrid);
 })();
