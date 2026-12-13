@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.8 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.9 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.8';
+  const VERSION = '0.9';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, TABS = 26, LIMIT_MS = 3000;
@@ -16,9 +16,15 @@
   const REF_WORD = /^(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,4})$/;
   const NUM = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
   const COLOR = /^#[0-9a-f]{3}([0-9a-f]{3})?$/;
+  // The colours of a chart's series, in this order and never cycled: eight hues whose neighbours
+  // people with the common forms of colour blindness can tell apart on white.
+  const PALETTE = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
   const BASE_CSS = 'text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif;font-size:13px;fill:#1f2328;font-variant-numeric:tabular-nums}' +
     'svg svg{overflow:visible}.ss-bg{fill:#fff}.ss-head{fill:#f0f2f5}.ss-line{stroke:#d5d9de;stroke-width:1;fill:none}' +
-    '.ss-hd{fill:#6e7781;font-size:11px;text-anchor:middle}.ss-bd{stroke:#1f2328;stroke-width:1}.ss-hv{stroke-width:2}svg.ss-sheet{overflow:hidden}';
+    '.ss-hd{fill:#6e7781;font-size:11px;text-anchor:middle}.ss-bd{stroke:#1f2328;stroke-width:1}.ss-hv{stroke-width:2}svg.ss-sheet{overflow:hidden}' +
+    '.ss-ct{font-size:11px;fill:#666}.ss-cti{font-size:14px;font-weight:bold}.ss-cg{fill:none;stroke:#e7e7e7}.ss-ca{fill:none;stroke:#c2c2c2}' +
+    PALETTE.map((c, i) => `.ss-s${i + 1}{fill:${c};stroke:${c}}`).join('') +
+    '.ss-bar{stroke:none}.ss-ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.ss-mk{stroke:#fff;stroke-width:4;paint-order:stroke}';
   // The policy for the formula sandbox. A blob worker inherits it from the iframe that starts it.
   const CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:";
 
@@ -50,7 +56,8 @@
   // grid lines (on unless data-grid="off"). page is the size of every sheet's picture, {w, h} in px,
   // or null for a picture that fits its one sheet. Each sheet is {name, rows, widths: [px per column],
   // cells: {A1: {input, cls, style, fmt, align, bg, border}}}. A cell's input is what was typed:
-  // "=expression", a number, or text ("'" forces text).
+  // "=expression", a number, or text ("'" forces text). A chart sheet has no cells, and instead a
+  // chart: its settings as read from its chart block ({type, data, series, ...}, all text).
   // A document with one sheet named Sheet1 is written as one sheet always was. Any other document
   // is written in its multi-sheet form: each sheet on a page of its own, with a view named after it.
 
@@ -74,7 +81,7 @@
   const namable = v => !nameRule(v);
   // The sheets of a document that formulas can name.
   const namedSheets = d => d.sheets.map(sh => sh.name).filter(namable);
-  const multi = d => d.sheets.length > 1 || d.sheets[0].name !== SHEET1;
+  const multi = d => d.sheets.length > 1 || d.sheets[0].name !== SHEET1 || !!d.sheets[0].chart;
   // A page is 100 to 4000 px wide and 50 to 4000 px tall.
   const pageOf = s => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: Math.min(Math.max(+m[1], 100), 4000), h: Math.min(Math.max(+m[2], 50), 4000) } : null; };
   // Where the picture starts within a sheet: 1 px above and left of A1 without headings.
@@ -96,13 +103,22 @@
       for (const el of root.querySelectorAll('metadata.ss-inputs')) if ((el.getAttribute('data-name') || SHEET1) === name) inputs = { ...inputs, ...readInputs(el.textContent) };
       return inputs;
     };
+    // A sheet is a chart when a chart block names it. Its page only places it among the sheets; a
+    // chart block with no page adds a chart after them, as a tool that writes one by hand may.
+    const charts = {};
+    for (const el of root.querySelectorAll('metadata.ss-chart')) {
+      const name = el.getAttribute('data-name') || '';
+      if (NAME.test(name) && !charts[name]) charts[name] = readChart(el.textContent);
+    }
+    const chartSheet = name => ({ name, rows: 0, widths: [], cells: {}, chart: charts[name] });
     const pages = [...root.children].filter(el => el.localName === 'svg' && el.getAttribute('class') === 'ss-sheet');
     for (const el of pages) {
       const name = el.getAttribute('data-name') || '';
-      if (NAME.test(name) && !d.sheets.some(x => x.name === name)) d.sheets.push(readSheet(el, name, name + '.', inputsOf(name), 0));
+      if (NAME.test(name) && !d.sheets.some(x => x.name === name)) d.sheets.push(charts[name] ? chartSheet(name) : readSheet(el, name, name + '.', inputsOf(name), 0));
     }
     // Version 0.1 inset each column's <svg> by PAD on both sides.
     if (!pages.length) d.sheets.push(readSheet(root, SHEET1, '', inputsOf(SHEET1), root.getAttribute('data-sheet') === 'svg-sheet/0.1' ? 2 * PAD : 0));
+    for (const name of Object.keys(charts)) if (!d.sheets.some(x => x.name === name)) d.sheets.push(chartSheet(name));
     if (!d.sheets.length) d.sheets.push({ name: SHEET1, rows: 0, widths: [], cells: {} });
     return d;
   }
@@ -360,7 +376,7 @@
       out.push(`<style class="ss-base">${BASE_CSS}</style>`);
       if (d.css) out.push(`<style class="ss-user">`, escText(d.css).replace(/&#10;/g, '\n'), '</style>');
     };
-    const blocks = (sh, v, name) => out.push(...tableBlock(sh, v, name), ...inputsBlock(sortedIds(sh).map(id => [id, sh.cells[id].input]).filter(([id, t]) => t !== display(v[id], sh.cells[id].fmt)), name));
+    const blocks = (sh, v, name) => sh.chart ? out.push(...chartBlock(sh)) : out.push(...tableBlock(sh, v, name), ...inputsBlock(sortedIds(sh).map(id => [id, sh.cells[id].input]).filter(([id, t]) => t !== display(v[id], sh.cells[id].fmt)), name));
     if (!multi(d)) {
       const sh = d.sheets[0], v = vals[0], g = extent(sh, v), page = d.page;
       const w = page ? page.w : g.W - x0, h = page ? page.h : g.H - y0;
@@ -377,8 +393,9 @@
       styles();
       d.sheets.forEach((sh, i) => out.push(`<view id="${sh.name}" viewBox="${x0} ${i * slot + y0} ${page.w} ${page.h}"/>`));
       d.sheets.forEach((sh, i) => {
-        out.push(`<svg class="ss-sheet" data-name="${sh.name}" data-rows="${extent(sh, vals[i]).rows}"${i ? ` y="${i * slot}"` : ''} width="${x0 + page.w}" height="${y0 + page.h}">`);
-        out.push(...drawSheet(d, sh, vals[i], sh.name + '.', true), '</svg>');
+        const kind = sh.chart ? ` data-chart="${esc(sh.chart.type)}"` : ` data-rows="${extent(sh, vals[i]).rows}"`;
+        out.push(`<svg class="ss-sheet" data-name="${sh.name}"${kind}${i ? ` y="${i * slot}"` : ''} width="${x0 + page.w}" height="${y0 + page.h}">`);
+        out.push(...(sh.chart ? drawChart(d, vals, i, sh.name + '.') : drawSheet(d, sh, vals[i], sh.name + '.', true)), '</svg>');
       });
     }
     if (engineLine) out.push(engineLine);
@@ -528,8 +545,237 @@
   // The sheet as comma-separated values, as shown, up to the last cell that shows anything.
   function csv(m, vals) {
     const { rows, cols } = shownSize(m, vals);
-    const q = s => /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    return table(m, vals, false).slice(0, rows).map(row => row.slice(0, cols).map(q).join(',') + '\r\n').join('');
+    return csvOf(table(m, vals, false).slice(0, rows).map(row => row.slice(0, cols)));
+  }
+  const csvOf = rows => rows.map(row => row.map(s => /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s).join(',') + '\r\n').join('');
+
+  // ---- charts -------------------------------------------------------------------------------------
+  // A chart sheet draws a chart of a range on another sheet, from the values its formulas give. Its
+  // settings are lines of text in its chart block, as "type line", which a tool can write by hand.
+  // A chart is drawn from numbers alone, never by measuring text, so every browser writes the same
+  // file: a label's width is estimated from its characters, and only +, -, * and /, whose results
+  // are the same in every browser, place anything.
+
+  const CHART_KEYS = ['type', 'data', 'series', 'labels', 'title', 'x-title', 'y-title', 'y-from', 'y-to', 'x-from', 'x-to', 'lines', 'legend'];
+  // The values a setting takes; title, x-title and y-title take any text, and the ends of an axis a number.
+  const CHART_VALUES = { type: ['column', 'line', 'scatter'], series: ['columns', 'rows'], labels: ['row column', 'row', 'column', 'none'], lines: ['on', 'off'], legend: ['off', 'right', 'bottom'] };
+  const okSetting = (k, v) => !!v && (CHART_VALUES[k] ? CHART_VALUES[k].includes(v) : /-(from|to)$/.test(k) ? NUM.test(v) : true);
+  // "column row" reads as "row column"; "none" says that neither is labels.
+  const labelsOf = v => v === 'none' ? v : ['row', 'column'].filter(k => v.split(/\s+/).includes(k)).join(' ');
+  function readChart(text) {
+    const c = {};
+    for (const line of text.split('\n')) {
+      const m = /^\s*([a-z-]+)\s+(.*?)\s*$/.exec(line);
+      if (!m || !CHART_KEYS.includes(m[1]) || c[m[1]] !== undefined) continue;
+      const v = m[1] === 'labels' ? labelsOf(m[2]) : m[2];
+      if (okSetting(m[1], v)) c[m[1]] = v;
+    }
+    return c;
+  }
+  // The settings in the order of CHART_KEYS, leaving out lines off.
+  function chartBlock(sh) {
+    const c = sh.chart, end = ']]' + '>';
+    const line = k => k + ' ' + strip(c[k]).replace(/\s+/g, ' ').trim().split(end).join(']]' + end + '<![CDATA[>');
+    return [`<metadata class="ss-chart" data-name="${sh.name}"><![CDATA[`, ...CHART_KEYS.filter(k => c[k] && !(k === 'lines' && c[k] === 'off')).map(line), end + '</metadata>'];
+  }
+
+  // The sheet and the block a chart's data names, as {j, r0, r1, c0, c1}, or {why} when it names none.
+  function chartRange(d, data) {
+    const m = /^([A-Za-z_$][\w$]*)\.([\w$]+)$/.exec(data || ''), not = { why: `${data} is not a range on another sheet` };
+    if (!data) return { why: 'the chart has no data' };
+    if (!m) return not;
+    if (m[1] === 'REF_ERROR') return { why: 'the sheet of its data was deleted' };
+    const j = d.sheets.findIndex(sh => sh.name === m[1]);
+    if (j < 0) return { why: `no sheet is named ${m[1]}` };
+    if (d.sheets[j].chart || !namable(m[1])) return { why: `sheet ${m[1]} ${d.sheets[j].chart ? 'is a chart' : 'can\'t be named in a formula'}` };
+    if (m[2] === 'REF_ERROR') return { why: 'rows or columns of its data were deleted' };
+    const p = refParts(m[2]), ab = rangeParts(m[2]) || p && [p, p];
+    if (!ab) return not;
+    const g = { j, r0: Math.min(ab[0].r, ab[1].r), r1: Math.max(ab[0].r, ab[1].r), c0: Math.min(ab[0].c, ab[1].c), c1: Math.max(ab[0].c, ab[1].c) };
+    return (g.r1 - g.r0 + 1) * (g.c1 - g.c0 + 1) > 100000 ? { why: 'its data is more than 100,000 cells' } : g;
+  }
+  // What Insert > Chart works out from the data, as Excel does: the series run down the columns if
+  // the range has more rows than columns; the first row and column are labels when they hold text and
+  // no number, or when the corner cell is empty, and in a scatter chart the first column, or row,
+  // across the series always holds the x values; and a legend shows two or more series.
+  function guess(d, vals, data, type) {
+    const g = chartRange(d, data);
+    if (g.why) return {};
+    const v = vals[g.j] || {}, at = (r, c) => v[cellId(r, c)], rows = g.r1 - g.r0 + 1, cols = g.c1 - g.c0 + 1;
+    const corner = [null, undefined, ''].includes(at(g.r0, g.c0)), list = (n, f) => Array.from({ length: n }, (x, k) => f(k));
+    const texty = xs => xs.some(x => typeof x === 'string' && x !== '') && !xs.some(x => typeof x === 'number');
+    let row = rows > 1 && (corner && cols > 1 || texty(cols > 1 ? list(cols - 1, k => at(g.r0, g.c0 + 1 + k)) : [at(g.r0, g.c0)]));
+    let col = cols > 1 && (corner && rows > 1 || texty(rows > 1 ? list(rows - 1, k => at(g.r0 + 1 + k, g.c0)) : [at(g.r0, g.c0)]));
+    const series = rows > cols ? 'columns' : 'rows', xs = type === 'scatter';
+    if (xs && series === 'columns' && cols > 1) col = true;
+    if (xs && series === 'rows' && rows > 1) row = true;
+    const n = series === 'columns' ? cols - (col ? 1 : 0) : rows - (row ? 1 : 0);
+    return { series, labels: [row && 'row', col && 'column'].filter(Boolean).join(' ') || 'none', legend: n > 1 ? 'right' : 'off' };
+  }
+  // A chart's block may leave out everything but its data, as a tool may write it: the type is then
+  // column, and the rest is what Insert > Chart would work out, filled in once and written.
+  function settle(d, vals) {
+    for (const sh of d.sheets) {
+      if (!sh.chart) continue;
+      const c = sh.chart;
+      if (!c.type) c.type = 'column';
+      const g = guess(d, vals, c.data, c.type);
+      for (const k of ['series', 'labels', 'legend']) if (!c[k] && g[k]) c[k] = g[k];
+    }
+  }
+  // What a chart plots: each series' name and values, the categories, or the x values of a scatter
+  // chart, and the number formats of the first value and the first x value. A value that isn't a
+  // number is null, which draws nothing: a gap.
+  function chartData(d, vals, c) {
+    const g = chartRange(d, c.data);
+    if (g.why) return g;
+    const sh = d.sheets[g.j], v = vals[g.j] || {}, down = c.series !== 'rows', lab = (c.labels || 'none').split(' ');
+    const names = lab.includes(down ? 'row' : 'column'), cats = lab.includes(down ? 'column' : 'row');
+    // Point p of series s, counted from the corner of the range, labels included.
+    const id = (p, s) => down ? cellId(g.r0 + p, g.c0 + s) : cellId(g.r0 + s, g.c0 + p);
+    const val = (p, s) => v[id(p, s)] === undefined ? null : v[id(p, s)];
+    const shown = (p, s) => { const x = sh.cells[id(p, s)]; return x ? display(val(p, s), x.fmt).replace(/\n/g, ' ') : ''; };
+    const fmtOf = (p, s) => (sh.cells[id(p, s)] || {}).fmt, num = x => typeof x === 'number' && isFinite(x) ? x : null;
+    const P = down ? g.r1 - g.r0 + 1 : g.c1 - g.c0 + 1, S = down ? g.c1 - g.c0 + 1 : g.r1 - g.r0 + 1, p0 = names ? 1 : 0, s0 = cats ? 1 : 0;
+    const pts = Array.from({ length: Math.max(P - p0, 0) }, (x, k) => p0 + k);
+    const series = Array.from({ length: Math.max(S - s0, 0) }, (x, k) => s0 + k)
+      .map((s, k) => ({ name: names && shown(0, s) || `Series ${k + 1}`, ys: pts.map(p => num(val(p, s))) }));
+    return { series, cats: pts.map((p, k) => cats ? shown(p, 0) : String(k + 1)), xs: pts.map((p, k) => cats ? num(val(p, 0)) : k + 1),
+      head: names && cats ? shown(0, 0) : '', fmt: fmtOf(p0, s0), xfmt: cats ? fmtOf(p0, 0) : undefined };
+  }
+  // A chart sheet for show and csv: its settings, one a line, or what it plots as a grid.
+  function chartGrid(d, vals, i, inputs) {
+    const sh = d.sheets[i], c = sh.chart;
+    if (inputs) return chartBlock(sh).slice(1, -1).map(l => [l]);
+    const g = chartData(d, vals, c), f = (y, fmt) => y === null ? '' : display(y, fmt);
+    if (g.why) return [['#REF: ' + g.why]];
+    return [[g.head, ...g.series.map(s => s.name)], ...g.cats.map((cat, k) => [c.type === 'scatter' ? f(g.xs[k], g.xfmt) : cat, ...g.series.map(s => f(s.ys[k], g.fmt))])];
+  }
+  // The charts' errors, as [name, '#REF'], and their warnings.
+  const chartErrors = (d, vals) => d.sheets.filter(sh => sh.chart && chartData(d, vals, sh.chart).why).map(sh => [sh.name, '#REF']);
+  const chartWarnings = (d, vals) => d.sheets.filter(sh => sh.chart && (chartData(d, vals, sh.chart).series || []).length > PALETTE.length)
+    .map(sh => `chart ${sh.name} draws only its first ${PALETTE.length} series, one for each of its colours`);
+
+  const CW = 0.6, rd = v => Math.round(v * 10) / 10, tw = (s, f) => String(s).length * f * CW;
+  // The round step nearest x: 1, 2 or 5 times a power of 10, found by multiplying and dividing.
+  function niceStep(x) {
+    let p = 1;
+    while (p * 10 <= x) p *= 10;
+    while (p > x) p /= 10;
+    const f = x / p;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+  }
+  // The number format of an axis's ticks: the data's, as 0%, #,##0 or 0.00, but with as many decimals
+  // as the step needs, so a step of 20 shows 20 where the data shows 20.0. A general format stays.
+  function tickFmt(fmt, step) {
+    const f = /^(#,##)?0(?:\.0+)?(%?)$/.exec(fmt || '');
+    if (!f) return fmt;
+    let x = f[2] ? step * 100 : step, n = 0;
+    while (n < 6 && Math.abs(Math.round(x) - x) > 1e-9 * Math.max(1, Math.abs(x))) { x *= 10; n++; }
+    return (f[1] || '') + '0' + (n ? '.' + '0'.repeat(n) : '') + f[2];
+  }
+  // An axis over the values in about n steps, {lo, hi, ticks}. Its ends are on whole steps unless
+  // from or to sets them, and with zero it runs through 0.
+  function scale(xs, n, from, to, zero) {
+    if (from !== null && to !== null && !(to > from)) from = to = null;
+    let lo = xs.length ? xs.reduce((a, b) => Math.min(a, b)) : 0, hi = xs.length ? xs.reduce((a, b) => Math.max(a, b)) : 1;
+    if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    if (from !== null) { lo = from; if (!(hi > lo)) hi = lo + (Math.abs(lo) || 1); }
+    if (to !== null) { hi = to; if (!(hi > lo)) lo = hi - (Math.abs(hi) || 1); }
+    if (!(hi > lo)) { const w = Math.abs(lo) || 1; lo -= w / 2; hi += w / 2; }
+    const step = niceStep((hi - lo) / n), a = from !== null ? lo : Math.floor(lo / step) * step, b = to !== null ? hi : Math.ceil(hi / step) * step, ticks = [];
+    for (let k = Math.ceil(a / step - 1e-9); k * step <= b + step * 1e-9; k++) ticks.push(k * step);
+    return { lo: a, hi: b, ticks, step };
+  }
+
+  // The lines that draw chart sheet i on its page: the title, the grid, the axes' labels, the
+  // series in a clip around the plot, and the legend. On a small page the axis titles, the legend
+  // and the title are left out, in that order, until the plot is at least 60 x 40 px.
+  function drawChart(d, vals, i, prefix) {
+    const c = d.sheets[i].chart, [X, Y] = origin(d), page = d.page || defaultPage(d), W = page.w, H = page.h, M = 12, out = [];
+    const text = (x, y, s, cls, anchor) => `<text class="${cls || 'ss-ct'}" x="${rd(x)}" y="${rd(y)}"${anchor ? ` text-anchor="${anchor}"` : ''}>${escText(s)}</text>`;
+    const g = chartData(d, vals, c), type = c.type || 'column', scatter = type === 'scatter', end = k => c[k] ? Number(c[k]) : null;
+    out.push(`<rect class="ss-bg" x="${X}" y="${Y}" width="${W}" height="${H}"/>`);
+    if (c.title) out.push(text(X + W / 2, Y + M + 14, c.title, 'ss-cti', 'middle'));
+    if (g.why) return [...out, text(X + W / 2, Y + H / 2, '#REF: ' + g.why, '', 'middle')];
+    const series = g.series.slice(0, PALETTE.length), n = g.cats.length, entry = j => 16 + tw(series[j].name, 11);
+    const ys = [].concat(...series.map(s => s.ys.filter((y, k) => y !== null && (!scatter || g.xs[k] !== null))));
+    const place = o => {
+      const top = Y + M + (o.title ? 24 : 0), rows = [];
+      // A legend on the right is a column of entries; at the bottom, rows of them across the page.
+      const lw = o.legend && c.legend === 'right' ? 16 + Math.max(...series.map((s, j) => entry(j))) : 0;
+      if (o.legend && c.legend === 'bottom') {
+        let x = 0;
+        series.forEach((s, j) => { if (!rows.length || x && x + entry(j) > W - 2 * M) { rows.push([]); x = 0; } rows[rows.length - 1].push([j, x]); x += entry(j) + 16; });
+      }
+      const bottom = Y + H - M - (o.xt ? 18 : 0) - (rows.length ? rows.length * 18 + 6 : 0) - 18;
+      const yAxis = scale(ys, Math.max(2, Math.floor((bottom - top) / 40)), end('y-from'), end('y-to'), type === 'column');
+      const left = X + M + (o.yt ? 18 : 0) + 8 + Math.max(0, ...yAxis.ticks.map(t => tw(display(t, tickFmt(g.fmt, yAxis.step)), 11)));
+      let right = X + W - M - lw, xAxis = null;
+      if (scatter) {
+        xAxis = scale(g.xs.filter(x => x !== null), Math.max(2, Math.floor((right - left) / 80)), end('x-from'), end('x-to'), false);
+        right -= Math.min(24, tw(display(xAxis.ticks[xAxis.ticks.length - 1], tickFmt(g.xfmt, xAxis.step)), 11) / 2);
+      }
+      return { top, bottom, left, right, rows, yAxis, xAxis };
+    };
+    const o = { title: !!c.title, legend: series.length > 0 && (c.legend === 'right' || c.legend === 'bottom'), xt: !!c['x-title'], yt: !!c['y-title'] };
+    let L = place(o);
+    for (const k of ['xt', 'yt', 'legend', 'title']) {
+      if (L.right - L.left >= 60 && L.bottom - L.top >= 40) break;
+      if (o[k]) { o[k] = false; L = place(o); }
+    }
+    if (!o.title && c.title) out.pop();
+    const { top, bottom, left, right, yAxis, xAxis } = L, pw = right - left, ph = bottom - top, band = pw / Math.max(n, 1);
+    const yOf = v => bottom - (v - yAxis.lo) / (yAxis.hi - yAxis.lo) * ph;
+    const xOf = scatter ? v => left + (v - xAxis.lo) / (xAxis.hi - xAxis.lo) * pw : k => left + band * (k + 0.5);
+    // A hairline sits on whole pixels.
+    const hair = v => Math.round(v) + 0.5, base = type === 'column' ? yOf(Math.min(Math.max(0, yAxis.lo), yAxis.hi)) : bottom;
+    const across = yAxis.ticks.map(t => 'M' + rd(left) + ' ' + hair(yOf(t)) + 'H' + rd(right)).join('');
+    out.push(`<path class="ss-cg" d="${across + (scatter ? xAxis.ticks.map(t => 'M' + hair(xOf(t)) + ' ' + rd(top) + 'V' + rd(bottom)).join('') : '')}"/>`);
+    out.push(`<path class="ss-ca" d="M${rd(left)} ${hair(base)}H${rd(right)}"/>`);
+    for (const t of yAxis.ticks) out.push(text(left - 6, yOf(t) + 4, display(t, tickFmt(g.fmt, yAxis.step)), '', 'end'));
+    // Labels along the x axis, every one, or every second, third and so on, so that none overlap.
+    const labels = scatter ? xAxis.ticks.map(t => display(t, tickFmt(g.xfmt, xAxis.step))) : g.cats, at = scatter ? xAxis.ticks.map(xOf) : g.cats.map((s, k) => xOf(k));
+    const gap = labels.length > 1 ? (at[at.length - 1] - at[0]) / (labels.length - 1) : pw, widest = Math.max(0, ...labels.map(s => tw(s, 11)));
+    let every = 1;
+    while (every * gap < widest + 8 && every < labels.length) every++;
+    labels.forEach((s, k) => { if (k % every === 0) out.push(text(at[k], bottom + 14, s, '', 'middle')); });
+    if (o.xt) out.push(text((left + right) / 2, bottom + 32, c['x-title'], '', 'middle'));
+    if (o.yt) out.push(`<text class="ss-ct" transform="translate(${rd(X + M + 10)} ${rd((top + bottom) / 2)}) rotate(-90)" text-anchor="middle">${escText(c['y-title'])}</text>`);
+    // The series, clipped a little outside the plot, so that a marker on its edge shows whole.
+    out.push(`<clipPath id="clip-${prefix}plot"><rect x="${rd(left - 6)}" y="${rd(top - 6)}" width="${rd(pw + 12)}" height="${rd(ph + 12)}"/></clipPath>`, `<g clip-path="url(#clip-${prefix}plot)">`);
+    if (type === 'column') {
+      // Columns at most 24 px wide, 2 px apart, rounded at the end away from the axis.
+      const m = series.length, bw = Math.max(1, Math.min(24, (band * 0.8 - (m - 1) * 2) / m)), gw = m * bw + (m - 1) * 2;
+      const bar = (j, v, k) => {
+        if (v === null) return '';
+        const x = xOf(k) - gw / 2 + j * (bw + 2), y = yOf(v), up = y <= base, r = Math.min(4, bw / 2, Math.abs(base - y)), sw = up ? 1 : 0, dy = up ? -r : r;
+        if (r < 1) return `M${rd(x)} ${rd(base)}V${rd(y)}H${rd(x + bw)}V${rd(base)}Z`;
+        return `M${rd(x)} ${rd(base)}V${rd(y - dy)}a${rd(r)} ${rd(r)} 0 0 ${sw} ${rd(r)} ${rd(dy)}H${rd(x + bw - r)}a${rd(r)} ${rd(r)} 0 0 ${sw} ${rd(r)} ${rd(-dy)}V${rd(base)}Z`;
+      };
+      series.forEach((s, j) => { const dd = s.ys.map((v, k) => bar(j, v, k)).join(''); out.push(`<path class="ss-s${j + 1} ss-bar" d="${dd}"/>`); });
+    }
+    // Each point of series s, as [x, y] on the page, or null.
+    const point = (s, k) => s.ys[k] === null || scatter && g.xs[k] === null ? null : [xOf(scatter ? g.xs[k] : k), yOf(s.ys[k])];
+    if (type === 'line' || scatter && c.lines === 'on') {
+      series.forEach((s, j) => {
+        let dd = '', pen = 'M';
+        s.ys.forEach((y, k) => { const p = point(s, k); if (!p) { pen = 'M'; return; } dd += `${pen}${rd(p[0])} ${rd(p[1])}`; pen = 'L'; });
+        out.push(`<path class="ss-s${j + 1} ss-ln" d="${dd}"/>`);
+      });
+    }
+    // Markers 8 px across with a white ring; a line chart leaves them out when its points are closer than 12 px.
+    if (scatter || type === 'line' && band >= 12) {
+      const dot = p => p ? 'M' + rd(p[0] - 4) + ' ' + rd(p[1]) + 'a4 4 0 1 0 8 0a4 4 0 1 0 -8 0' : '';
+      series.forEach((s, j) => { const dd = s.ys.map((y, k) => dot(point(s, k))).join(''); out.push(`<path class="ss-s${j + 1} ss-mk" d="${dd}"/>`); });
+    }
+    out.push('</g>');
+    if (o.legend) {
+      const key = (x, y, j) => `<rect class="ss-s${j + 1}" x="${rd(x)}" y="${rd(y)}" width="10" height="10" rx="2"/>` + text(x + 14, y + 9, series[j].name);
+      if (c.legend === 'right') series.forEach((s, j) => out.push(key(right + 16, top + j * 18, j)));
+      else L.rows.forEach((row, r) => row.forEach(([j, x]) => out.push(key(X + M + x, bottom + 24 + (o.xt ? 18 : 0) + r * 18, j))));
+    }
+    return out;
   }
 
   // ---- the sandbox ------------------------------------------------------------------------------
@@ -585,7 +831,8 @@
       OR: (...a) => a.flat(Infinity).some(Boolean),
       NOT: x => !x,
     };
-    // Each sheet is {name, named, inputs}: named says whether formulas can name it, as in Costs.B4.
+    // Each sheet is {name, named, chart, inputs}: named says whether formulas can name it, as in
+    // Costs.B4, and chart that it is a chart sheet.
     // Every sheet is calculated in the one job, so a formula on one sheet can use another's cells.
     onmessage = e => {
       const sheets = e.data, each = () => sheets.map(() => Object.create(null));
@@ -625,8 +872,10 @@
         }
         return out;
       };
-      // A cell or a range of sheet i; any other name, REF_ERROR among them, is #REF.
+      // A cell or a range of sheet i; any other name, REF_ERROR among them, is #REF, and so is every
+      // name on a chart sheet, which has no cells.
       const cells = (i, k) => {
+        if (sheets[i].chart) throw new Err('#REF');
         let m = RANGE.exec(k);
         if (m) return range(i, m);
         m = REF.exec(k);
@@ -677,7 +926,7 @@
       const job = sheets.map(sh => {
         const inputs = {};
         for (const [id, c] of Object.entries(sh.cells)) if (c.input) inputs[id] = c.input;
-        return { name: sh.name, named: namable(sh.name), inputs };
+        return { name: sh.name, named: namable(sh.name), chart: !!sh.chart, inputs };
       });
       const r = await new Promise(ok => {
         waiting.set(++n, ok);
@@ -704,8 +953,9 @@
     const recalc = async text => {
       calc = calc || sandbox(document.body);
       const d = parse(text), vals = await calc(d.sheets);
-      const errors = d.sheets.flatMap((sh, i) => Object.keys(vals[i]).filter(id => vals[i][id] && typeof vals[i][id] === 'object')
-        .map(id => [(multi(d) ? sh.name + '.' : '') + id, vals[i][id].e]));
+      settle(d, vals);
+      const errors = [...d.sheets.flatMap((sh, i) => Object.keys(vals[i]).filter(id => vals[i][id] && typeof vals[i][id] === 'object')
+        .map(id => [(multi(d) ? sh.name + '.' : '') + id, vals[i][id].e])), ...chartErrors(d, vals)];
       return { d, vals, errors };
     };
     // The sheet named name, or the first.
@@ -716,10 +966,11 @@
     };
     api.recalcText = async (text, engineLine) => {
       const { d, vals, errors } = await recalc(text);
-      return { text: serialize(d, vals, engineLine), errors, warnings: [...overflows(d, vals), ...unnamable(d)] };
+      return { text: serialize(d, vals, engineLine), errors, warnings: [...overflows(d, vals), ...unnamable(d), ...chartWarnings(d, vals)] };
     };
-    api.tableText = async (text, inputs, name) => { const { d, vals } = await recalc(text), i = pick(d, name); return table(d.sheets[i], vals[i], inputs); };
-    api.csvText = async (text, name) => { const { d, vals } = await recalc(text), i = pick(d, name); return csv(d.sheets[i], vals[i]); };
+    // A chart sheet shows what it plots, or with inputs its settings.
+    api.tableText = async (text, inputs, name) => { const { d, vals } = await recalc(text), i = pick(d, name); return d.sheets[i].chart ? chartGrid(d, vals, i, inputs) : table(d.sheets[i], vals[i], inputs); };
+    api.csvText = async (text, name) => { const { d, vals } = await recalc(text), i = pick(d, name); return d.sheets[i].chart ? csvOf(chartGrid(d, vals, i, false)) : csv(d.sheets[i], vals[i]); };
     return;
   }
 
@@ -768,7 +1019,10 @@
     '.tabs{display:flex;align-items:flex-end;gap:2px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:12px Arial,Helvetica,sans-serif}' +
     '.tab{margin:0;padding:3px 10px;border:1px solid #d5d9de;border-bottom:0;border-radius:4px 4px 0 0;background:#eaeef2;color:#57606a;white-space:nowrap}.tab.on{background:#fff;color:#1f2328;font-weight:bold}' +
     '.tabname{width:120px;margin:0;padding:2px 6px;border:2px solid #0969da;border-radius:4px 4px 0 0;font:12px Arial,Helvetica,sans-serif;outline:none}' +
-    '.menu .pagef{display:flex;align-items:center;gap:6px;padding:4px 12px 6px 22px;white-space:nowrap}.menu .pagef input{width:64px;font:inherit;padding:2px 4px;border:1px solid #d5d9de;border-radius:4px}';
+    '.menu .pagef{display:flex;align-items:center;gap:6px;padding:4px 12px 6px 22px;white-space:nowrap}.menu .pagef input{width:64px;font:inherit;padding:2px 4px;border:1px solid #d5d9de;border-radius:4px}' +
+    '.chartf{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;width:100%;box-sizing:border-box;padding:6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:12px Arial,Helvetica,sans-serif;color:#1f2328}' +
+    '.chartf label{display:flex;align-items:center;gap:4px;white-space:nowrap}.chartf .brk{flex-basis:100%;height:0}.chartf select,.chartf button{font:inherit;padding:1px 6px}' +
+    '.chartf input[type=text]{width:120px;font:inherit;padding:2px 4px;border:1px solid #d5d9de;border-radius:4px}.chartf input.n{width:56px}.chartf input.w{width:180px}';
   // The edge of the page, which the picture of each sheet shows and cuts off at.
   const pageRect = el('rect', { class: 'pg', visibility: 'hidden' }, ui);
   const selRect = el('rect', { class: 'sel' }, ui);
@@ -789,6 +1043,9 @@
   // The sheets' tabs, between the toolbar and the column letters.
   const tabFo = el('foreignObject', { x: 0, y: -TABS, height: TABS }, ui);
   const tabs = el('div', { class: 'tabs' }, tabFo, XH);
+  // A chart sheet's form, between the tabs and its chart.
+  const formFo = el('foreignObject', { x: 0, y: 0, width: 1, height: 0, visibility: 'hidden' }, ui);
+  const form = el('div', { class: 'chartf' }, formFo, XH);
   const edFo = el('foreignObject', { visibility: 'hidden' }, ui);
   const input = el('textarea', { rows: 1, wrap: 'off', spellcheck: 'false', class: 'ed' }, edFo, XH);
   // While the menu is open, a transparent backdrop under it covers the sheet and the toolbar, so
@@ -823,14 +1080,19 @@
 
   function layout() {
     // A margin of 4 keeps the whole fill handle on screen at the last row and column.
-    const g = geom(), page = doc.page || (multi(doc) ? defaultPage(doc) : null), [x0, y0] = origin(doc);
-    const W = Math.max(g.W + 4, 480, menuOpen ? +menuFo.getAttribute('width') : 0, page ? x0 + page.w + 4 : 0);
+    const g = geom(), page = doc.page || (multi(doc) ? defaultPage(doc) : null), [x0, y0] = origin(doc), chart = !!model.chart;
+    const W = Math.max(g.W + 4, chart ? 720 : 480, menuOpen ? +menuFo.getAttribute('width') : 0, page ? x0 + page.w + 4 : 0);
     const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0, page ? y0 + page.h + 4 : 0);
+    // A chart sheet's form wraps to the width, and takes the height it then needs.
+    formFo.setAttribute('width', W);
+    formFo.setAttribute('height', chart ? 1000 : 0);
+    const fh = chart ? form.offsetHeight : 0;
+    for (const [k, v] of Object.entries({ y: -fh, height: fh, visibility: chart ? 'visible' : 'hidden' })) formFo.setAttribute(k, v);
     // The bar sits above the sheet, at negative y, so it grows upwards and the sheet keeps its
     // coordinates. Expanded, it is as many lines tall as the input with the most lines in the
     // sheet, from 3 to 10, and scrolls past that. It follows the sheet, not the selected cell, so
     // the grid doesn't move under the pointer as the selection moves.
-    const bh = BAR + BAR_LINE * (expanded ? Math.min(Math.max(most, 3), 10) - 1 : 0), top = bh + TABS;
+    const bh = BAR + BAR_LINE * (expanded && !chart ? Math.min(Math.max(most, 3), 10) - 1 : 0), top = bh + TABS + fh;
     root.setAttribute('width', W);
     root.setAttribute('height', H + top);
     root.setAttribute('viewBox', `0 ${-top} ${W} ${H + top}`);
@@ -838,6 +1100,10 @@
     barFo.setAttribute('y', -top);
     barFo.setAttribute('height', bh);
     tabFo.setAttribute('width', W);
+    tabFo.setAttribute('y', -TABS - fh);
+    // A chart sheet has no cells to select or edit.
+    for (const n of [selRect, handleRect]) n.setAttribute('visibility', chart ? 'hidden' : 'visible');
+    for (const n of [formula, expandBtn]) n.style.display = chart ? 'none' : '';
     for (const [k, v] of Object.entries(page ? { x: x0 + 0.5, y: y0 + 0.5, width: page.w - 1, height: page.h - 1, visibility: 'visible' } : { visibility: 'hidden' })) pageRect.setAttribute(k, v);
     bar.classList.toggle('x', expanded);
     formula.style.height = bh - 8 + 'px';
@@ -850,7 +1116,7 @@
     handleRect.setAttribute('x', b.x + b.w - 4);
     handleRect.setAttribute('y', b.y + b.h - 4);
     const id = cellId(sel.r, sel.c);
-    nameBox.textContent = id;
+    nameBox.textContent = chart ? model.name : id;
     // A textarea keeps its scroll position when its value is set, so show the input from its start.
     if (!editing) { formula.value = model.cells[id] ? model.cells[id].input : ''; formula.scrollTop = formula.scrollLeft = 0; }
   }
@@ -858,12 +1124,15 @@
   // Draw the sheet from its canonical text, so what is shown is what Save writes, except that the
   // headings and the grid always show here: editing needs them, whatever the picture shows.
   // Only the sheet being edited is drawn, as a document of that one sheet would draw it.
+  // A chart sheet is drawn as Save writes it, on its page, with its form above it.
   function render() {
     const view = { ...doc, headings: true, grid: true, page: null, sheets: [{ ...model, name: SHEET1 }] };
-    const fresh = new DOMParser().parseFromString(serialize(view, [vals], ''), 'image/svg+xml').documentElement;
+    const css = doc.css ? `<style class="ss-user">${escText(doc.css)}</style>` : '';
+    const svg = model.chart ? `<svg xmlns="${NS}"><style class="ss-base">${BASE_CSS}</style>${css}${drawChart(doc, allVals, doc.sheets.indexOf(model), '').join('')}</svg>` : serialize(view, [vals], '');
+    const fresh = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
     for (const n of [...root.childNodes]) if (n !== me && n !== ui) n.remove();
     for (const n of [...fresh.childNodes]) root.insertBefore(document.importNode(n, true), me);
-    root.setAttribute('data-rows', fresh.getAttribute('data-rows'));
+    if (model.chart) fillForm(); else root.setAttribute('data-rows', fresh.getAttribute('data-rows'));
     if (menuOpen) refreshMenu();
     renderTabs();
     most = Object.values(model.cells).reduce((n, c) => Math.max(n, c.input.split('\n').length), 1);
@@ -875,6 +1144,7 @@
     pending = pending.then(async () => {
       try {
         allVals = await calc(doc.sheets);
+        settle(doc, allVals);
         say(`svg-sheet ${VERSION} · formulas sandboxed`);
       } catch (x) { say(`recalculation failed: ${x.message}`); }
       vals = allVals[doc.sheets.indexOf(model)] || {};
@@ -911,10 +1181,13 @@
   // renames it in place. Each sheet keeps its selection while another is shown.
 
   const sels = new WeakMap(), A1 = () => ({ r: 1, c: 0, r2: 1, c2: 0 });
-  let renaming = null;
+  // The selection last left on a sheet of cells, as Data.A1_C13, which a chart's Use selection takes.
+  let renaming = null, picked = null;
+  const rangeOf = (name, s) => { const b = norm(s); return name + '.' + cellId(b.r0, b.c0) + '_' + cellId(b.r1, b.c1); };
   function showSheet(sh) {
     if (sh === model) return;
     if (editing) endEdit(true, 0, 0);
+    if (!model.chart) picked = rangeOf(model.name, sel);
     sels.set(model, { ...sel });
     model = sh;
     vals = allVals[doc.sheets.indexOf(sh)] || {};
@@ -922,8 +1195,8 @@
     render();
     focusGrid();
   }
-  // Sheet1, Sheet2 and so on: the first such name no sheet has.
-  const freeName = () => { let n = 1; while (doc.sheets.some(sh => sh.name === 'Sheet' + n)) n++; return 'Sheet' + n; };
+  // Sheet1, Sheet2 and so on, or Chart1, Chart2: the first such name no sheet has.
+  const freeName = (base = 'Sheet') => { let n = 1; while (doc.sheets.some(sh => sh.name === base + n)) n++; return base + n; };
   // A new sheet goes after the one being edited, with 10 columns and 20 rows, which fill the default
   // page. A document's second sheet gives it a page, if it had none, since every sheet then needs one.
   function insertSheet() {
@@ -931,6 +1204,19 @@
     const sh = { name: freeName(), rows: 20, widths: Array(10).fill(WIDTH), cells: {} }, at = doc.sheets.indexOf(model) + 1;
     sels.set(model, { ...sel });
     return change(() => { doc.sheets.splice(at, 0, sh); if (!doc.page) doc.page = defaultPage(doc); model = sh; sel = A1(); });
+  }
+  // Insert > Chart: a chart of the selection, on a chart sheet after the sheet shown, whose
+  // settings are what guess works out.
+  function insertChart() {
+    if (model.chart) return say('select the data on a sheet of cells, then choose Insert > Chart');
+    const why = nameRule(model.name);
+    if (why) return say(`no chart: a chart names the sheet of its data, and ${why}`);
+    if (editing) endEdit(true, 0, 0);
+    const data = rangeOf(model.name, sel), at = doc.sheets.indexOf(model) + 1;
+    const sh = { name: freeName('Chart'), rows: 0, widths: [], cells: {}, chart: { type: 'column', data, ...guess(doc, allVals, data) } };
+    picked = data;
+    sels.set(model, { ...sel });
+    return change(() => { doc.sheets.splice(at, 0, sh); if (!doc.page) doc.page = defaultPage(doc); model = sh; });
   }
   function deleteSheet() {
     if (doc.sheets.length < 2) return say('a document keeps at least one sheet');
@@ -947,10 +1233,15 @@
   // formula names it by, as in Costs.B4, so it is kept to what a URL, an SVG id and a formula all
   // take as they are (nameRule).
   const nameProblem = (v, sh) => nameRule(v) || (doc.sheets.some(x => x !== sh && x.name === v) ? `another sheet is already named ${v}` : '');
-  // Each formula that names a sheet by its name changes with it: renamed, or REF_ERROR when deleted.
+  // Each formula and chart that names a sheet by its name changes with it: renamed, or REF_ERROR
+  // when deleted.
   const renameAll = (from, to) => {
     if (!namable(from)) return;
-    for (const sh of doc.sheets) for (const c of Object.values(sh.cells)) if (c.input[0] === '=') c.input = '=' + renameRefs(c.input.slice(1), from, to);
+    for (const sh of doc.sheets) {
+      if (sh.chart && sh.chart.data) sh.chart.data = renameRefs(sh.chart.data, from, to);
+      for (const c of Object.values(sh.cells)) if (c.input[0] === '=') c.input = '=' + renameRefs(c.input.slice(1), from, to);
+    }
+    if (picked) picked = renameRefs(picked, from, to);
   };
   function renameSheet(sh, v) {
     if (v === sh.name) return;
@@ -1001,6 +1292,63 @@
     for (const b of tabs.querySelectorAll('.tab[data-sheet]')) b.classList.toggle('on', b.getAttribute('data-sheet') === model.name);
   }
 
+  // ---- a chart sheet's form ----------------------------------------------------------------------
+  // The fields set the chart's settings, each change one step that Ctrl+Z undoes. A text field sets
+  // its setting when it loses the focus or on Enter, and Escape puts it back. Use selection sets the
+  // data to the selection last left on a sheet of cells (picked).
+
+  const fields = {};
+  // A field for setting k: a select of [value, name] choices, a checkbox, or a text box of class cls.
+  function field(label, k, kind, choices, cls) {
+    const l = el('label', {}, form, XH), f = el(kind === 'select' ? 'select' : 'input', { 'data-chart': k }, null, XH);
+    if (kind === 'check') { f.type = 'checkbox'; l.appendChild(f); el('span', {}, l, XH).textContent = label; }
+    else { el('span', {}, l, XH).textContent = label; l.appendChild(f); }
+    if (kind === 'select') for (const [v, name] of choices) el('option', { value: v }, f, XH).textContent = name;
+    if (kind === 'text') { f.type = 'text'; f.spellcheck = false; if (cls) f.className = cls; }
+    f.addEventListener('change', () => setChart(k, kind === 'check' ? (k === 'lines' ? (f.checked ? 'on' : 'off') : labelsNow()) : f.value.trim()));
+    f.addEventListener('keydown', e => { if (e.key === 'Enter') f.blur(); else if (e.key === 'Escape') { fillForm(true); f.blur(); } });
+    fields[k] = f;
+    return l;
+  }
+  const brk = () => el('div', { class: 'brk' }, form, XH);
+  const labelsNow = () => [fields['label-row'].checked && 'row', fields['label-column'].checked && 'column'].filter(Boolean).join(' ') || 'none';
+  field('Type', 'type', 'select', [['column', 'Column'], ['line', 'Line'], ['scatter', 'Scatter']]);
+  field('Data', 'data', 'text', null, 'w');
+  const useBtn = el('button', { type: 'button', class: 'use' }, form, XH);
+  useBtn.addEventListener('click', () => { if (picked) setChart('data', picked); });
+  field('Series in', 'series', 'select', [['columns', 'Columns'], ['rows', 'Rows']]);
+  field('First row is labels', 'label-row', 'check');
+  field('First column is labels', 'label-column', 'check');
+  brk();
+  field('Title', 'title', 'text', null, 'w');
+  field('X axis title', 'x-title', 'text');
+  field('Y axis title', 'y-title', 'text');
+  brk();
+  field('Y axis from', 'y-from', 'text', null, 'n');
+  field('to', 'y-to', 'text', null, 'n');
+  const xOnly = [field('X axis from', 'x-from', 'text', null, 'n'), field('to', 'x-to', 'text', null, 'n'), field('Lines', 'lines', 'check')];
+  field('Legend', 'legend', 'select', [['off', 'Off'], ['right', 'Right'], ['bottom', 'Bottom']]);
+  // The fields show the chart's settings; the one being typed in keeps what it has, unless all is set.
+  function fillForm(all) {
+    const c = model.chart, lab = (c.labels || 'none').split(' ');
+    for (const [k, f] of Object.entries(fields)) {
+      if (f === document.activeElement && !all) continue;
+      if (k === 'label-row' || k === 'label-column') f.checked = lab.includes(k.slice(6));
+      else if (k === 'lines') f.checked = c.lines === 'on';
+      else f.value = c[k] || '';
+    }
+    for (const l of xOnly) l.style.display = c.type === 'scatter' ? '' : 'none';
+    useBtn.textContent = picked ? 'Use ' + picked : 'Use selection';
+    useBtn.disabled = !picked || picked.startsWith('REF_ERROR');
+  }
+  function setChart(k, v) {
+    const c = model.chart;
+    if (k === 'label-row' || k === 'label-column') k = 'labels';
+    if (v === (c[k] || '')) return;
+    if (v && !okSetting(k, v)) { fillForm(true); return say(`${v} is not a number`); }
+    return change(() => { if (v) c[k] = v; else delete c[k]; });
+  }
+
   // ---- rows and columns ---------------------------------------------------------------------------
 
   function restructure(axis, at, n) {
@@ -1013,6 +1361,7 @@
         if (p.r <= 99999 && p.c <= 701) cells[cellId(p.r, p.c)] = c;
       }
       for (const sh of doc.sheets) {
+        if (sh.chart && sh.chart.data) sh.chart.data = moveRefs(sh.chart.data, axis, at, n, model.name, false);
         for (const c of Object.values(sh === model ? cells : sh.cells)) if (c.input[0] === '=') c.input = '=' + moveRefs(c.input.slice(1), axis, at, n, model.name, sh === model);
       }
       model.cells = cells;
@@ -1192,7 +1541,7 @@
     await pending;
     // budget.sheet.svg gives budget.csv, and the sheet Costs of report.sheet.svg report-Costs.csv.
     const name = fileName().replace(/(\.sheet)?\.svg$/i, '') + (multi(doc) ? '-' + model.name : '') + '.csv';
-    download(csv(model, vals), name, 'text/csv');
+    download(model.chart ? csvOf(chartGrid(doc, allVals, doc.sheets.indexOf(model), false)) : csv(model, vals), name, 'text/csv');
     say(`exported ${name}`);
   }
   // The File System Access API (Chrome and Edge): pick a file once, then Save writes to it.
@@ -1368,7 +1717,7 @@
     b.textContent = 'Apply';
     b.addEventListener('click', apply);
     for (const x of [w, h]) x.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
-    item(list, 'Set page to selection', pageToSelection);
+    item(list, 'Set page to selection', pageToSelection, { disabled: !!model.chart });
     if (doc.sheets.length === 1) item(list, 'Fit to content', () => { if (doc.page) change(() => { doc.page = null; }); }, { ticked: () => !doc.page });
   }
   // The headings add a band above the sheet and one left of it, so turning them on or off grows or
@@ -1400,14 +1749,16 @@
       item(l, 'Undo', undoLast, { key: MOD + 'Z', disabled: !undo.length });
       item(l, 'Redo', redoLast, { key: MOD === 'Ctrl+' ? 'Ctrl+Y' : '\u21e7\u2318Z', disabled: !redo.length });
       rule(l);
-      item(l, 'Cut', () => copyNow(true), { key: MOD + 'X' });
-      item(l, 'Copy', () => copyNow(false), { key: MOD + 'C' });
-      item(l, 'Paste', pasteNow, { key: MOD + 'V' });
+      // A chart sheet has no cells, so the items for cells are off there.
+      const off = !!model.chart;
+      item(l, 'Cut', () => copyNow(true), { key: MOD + 'X', disabled: off });
+      item(l, 'Copy', () => copyNow(false), { key: MOD + 'C', disabled: off });
+      item(l, 'Paste', pasteNow, { key: MOD + 'V', disabled: off });
       rule(l);
-      item(l, 'Fill', null, { sub: m => { item(m, 'Down', fillDown, { key: MOD + 'D' }); item(m, 'Right', fillRight, { key: MOD + 'R' }); } });
-      item(l, 'Clear contents', clear, { key: 'Del' });
-      item(l, 'Delete rows', () => remove('r'));
-      item(l, 'Delete columns', () => remove('c'));
+      item(l, 'Fill', null, { sub: m => { item(m, 'Down', fillDown, { key: MOD + 'D' }); item(m, 'Right', fillRight, { key: MOD + 'R' }); }, disabled: off });
+      item(l, 'Clear contents', clear, { key: 'Del', disabled: off });
+      item(l, 'Delete rows', () => remove('r'), { disabled: off });
+      item(l, 'Delete columns', () => remove('c'), { disabled: off });
     }],
     ['View', l => {
       item(l, expanded ? 'Collapse formula bar' : 'Expand formula bar', toggleBar, { key: MOD + 'Shift+U' });
@@ -1420,12 +1771,16 @@
       } });
     }],
     ['Insert', l => {
-      item(l, 'Rows above', () => insert('r', false));
-      item(l, 'Rows below', () => insert('r', true));
-      item(l, 'Columns left', () => insert('c', false));
-      item(l, 'Columns right', () => insert('c', true));
+      const off = !!model.chart;
+      item(l, 'Rows above', () => insert('r', false), { disabled: off });
+      item(l, 'Rows below', () => insert('r', true), { disabled: off });
+      item(l, 'Columns left', () => insert('c', false), { disabled: off });
+      item(l, 'Columns right', () => insert('c', true), { disabled: off });
+      rule(l);
+      item(l, 'Chart', insertChart, { disabled: off });
     }],
     ['Format', l => {
+      if (model.chart) { el('div', { class: 'cap' }, l, XH).textContent = 'A chart sheet has no cells'; return; }
       item(l, 'Bold', toggleBold, { key: MOD + 'B', ticked: () => allSelected(isBold) });
       item(l, 'Italic', toggleItalic, { key: MOD + 'I', ticked: () => allSelected(isItalic) });
       item(l, 'Font size', null, { sub: m => choices(m, SIZES.map(f => [String(f), f, f === FONT ? 'default' : '']), drawnSize, f => declare('font-size', f + 'px')) });
@@ -1563,7 +1918,9 @@
     if (menuOpen && e.key === 'Escape') { showMenu(false); return; }
     // With the focus in the menu, which the border grid leaves open, Ctrl+Z and the other Ctrl
     // letter keys still work; the menu takes the rest, such as the arrow keys.
-    if (barFo.contains(e.target) || tabFo.contains(e.target) || menuFo.contains(e.target) && (!mod || e.key.length > 1)) return;
+    if (barFo.contains(e.target) || tabFo.contains(e.target) || formFo.contains(e.target) || menuFo.contains(e.target) && (!mod || e.key.length > 1)) return;
+    // A chart sheet takes only undo and redo; it has no cells.
+    if (model.chart && !(mod && (k === 'z' || k === 'y'))) return;
     const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
     if (arrows[e.key]) { e.preventDefault(); move(...arrows[e.key], e.shiftKey); }
     else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); const c = model.cells[cellId(sel.r, sel.c)]; startEdit(c ? c.input : ''); }
@@ -1585,7 +1942,7 @@
   const point = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(root.getScreenCTM().inverse());
   // Whether a pointer event is on the toolbar, the edit box or the menu, which the sheet's own
   // handlers leave alone: a click, a double click or a hover there never acts on the cells under it.
-  const onUi = e => [barFo, tabFo, edFo, menuFo, backdrop].some(n => n.contains(e.target));
+  const onUi = e => [barFo, tabFo, formFo, edFo, menuFo, backdrop].some(n => n.contains(e.target));
   const cellOf = p => {
     const g = geom(), k = g.lefts.findIndex((x, i) => p.x < x + g.widths[i]);
     const r = p.y < 0 ? Math.floor(p.y / ROW) : p.y < g.H ? g.tops.findIndex(y => y > p.y) - 1 : g.rows + 1 + Math.floor((p.y - g.H) / ROW);
@@ -1606,6 +1963,7 @@
     if (e.target === backdrop) { e.preventDefault(); showMenu(false); return; }
     if (onUi(e)) return;
     if (menuOpen) showMenu(false);
+    if (model.chart) return;
     if (e.target === handleRect) {
       if (editing) endEdit(true, 0, 0);
       e.preventDefault();
@@ -1654,7 +2012,7 @@
       for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.w, height: b.h, visibility: 'visible' })) fillRect.setAttribute(k, v);
       return;
     }
-    if (!drag) { root.style.cursor = !onUi(e) && edgeAt(e) >= 0 ? 'col-resize' : ''; return; }
+    if (!drag) { root.style.cursor = !onUi(e) && !model.chart && edgeAt(e) >= 0 ? 'col-resize' : ''; return; }
     const h = hit(e);
     if (!h) return;
     if (drag === 'col' || drag === 'cell') sel.c2 = h.c;
@@ -1671,7 +2029,7 @@
     drag = sizing = filling = null;
   });
   root.addEventListener('dblclick', e => {
-    if (onUi(e)) return;
+    if (onUi(e) || model.chart) return;
     const edge = edgeAt(e);
     if (edge >= 0) { fitColumns(widthCols(edge)); return; }
     const h = hit(e);
@@ -1716,7 +2074,7 @@
   }
   for (const type of ['copy', 'cut']) {
     document.addEventListener(type, e => {
-      if (editing || menuFo.contains(e.target) || tabFo.contains(e.target)) return;
+      if (editing || model.chart || menuFo.contains(e.target) || tabFo.contains(e.target) || formFo.contains(e.target)) return;
       e.preventDefault();
       e.clipboardData.setData('text/plain', copyText());
       if (type === 'cut') clear();
@@ -1730,7 +2088,7 @@
     return commit(changes);
   }
   document.addEventListener('paste', e => {
-    if (editing || menuFo.contains(e.target) || tabFo.contains(e.target)) return;
+    if (editing || model.chart || menuFo.contains(e.target) || tabFo.contains(e.target) || formFo.contains(e.target)) return;
     e.preventDefault();
     pasteText(e.clipboardData.getData('text/plain'));
   });

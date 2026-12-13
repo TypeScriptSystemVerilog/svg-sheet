@@ -21,6 +21,9 @@ const EXAMPLE = path.join(HERE, 'examples/home-office-budget.sheet.svg');
 const CONV = path.join(HERE, 'examples/conversions.sheet.svg');
 // The example whose Summary names the cells of Travel and Stay, as in =Travel.D5.
 const TRIP = path.join(HERE, 'examples/trip-budget.sheet.svg');
+// The chart examples: Sales, then Channels, a column chart, and Trend, a line chart, on 561 x 321
+// pages; and Distances, then Chart, a scatter chart with lines.
+const SALES = path.join(HERE, 'examples/monthly-sales.sheet.svg'), STOP = path.join(HERE, 'examples/stopping-distance.sheet.svg');
 const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.sheet.svg')).sort();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -132,13 +135,34 @@ function viewRegions(png) {
   return [...(plain === length ? [] : ['the plain file does not look as #Length does']), ...(weight !== length ? [] : ['#Weight looks as #Length does']),
           ...(temperature !== length ? [] : ['#Temperature looks as #Length does'])];
 }
+// The monthly sales example's charts through <img>, each by its view. The points are read from the
+// file: the middle of the first column of each series and of the first marker of each line, in its
+// series' colour, and the page's white above the plot. An image's pixel is the page's point less
+// (31, 21), where the page starts without headings.
+const CHART_HTML = name => `<!doctype html><body style="margin:0;background:#ff00ff"><img src="sales.svg#${name}"></body>`;
+const COLOURS = ['#257de0', '#f47230', '#00b894'];
+function chartPoints(name) {
+  const page = read(SALES).split(`<svg class="ss-sheet" data-name="${name}"`)[1].split('\n</svg>')[0], at = (x, y) => [Math.round(x) - 31, Math.round(y) - 21];
+  const pts = [[`#${name}: the page's white above the plot`, 8, 8, '#ffffff']];
+  for (let j = 0; j < 3; j++) {
+    const bar = new RegExp(`<path class="ss-s${j + 1} ss-bar" d="M([\\d.]+) ([\\d.]+)V([\\d.]+)`).exec(page), dot = new RegExp(`<path class="ss-s${j + 1} ss-mk" d="M([\\d.]+) ([\\d.]+)a`).exec(page);
+    if (bar) pts.push([`#${name}: the first column of series ${j + 1}`, ...at(+bar[1] + 4, (+bar[2] + +bar[3]) / 2), COLOURS[j]]);
+    if (dot) pts.push([`#${name}: the first marker of series ${j + 1}`, ...at(+dot[1] + 4, +dot[2]), COLOURS[j]]);
+  }
+  return pts;
+}
+const CHANNEL_POINTS = chartPoints('Channels'), TREND_POINTS = chartPoints('Trend');
 const IMG_SIZES = `[...document.images].map(i => i.getBoundingClientRect().width + 'x' + i.getBoundingClientRect().height).join()`;
 const staticResponse = url => url.endsWith('/fig.svg') ? rawSvg(svgBytes) : url.endsWith('/loan.svg') ? rawSvg(loanBytes)
   : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : url.endsWith('/cut.svg') ? rawSvg(read(cutFile))
-  : /\/conv\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(CONV)) : url.endsWith('/views.html') ? { body: VIEWS_HTML, type: 'text/html' } : null;
+  : /\/conv\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(CONV)) : url.endsWith('/views.html') ? { body: VIEWS_HTML, type: 'text/html' }
+  : /\/sales\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(SALES)) : url.endsWith('/channels.html') ? { body: CHART_HTML('Channels'), type: 'text/html' }
+  : url.endsWith('/trend.html') ? { body: CHART_HTML('Trend'), type: 'text/html' } : null;
 const STATIC = [['budget on its own, behind the Raw page\'s CSP', 'fig.svg', POINTS], ['budget through <img>', 'img.html', POINTS],
   ['loan, with headings and no grid, on its own', 'loan.svg', LOAN_POINTS],
-  ['the conversions example\'s sheets through <img>, each by its view, at the page\'s size, with transparent padding', 'views.html', VIEW_POINTS]];
+  ['the conversions example\'s sheets through <img>, each by its view, at the page\'s size, with transparent padding', 'views.html', VIEW_POINTS],
+  ['the monthly sales example\'s column chart through <img>, by its view', 'channels.html', CHANNEL_POINTS],
+  ['the monthly sales example\'s line chart through <img>, by its view', 'trend.html', TREND_POINTS]];
 
 // ---- the command line ---------------------------------------------------------------------------
 
@@ -230,15 +254,15 @@ console.log('# command line');
   ok('the budget opens with a markdown table of its values under the column letters and beside the row numbers',
      t.includes('\n<metadata class="ss-table"><![CDATA[\n| | A | B | C | D | E |\n|---|---|---|---|---|---|\n| 1 | Home office budget | | | | |\n') &&
      t.includes('\n| 10 | Discount on orders over $1,000 | 10% | | -124.65 | |\n| 11 | Sales tax | 8.25% | | 92.55 | |\n| 12 | Total | | | 1,214.38 | |\n]]></metadata>\n'));
-  // A document with several sheets has a table and an inputs block for each, sheet by sheet. An
-  // empty sheet, such as the blank example, has neither.
-  ok('in every example the tables come straight after the title and description, each followed by its inputs block, then the styles',
+  // A document with several sheets has a table and an inputs block for each, sheet by sheet, and a
+  // chart sheet a chart block in their place. An empty sheet, such as the blank example, has neither.
+  ok('in every example the tables come straight after the title and description, each followed by its inputs block, and each chart\'s block in its place among them, then the styles',
      EXAMPLES.every(n => {
        const l = read(path.join(HERE, 'examples', n)).split('\n'), i = s => l.findIndex(x => x.startsWith(s));
        if (!l.some(x => x.startsWith('<metadata'))) return n === 'blank.sheet.svg';
-       const kinds = l.slice(i('<desc>') + 1, i('<style class="ss-base">')).filter(x => x.startsWith('<metadata')).map(x => /class="ss-(table|inputs)"(?: data-name="([^"]*)")?/.exec(x).slice(1).join(':'));
+       const kinds = l.slice(i('<desc>') + 1, i('<style class="ss-base">')).filter(x => x.startsWith('<metadata')).map(x => /class="ss-(table|inputs|chart)"(?: data-name="([^"]*)")?/.exec(x).slice(1).join(':'));
        const names = [...new Set(kinds.map(k => k.split(':')[1]))];
-       return l[i('<desc>') + 1].startsWith('<metadata class="ss-table"') && kinds.join() === names.flatMap(nm => [`table:${nm}`, `inputs:${nm}`]).join();
+       return l[i('<desc>') + 1].startsWith('<metadata class="ss-table"') && kinds.join() === names.flatMap(nm => kinds.includes(`chart:${nm}`) ? [`chart:${nm}`] : [`table:${nm}`, `inputs:${nm}`]).join();
      }));
   const f = copy('stale-table.svg');
   edit(f, '| 12 | Total | | | 1,214.38 | |', '| 12 | Total | | | 1,214.39 | |');
@@ -277,13 +301,13 @@ console.log('# command line');
 {
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
   // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
-  // and by 0.7, whose base style is the same as 0.8's.
+  // and by 0.7 and 0.8, whose base style lacks the chart rules.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
     const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
@@ -294,9 +318,9 @@ console.log('# command line');
        r.status === 0 && was.includes(`data-sheet="svg-sheet/${v}"`) && (v !== '0.2' || !was.includes('/*!')) && (!cuts || !sheetPart(was).includes('clip')) &&
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
-    const diff = changed(was, cuts ? uncut(read(f)) : read(f)), style = v !== '0.7';
-    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
-       r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 6 : 4), r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+    const diff = changed(was, cuts ? uncut(read(f)) : read(f));
+    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line, the base style line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
+       r.status === 0 && read(f) === read(FITTED) && diff.length === 6, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
 }
 
@@ -954,6 +978,62 @@ console.log('# formulas that name another sheet');
   ok('no sheet can take a function\'s name: FUNCS lists every function a formula has, and REF_ERROR', same([...fns, 'REF_ERROR'], funcs), fns.join(' '));
 }
 
+console.log('# charts');
+{
+  const t = read(SALES);
+  const pages = [...t.matchAll(/<svg class="ss-sheet" data-name="([^"]+)" (data-chart="[a-z]+"|data-rows="\d+")/g)].map(m => m[1] + ' ' + m[2]);
+  ok('a chart is a sheet of its own, with its own page and view: Sales, then Channels, a column chart, and Trend, a line chart',
+     same(pages, ['Sales data-rows="13"', 'Channels data-chart="column"', 'Trend data-chart="line"']) && t.includes('<view id="Channels" viewBox="31 363 561 321"/>') &&
+     t.includes('<view id="Trend" viewBox="31 705 561 321"/>'), pages.join('\n'));
+  const blocks = [...t.matchAll(/<metadata class="ss-chart" data-name="([^"]+)"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>/g)].map(m => [m[1], m[2]]);
+  ok('each chart keeps its settings as lines of text in a block of its own, with what the example left out filled in',
+     same(blocks, [['Channels', 'type column\ndata Sales.A1_C13\nseries columns\nlabels row column\ntitle Sales by channel\ny-title Sales (k$)\nlegend right'],
+                   ['Trend', 'type line\ndata Sales.A1_D13\nseries columns\nlabels row column\ntitle Sales by month\ny-title Sales (k$)\nlegend bottom']]), JSON.stringify(blocks));
+  let r = cli('show', SALES, '--sheet', 'Channels');
+  const inputs = cli('show', SALES, '--sheet', 'Channels', '--inputs'), csvTrend = cli('csv', SALES, '--sheet', 'Trend').stdout;
+  ok('show --sheet prints what a chart plots, show --inputs its settings, and csv --sheet the series as CSV',
+     r.status === 0 && /\n1 +Month +Online +Store\n2 +Jan +42 +80\n/.test(r.stdout) && /\n1 +type column\n2 +data Sales\.A1_C13\n/.test(inputs.stdout) &&
+     csvTrend.startsWith('Month,Online,Store,Total\r\nJan,42,80,122\r\n'), r.out + inputs.out + csvTrend.slice(0, 60));
+  const st = read(STOP), sp = st.split('<svg class="ss-sheet" data-name="Chart"')[1];
+  r = cli('show', STOP, '--sheet', 'Chart');
+  ok('a scatter chart plots each series against the x values in its first column, with lines and markers',
+     r.status === 0 && /\n1 +Speed +Reaction +Braking +Total\n2 +10 +4\.2 +0\.6 +4\.7\n/.test(r.stdout) && sp.includes('<path class="ss-s3 ss-ln" d="M') && sp.includes('<path class="ss-s3 ss-mk" d="M') &&
+     /text-anchor="middle">140<\/text>/.test(sp) && /text-anchor="end">160<\/text>/.test(sp), r.out);
+  ok('the axes run between round numbers, with only the decimals their step needs: 0 to 160 in steps of 20 though the distances show one decimal',
+     [...sp.matchAll(/text-anchor="end">([^<]*)</g)].map(m => m[1]).join() === '0,20,40,60,80,100,120,140,160', sp.slice(0, 200));
+  ok('the checks of the charts\' pictures read their points from the file: the white page, two columns of Channels and three markers of Trend',
+     CHANNEL_POINTS.length === 3 && TREND_POINTS.length === 4, JSON.stringify([CHANNEL_POINTS, TREND_POINTS]));
+  ok('the chart examples pass check, and a second recalc leaves them byte for byte', [SALES, STOP].every(f => cli('check', f).status === 0) &&
+     [SALES, STOP].every(f => { const g = copy(path.basename(f), tmp, f); return cli('recalc', g).status === 0 && read(g) === read(f); }));
+  // A chart written by hand, as an agent would: only its data, in a block with no page.
+  const h = copy('hand.svg', tmp, TRIP);
+  edit(h, '<style class="ss-user">', '<metadata class="ss-chart" data-name="Counts"><![CDATA[\ndata Travel.A1_B4\n]]></metadata>\n<style class="ss-user">');
+  r = cli('recalc', h);
+  const ht = read(h), hb = /<metadata class="ss-chart" data-name="Counts"><!\[CDATA\[\n([\s\S]*?)\n\]\]>/.exec(ht);
+  ok('a chart block with only its data, written by hand, gains a page and a view after the other sheets and the settings Insert > Chart would choose',
+     r.status === 0 && hb && hb[1] === 'type column\ndata Travel.A1_B4\nseries columns\nlabels row column\nlegend off' && ht.includes('<view id="Counts"') &&
+     ht.includes('<svg class="ss-sheet" data-name="Counts" data-chart="column" y="') && cli('check', h).status === 0 && cli('recalc', h).status === 0 && read(h) === ht, r.out + (hb ? hb[1] : ''));
+  // Data that names no sheet, or deleted cells, and a formula that names a chart's cell.
+  const e = copy('chart-errors.svg', tmp, SALES);
+  edit(e, 'data Sales.A1_C13', 'data Nope.A1_C13');
+  edit(e, 'data Sales.A1_D13', 'data Sales.REF_ERROR');
+  edit(e, 'D2 =B2 + C2', 'D2 =B2 + C2\nF1 =Channels.B2');
+  r = cli('recalc', e);
+  const et = read(e);
+  ok('a chart whose data names no sheet, or cells that were deleted, draws the reason in place of its plot and is #REF in the error list; a formula that names a chart\'s cell is #REF',
+     r.status === 0 && ['Channels #REF', 'Trend #REF', 'Sales.F1 #REF'].every(x => r.out.includes(x)) && et.includes('>#REF: no sheet is named Nope</text>') &&
+     et.includes('>#REF: rows or columns of its data were deleted</text>') && cli('check', e).status === 0, r.out);
+  // A chart of nine series draws the first eight, one for each colour of the palette, and says so.
+  const b = path.join(tmp, 'nine.svg');
+  cli('new', b);
+  edit(b, '<svg class="ss-col"', '<metadata class="ss-inputs"><![CDATA[\n' + 'ABCDEFGHIJ'.split('').map((c, k) => `${c}1 ${k ? 'S' + k : 'Item'}\n${c}2 ${k ? k : 'One'}`).join('\n') +
+    '\n]]></metadata>\n<metadata class="ss-chart" data-name="Nine"><![CDATA[\ntype column\ndata Sheet1.A1_J2\nseries columns\n]]></metadata>\n<svg class="ss-col"');
+  r = cli('recalc', b);
+  const bt = read(b);
+  ok('a chart of nine series draws only the first eight, one for each colour, and recalc warns', r.status === 0 && r.out.includes('warning: chart Nine draws only its first 8 series') &&
+     bt.includes('class="ss-s8 ss-bar"') && !bt.includes('ss-s9'), r.out);
+}
+
 console.log('# several sheets in Chrome');
 {
   const browser = await launch();
@@ -1145,6 +1225,85 @@ console.log('# several sheets in Chrome');
     for (let i = 0; i < 2; i++) await d.ctrl('z');
     await d.idle();
     ok('Ctrl+Z puts back the sheet and the name, giving back the file byte for byte', await text() === trip, changed(trip, await text()).join('\n'));
+  } finally {
+    await browser.close();
+  }
+}
+
+console.log('# charts in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 1000, height: 800 });
+    const f = copy('sales.sheet.svg', tmp, SALES), original = read(f);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page), text = () => page.eval('SvgSheet.text()'), status = () => page.eval(`document.querySelector('.st').textContent`);
+    const tabsNow = () => page.eval(`[...document.querySelectorAll('.tabs > *')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')).join()`);
+    const block = async name => (new RegExp(`<metadata class="ss-chart" data-name="${name}"><!\\[CDATA\\[\\n([\\s\\S]*?)\\n\\]\\]>`).exec(await text()) || [])[1];
+    // Sets a field of the form as a person would, then lets it lose the focus.
+    const setField = async (k, v) => {
+      await page.eval(`(f => { if (f.type === 'checkbox') f.checked = ${q(v)}; else f.value = ${q(v)}; f.dispatchEvent(new Event('change')); return 1; })(document.querySelector('[data-chart="${k}"]'))`);
+      await d.idle();
+    };
+    const form = () => page.eval(`[...document.querySelectorAll('[data-chart]')].filter(f => f.closest('label').style.display !== 'none').map(f => f.dataset.chart + '=' + (f.type === 'checkbox' ? f.checked : f.value)).join()`);
+    ok('the editor opens the monthly sales byte for byte, with a tab for each sheet and chart', await text() === original && await tabsNow() === 'Sales*,Channels,Trend,+', await tabsNow());
+    await d.click('[data-sheet=Channels]');
+    const shown = await form();
+    ok('a chart sheet shows its chart, drawn as the file draws it, and a form of its settings in place of the formula bar',
+       shown === 'type=column,data=Sales.A1_C13,series=columns,label-row=true,label-column=true,title=Sales by channel,x-title=,y-title=Sales (k$),y-from=,y-to=,legend=right' &&
+       await page.eval(`!!document.querySelector('path.ss-s2.ss-bar') && getComputedStyle(document.querySelector('.f')).display`) === 'none', shown);
+    await setField('type', 'line');
+    await setField('title', 'Online and store');
+    const edited = await block('Channels');
+    ok('a field changes the chart and its settings: the type to line, and the title', edited.startsWith('type line\n') && edited.includes('\ntitle Online and store\n') &&
+       (await text()).includes('<svg class="ss-sheet" data-name="Channels" data-chart="line"'), edited);
+    await setField('y-from', 'abc');
+    const refused = [await status(), await block('Channels')];
+    await setField('y-from', '20');
+    ok('an axis end that isn\'t a number is refused, saying why; 20 is kept', refused[0] === 'abc is not a number' && !refused[1].includes('y-from') && (await block('Channels')).includes('\ny-from 20\n'), refused[0]);
+    const before = await text();
+    await d.type('x');
+    await d.key('Delete', { code: 'Delete', windowsVirtualKeyCode: 46 });
+    await d.idle();
+    await d.click('.mb');
+    await d.click('menu:Insert');
+    const off = await page.eval(`[...document.querySelectorAll('.menu .mi')].filter(b => b.disabled).map(b => b.textContent).join()`);
+    await d.key('Escape');
+    ok('typing and Delete do nothing on a chart sheet, which has no cells, and the Insert items for cells, and Chart, are off', await text() === before &&
+       off === 'Rows above,Rows below,Columns left,Columns right,Chart', off);
+    await d.click('[data-sheet=Sales]');
+    await d.click('A3');
+    await d.menu('Insert', 'Rows above');
+    const moved = [await block('Channels'), await block('Trend')];
+    await d.ctrl('z');
+    await d.idle();
+    ok('a row inserted in Sales moves the charts\' data with it, to Sales.A1_C14 and Sales.A1_D14', moved[0].includes('\ndata Sales.A1_C14\n') && moved[1].includes('\ndata Sales.A1_D14\n'), moved.join('\n'));
+    await d.dblclick('[data-sheet=Sales]');
+    await d.type('Data');
+    await d.enter();
+    await d.idle();
+    ok('renaming Sales to Data renames the charts\' data', (await block('Channels')).includes('\ndata Data.A1_C13\n') && (await block('Trend')).includes('\ndata Data.A1_D13\n'));
+    await d.pick('A1', 'B13');
+    await d.menu('Insert', 'Chart');
+    const made = [await tabsNow(), await block('Chart1')];
+    ok('Insert > Chart makes a column chart of the selection on a sheet after it, and works out the rest: one series down its column, labelled, with no legend',
+       made[0] === 'Data,Chart1*,Channels,Trend,+' && made[1] === 'type column\ndata Data.A1_B13\nseries columns\nlabels row column\nlegend off', made.join('\n'));
+    await d.click('[data-sheet=Data]');
+    await d.pick('A1', 'C13');
+    await d.click('[data-sheet=Chart1]');
+    const label = await page.eval(`document.querySelector('.use').textContent`);
+    await d.click('.use');
+    await d.idle();
+    ok('Use selection sets the data to the selection last made on a sheet of cells, and its label says which', label === 'Use Data.A1_C13' && (await block('Chart1')).includes('\ndata Data.A1_C13\n'), label);
+    await d.click('[data-sheet=Data]');
+    await d.menu('Sheet', 'Delete sheet');
+    const gone = await text();
+    ok('deleting the data\'s sheet turns each chart\'s data into REF_ERROR.A1_C13 and the like, and each chart says why in place of its plot',
+       (await block('Channels')).includes('\ndata REF_ERROR.A1_C13\n') && gone.includes('>#REF: the sheet of its data was deleted</text>'), await block('Channels'));
+    for (let i = 0; i < 7; i++) await d.ctrl('z');
+    await d.idle();
+    ok('Ctrl+Z, on a chart sheet too, undoes each change, giving back the file byte for byte', await text() === original, changed(original, await text()).join('\n'));
   } finally {
     await browser.close();
   }
@@ -1687,9 +1846,12 @@ console.log('# views in WebKit');
         await sleep(500);
         const png = await page.screenshot(), sizes = await page.evaluate(IMG_SIZES);
         found.push(...misses(png, VIEW_POINTS), ...viewRegions(png), ...(sizes === '320x150,320x150,320x150,320x150' ? [] : [`sizes ${sizes}`]));
+        await page.goto(`http://127.0.0.1:${srv.address().port}/channels.html`);
+        await sleep(500);
+        found.push(...misses(await page.screenshot(), CHANNEL_POINTS));
         await page.close();
       }
-      ok(`WebKit ${wk.version()}, three loads: each sheet by its view at the page's size, with transparent padding, and the plain file showing the first`, !found.length, found.join('\n'));
+      ok(`WebKit ${wk.version()}, three loads: each sheet by its view at the page's size, with transparent padding, the plain file showing the first, and a chart by its view`, !found.length, found.join('\n'));
     } finally {
       srv.close();
       await wk.close();
@@ -1889,6 +2051,20 @@ console.log('# Firefox');
       ok('several sheets: a click on a tab shows its sheet, and + inserts a sheet after it, with its view in the file',
          same(sheetShown, ['Weight', '2.20']) && ffTabs === 'Length,Weight,Sheet1*,Temperature,+' && (await ff.eval('SvgSheet.text()')).includes('<view id="Sheet1" viewBox="31 363 320 150"/>'),
          JSON.stringify([sheetShown, ffTabs]));
+      // Charts are laid out from numbers alone, so Firefox writes what Chrome's command line wrote.
+      const ms = copy('sales.sheet.svg', ff.base, SALES), sd = copy('stop.sheet.svg', ff.base, STOP), byte = [];
+      for (const [g, from] of [[ms, SALES], [sd, STOP]]) {
+        await ff.goto('file://' + g);
+        await ff.eval('SvgSheet.ready.then(() => 1)');
+        byte.push(await ff.eval('SvgSheet.text()') === read(from));
+      }
+      await ff.goto('file://' + ms);
+      await ff.eval('SvgSheet.ready.then(() => 1)');
+      await click('[data-sheet=Trend]');
+      await ff.eval(`(f => { f.value = 'column'; f.dispatchEvent(new Event('change')); return 1; })(document.querySelector('[data-chart="type"]'))`);
+      await idle();
+      ok('charts: Firefox writes both chart examples byte for byte as Chrome did, and the form changes a chart\'s type',
+         same(byte, [true, true]) && (await ff.eval('SvgSheet.text()')).includes('<svg class="ss-sheet" data-name="Trend" data-chart="column"'), JSON.stringify(byte));
       // A formula that names another sheet's cell: typing into Travel recalculates Summary.
       const tr = copy('trip.sheet.svg', ff.base, TRIP);
       await ff.goto('file://' + tr);
