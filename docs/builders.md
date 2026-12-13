@@ -1,6 +1,7 @@
-# Builders: design draft
+# Builders
 
-Status: draft for review, for engine 0.12.
+Status: built in engine 0.12. The example is
+[pantry-stock.sheet.svg](../examples/pantry-stock.sheet.svg).
 
 ## Goal
 
@@ -37,16 +38,18 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
 - **The engine does the rest as always.** It calculates the values and draws the pictures from what
   the builder returned. A builder can make nothing that the editor can't, and the file's tables and
   inputs blocks still read without running anything.
-- **`lib`** holds the engine's version and small helpers, such as `lib.colName(2)`, which gives `C`.
-  Helpers that many builders need are added there, and versioned with the engine.
+- **`lib`** holds the engine's version, `lib.version`, and three helpers: `lib.colName(2)` gives
+  `C`, `lib.colIndex('C')` gives 2, and `lib.cellId(4, 2)` gives `C4`. Helpers that many builders
+  need are added there, and versioned with the engine.
 - **It reads nothing but itself.** It sees no other file, no network, no clock and no random
   numbers, so it makes the same sheets every time it runs. `build` and `check` run it twice and
   refuse a builder whose two results differ.
 - **It runs in the formula sandbox,** in the browser and on the command line alike, with the same
   3 s limit ([how formulas run](security.md)). It can do nothing that a formula can't.
-- **Errors name a line of the file.** A syntax error is found before the builder runs, and an error
-  at run time comes back from the sandbox with its line in the block. Both are reported as a line of
-  the file, as `report.sheet.svg:212`.
+- **Errors name a line of the file.** `sheet.mjs` finds a syntax error before the builder runs, by
+  parsing it with acorn when that is installed (`npm install`); it never runs the builder in Node.
+  An error at run time comes back from the sandbox with its line in the block. Both are reported as
+  a line of the file, as `report.sheet.svg:212`.
 
 ## Built sheets and hand-made sheets
 
@@ -58,7 +61,8 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
   element ([the file format](file-format.md#several-sheets)).
 - **Building** replaces each built sheet with what the builder returns, adds a sheet it returns that
   the file lacks, after the others, and removes a sheet marked built that it no longer returns. When
-  the builder gives a page, the file takes it. The order of the tabs is left as it is.
+  the builder gives a page, the file takes it. The order of the tabs is left as it is. A file made by
+  `new --builder` starts with an empty Sheet1, which its first build removes.
 
 ## In sync or diverged
 
@@ -111,22 +115,27 @@ engine by hand.
 
 ## Tests
 
-- A file made by `new --builder` holds the builder and its sheets, and passes `check`.
-- `build` rebuilds a sheet edited by hand, adds a sheet that the builder now returns, and removes
-  one that it no longer returns. A hand-made sheet is left alone.
-- A cell's input, format or keep mark edited by hand makes its sheet diverged, and so does a column
-  width or a page count. A changed value alone doesn't, and neither does moving a tab.
-- `recalc` writes the status and warns; `check` fails a diverged file and a status that is no
-  longer true, and passes a file in sync.
-- A builder that gives different results on two runs, one that takes longer than 3 s, one with a
-  syntax error and one that throws are each refused, with a line of the file.
-- The builder can't reach the network or the page, as a formula can't.
-- In Chrome, Firefox and WebKit, each page of a diverged sheet shows the notice, and an in-sync sheet's
-  pages don't.
-- In the editor, the dialog lists a diverged sheet's differing cells when the file opens and before
-  Save; Rebuild restores the built sheet, and Ctrl+Z undoes it.
-- A generic example: a builder that makes a sheet for each category of a small data set and a
-  summary sheet with formulas across them, beside one hand-made sheet of notes.
+- The pantry example keeps its builder in its file; its four built sheets are in sync, and Notes,
+  made by hand, has no status.
+- `new --builder` makes a file of a builder and the sheets it makes, and it passes `check`. A value
+  of a built sheet that changes with a sheet made by hand leaves the built sheet in sync.
+- A count changed by hand makes its sheet diverged, with the notice on its page, and `check` fails,
+  naming the cell and what the builder makes. A column widened, a keep mark added and the page
+  changed each make the sheets they touch diverged.
+- A builder changed without a rebuild fails `check`. `build` then adds the sheet it now makes,
+  rebuilds the one that changed, removes the one it no longer makes, and leaves the sheet made by
+  hand alone.
+- A builder with a syntax error, and one that throws, are refused with their line of the file; one
+  that gives two results, one that runs longer than 3 s and one that returns what isn't a sheet
+  are refused, saying why. `check` fails a file whose builder throws.
+- A builder can't reach the network by fetch, importScripts or XHR, and sees no document.
+- In Chrome, Firefox and WebKit, a diverged sheet's page shows the notice, and an in-sync sheet's
+  page doesn't.
+- In the editor, the dialog lists a diverged sheet's cell when the file opens; Keep editing, Show
+  differences and Escape open and close it; Rebuild makes the sheet in sync and Ctrl+Z gives the edit
+  back; Download a copy asks first, Cancel saves nothing, and Save with the notice saves the file. In
+  a file in sync, no dialog opens, moving a sheet leaves it in sync, and a typed count marks it
+  diverged.
 
 ## Dropped options
 

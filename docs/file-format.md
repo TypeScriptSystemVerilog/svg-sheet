@@ -1,6 +1,6 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.11"` and `data-rows`, the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.12"` and `data-rows`, the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a
 page size, `data-page`, when one is set ([Pages](#pages)). A file can also hold several sheets
 ([Several sheets](#several-sheets)). The file has three parts, in this order, after the title and
@@ -328,6 +328,32 @@ legend right
   page holds, and a chart block with no page adds a chart sheet after the others. The drawing is
   always written again from the settings and the data.
 
+## Builders
+
+A file may hold a builder, the script that makes some of its sheets ([builders](builders.md)). These
+are the first lines of the pantry example's builder, and the line of a sheet it makes:
+
+```xml
+<metadata class="ss-builder"><![CDATA[
+// The stock of a pantry: a sheet for each shelf, made from the list below, and a summary of their values.
+const shelves = {
+…
+]]></metadata>
+…
+<svg class="ss-sheet" data-name="Tins" data-rows="8" data-built="in-sync" y="394" width="432" height="197">
+```
+
+- **The builder** is JavaScript in CDATA in `<metadata class="ss-builder">`, after every sheet's
+  table, inputs block and chart block. It is the body of a function of `lib` that returns the sheets
+  it makes as data. A `]]>` in it is written `]]]]><![CDATA[>`, as in any CDATA.
+- **A file with a builder** is always written in the multi-sheet form.
+- **`data-built`** marks each sheet the builder makes: `in-sync` when the sheet is what the builder
+  makes, and `diverged` when it isn't. A sheet made by hand has none. The engine works it out each
+  time it writes the file, so `check` fails a status that is no longer true.
+- **Each page of a diverged sheet** ends with a `<g class="ss-drift">`, a white label with a red
+  border and the words "Out of sync with its builder", at the page's top right corner. It is drawn
+  after the cells, so it moves nothing, and the engine doesn't read it back.
+
 ## Diffs
 
 A diff then reads like this:
@@ -351,6 +377,8 @@ A diff then reads like this:
 | The page size changes | The root line, every view, and the first line of every page. |
 | A sheet gains or loses a page | Its first line and its views, and the views and first lines of the sheets after it, which move. |
 | A row grows or shrinks above a page break | Also the rows that the breaks after it move, which a row at each break grows or shrinks for. |
+| A built sheet is edited by hand | Its lines as for any edit, its first line, whose `data-built` becomes `diverged`, and a notice line for each of its pages. |
+| The builder changes and `build` runs | The builder's lines, and the lines of each sheet whose content changes. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
 ## The engine, the canonical form and older versions
@@ -359,7 +387,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.11" data-sha256="7bd8…9a1f"><![CDATA[/*! svg-sheet engine 0.11 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.12" data-sha256="367f…c7ac"><![CDATA[/*! svg-sheet engine 0.12 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -369,11 +397,13 @@ removed.
 
 **Canonical form.** The engine writes the whole file from what it read: the title, the
 description, the user styles, the image view settings, the page, the sheets and their names, the
-column widths, the pages of each sheet, the inputs and the cells. It writes the table from the values. Anything else is dropped. The reader is lenient. A tool can add a line such as
+column widths, the pages of each sheet, the inputs and the cells, and the builder. It writes the table from the values. Anything else is dropped. The reader is lenient. A tool can add a line such as
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.11 adds `data-keep="next"`, which keeps a row with the next one at
+**Older versions.** Version 0.12 adds builders, and keeps 0.11's base style, so `upgrade` changes a
+0.11 sheet's root line and engine line. An engine before 0.12 drops the builder, `data-built` and
+the notices when it rewrites a file. Version 0.11 adds `data-keep="next"`, which keeps a row with the next one at
 a page break, and keeps 0.10's base style, so `upgrade` changes a 0.10 sheet's root line and engine
 line. A 0.10 engine drops `data-keep` when it rewrites a file, and breaks its pages without it.
 Version 0.10 adds sheets of several pages and a default page of whole rows,

@@ -31,7 +31,11 @@ was also inspected by eye, in Chrome, through `<img>` and in the editor. Version
 marked row with the next at a page break, was checked on 2026-12-13 with the same browsers and
 tools, where `test.mjs` passed every check below. Each earlier example's file under 0.11 differs from
 its file under 0.10 only in its root line and its engine line. The grouped expenses example was also
-inspected by eye, in Chrome, through `<img>`.
+inspected by eye, in Chrome, through `<img>`. Version 0.12, which adds builders, was checked on
+2026-12-13 with the same browsers and tools, where `test.mjs` passed every check below. Each earlier
+example's file under 0.12 differs from its file under 0.11 only in its root line and its engine line.
+The pantry example, and a copy of it with a count changed by hand, were also inspected by eye, in
+Chrome, through `<img>`.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -61,6 +65,10 @@ column chart, `#Channels`, and its line chart, `#Trend`, each through `<img>` on
 It reads the points from the file: the middle of the first column of each series, and the middle
 of the first marker of each line, which must be the series' colour, and the page's white above the
 plot. WebKit shows `#Channels` on each of its three loads, with the same points.
+
+**A builder's notice through `<img>`.** In Chrome, Firefox and WebKit, `test.mjs` shows the pantry
+with a count on Tins changed by hand: Tins's page carries the notice's white label over its header,
+and Baking's, in sync, shows the header's fill there.
 
 **Pages of a sheet through `<img>`.** In Chrome, Firefox and WebKit, `test.mjs` shows each page of
 the savings plan's Plan, and of the grouped expenses, through `<img>`, by its view, `#Plan`, `#Plan.2` and `#Plan.3`, on a magenta
@@ -99,7 +107,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 342 of its checks:
+**`test.mjs`** passes all 363 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -107,14 +115,14 @@ Safari, which is why a stack needs a blank line before it
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.11 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.12 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.11, changing only its root line, its base style line, its engine line and the lines of the cells
+  moves each to 0.12, changing only its root line, its base style line, its engine line and the lines of the cells
   whose text it cuts off. A 0.4, a 0.5, a 0.6, a 0.7 and a 0.8 sheet each recalculate with their
   own engine and pass `check`, and `upgrade` changes only their root line, base style line and
-  engine line; a 0.9 or 0.10 sheet's base style line stays too. The budget's 0.2 to 0.10 forms
-  upgrade to today's budget, without its page, byte for byte.
+  engine line; a 0.9, 0.10 or 0.11 sheet's base style line stays too. The budget's 0.2 to 0.11
+  forms upgrade to today's budget, without its page, byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -285,6 +293,21 @@ Safari, which is why a stack needs a blank line before it
   and not on an item, marks an item, which then moves with the label, and clears a label's mark; fill
   copies a label but not its mark and leaves the mark of a row it fills; a row inserted above a
   label moves its mark, Clear formatting clears it, and Ctrl+Z gives back the file byte for byte.
+- **Builders, on the command line.** The pantry keeps its builder in its file, with its four built
+  sheets in sync and Notes, made by hand, with no status. `new --builder` makes a file from a builder
+  that passes `check`, and a value that changes with a sheet made by hand leaves a built sheet in
+  sync. A count changed by hand makes Tins diverged, with the notice on its page, and `check` fails,
+  naming the cell; a column widened, a keep mark and a changed page each make their sheets diverged.
+  A builder changed without a rebuild fails `check`, and `build` then adds, rebuilds and removes
+  sheets and leaves Notes alone. Builders with a syntax error, or that throw, are refused with their
+  line of the file; ones that give two results, run longer than 3 s or return what isn't a sheet are
+  refused, saying why.
+- **Builders, in the editor in Chrome.** The pantry with Tins changed opens byte for byte with a
+  dialog listing Tins's cell and its tab marked; Keep editing, Show differences and Escape open and
+  close the dialog; Rebuild Tins makes it in sync and Ctrl+Z gives the edit back; Download a copy
+  asks first, Cancel saves nothing, and Save with the notice saves the file as it is. The pantry in
+  sync opens with no dialog, moving a sheet leaves it in sync, a typed count marks it diverged, and
+  Ctrl+Z gives back the file.
 - **`sheet.mjs embeds`.** It passes the savings plan's page. In a document of its own it finds a
   stack with too few pages and no `<br clear="all">`, one out of order straight after text, a single
   image of page 1, one inside a line of text, and a view the file lacks, and nothing else: a later
@@ -374,6 +397,8 @@ Safari, which is why a stack needs a blank line before it
   after it, with its view in the file. In the trip budget, typing into Travel recalculates
   Summary's `=Travel.D5`. Firefox writes both chart examples byte for byte as Chrome's command line
   did, and the form changes a chart's type.
+- **A builder, in the sandbox,** opened in Chrome with the network on, reaches the canary neither by
+  fetch, importScripts nor XHR, and sees no document.
 - **The sandbox, in Chrome and Firefox,** with the network on and a canary server. The page itself
   reaches the canary. No formula does, whether by fetch, `importScripts`, XHR, WebSocket,
   EventSource or (in Chrome) setting `location`. A formula sees no `document`, no

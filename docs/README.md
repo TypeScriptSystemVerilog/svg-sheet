@@ -13,6 +13,7 @@ detail:
 | [Chart sheets](chart-sheets.md) | Charts, each a sheet of its own: making them, their settings, how they are drawn, and why. |
 | [Pages per sheet](pages-per-sheet.md) | A sheet that spans several pages, where its rows break, and embedding it in markdown as a stack of images. |
 | [Keep with next](keep-with-next.md) | Marking a row, such as a group's label, to stay on the same page as the row below it. |
+| [Builders](builders.md) | A script inside the file that makes some of its sheets, and how the engine keeps track of whether they still match it. |
 | [What was verified](verification.md) | What the tests check, in which browsers, and what isn't verified. |
 | [Open items](open-items.md) | What is missing or could be better. |
 

@@ -64,7 +64,7 @@ on a border edge counts as two clicks on the edge.
 
 | Menu | Items |
 | --- | --- |
-| File | Save (Ctrl+S), Save as…, Download a copy, Export CSV, Page setup… ([Sheets](#sheets)). |
+| File | Save (Ctrl+S), Save as…, Download a copy, Export CSV, Page setup… ([Sheets](#sheets)), Builder ▸ ([Builders](#builders)). |
 | Edit | Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Fill ▸ Down (Ctrl+D) or Right (Ctrl+R), Clear contents (Delete), Delete rows, Delete columns. |
 | View | Expand formula bar (Ctrl+Shift+U), and Image view ▸ Show cell row/column headings and Show cell grid (below). |
 | Insert | Rows above, Rows below, Columns left, Columns right, Chart ([Charts](#charts)). |
@@ -183,6 +183,26 @@ sheet ([chart sheets](chart-sheets.md)).
   Delete rows and columns, the Insert items and the Format list. Keys that act on cells do nothing
   there; Ctrl+Z and Ctrl+Y still work. Export CSV exports what the chart plots, a column for each
   series.
+
+## Builders
+
+A file may hold a builder, the script that makes some of its sheets ([builders](builders.md)). The
+editor runs it once, when the file opens, and from then on knows which built sheets still match it.
+
+- **A built sheet stays editable.** Once it differs from what the builder makes, its tab is marked
+  ≠ and in red, and each page of its picture carries a notice when the file is saved.
+- **When the file opens** with sheets that differ, a dialog lists each one and the cells that
+  differ, with what the builder makes and what the sheet holds. Keep editing closes it. Rebuild
+  makes a sheet what the builder makes again, and Rebuild all does so for every built sheet.
+  Escape closes the dialog too.
+- **Save, Save as… and Download a copy** ask first when a sheet differs. Save with the notice saves
+  the file as it is, and Cancel saves nothing. Change the builder to make what the sheets hold, then
+  run `build` ([the command line](../README.md#commands)).
+- **File > Builder** has Rebuild sheet, Rebuild all and Show differences, which opens the dialog.
+  They are off in a file with no builder. Ctrl+Z undoes a rebuild.
+- **The editor doesn't edit the builder.** It is code, and is changed in a text editor, where it
+  sits in its block. If the builder fails, the status line says why, and the sheets keep the status
+  they were saved with.
 
 ## Copy and paste, undo, the image view and saving
 
