@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.10 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.11 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.10';
+  const VERSION = '0.11';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, TABS = 26, LIMIT_MS = 3000;
@@ -63,7 +63,8 @@
   // other document is written in its multi-sheet form: each sheet on pages of its own, with a view
   // for each page, named after the sheet.
 
-  const ATTRS = [['class', 'cls'], ['style', 'style'], ['data-fmt', 'fmt'], ['data-align', 'align'], ['data-bg', 'bg'], ['data-border', 'border']];
+  // data-keep="next" on a row's cell in column A keeps the row on the same page as the row below it.
+  const ATTRS = [['class', 'cls'], ['style', 'style'], ['data-fmt', 'fmt'], ['data-align', 'align'], ['data-bg', 'bg'], ['data-border', 'border'], ['data-keep', 'keep']];
   const SHEET1 = 'Sheet1', NAME = /^[A-Za-z][A-Za-z0-9_-]{0,30}$/;
   // A formula names another sheet's cells as Costs.B4 and Costs.B4_B8, so a sheet that formulas can
   // name has a name that is a JavaScript identifier and means nothing else in a formula: not a cell
@@ -161,6 +162,7 @@
       for (const [a, k] of ATTRS) if (t.hasAttribute(a)) c[k] = t.getAttribute(a);
       if (c.bg !== undefined) c.bg = COLOR.test(c.bg.toLowerCase()) ? c.bg.toLowerCase() : undefined;
       if (c.border !== undefined) c.border = sides(c.border);
+      if (c.keep !== undefined) c.keep = c.keep === 'next' && where(id).c === 0 ? 'next' : undefined;
       s.cells[id] = c;
     }
     for (const [id, input] of Object.entries(inputs)) if (!s.cells[id] && input) s.cells[id] = { input };
@@ -219,9 +221,13 @@
   // next page with the line above it; a page that already ends on that line, or just under it, needs
   // nothing. The last page has none after it, so nothing grows there. A row taller than a page, or a
   // first row that doesn't fit under the headings, can't start a page whole: it is cut where the page
-  // ends and goes on at the top of the next, and cut lists it. When the rows fill the last page
-  // exactly, the line under the last row would start a page that isn't there, so the last row gives
-  // up a pixel and its line shows at the bottom of the last page. Nothing of this is stored in the file.
+  // ends and goes on at the top of the next, and cut lists it. A row marked to keep with the next is
+  // never the last row on a page: it moves to the next page with the row below it, and a run of
+  // marked rows moves with the first unmarked row after them. The mark gives way, and loose lists
+  // the row, when moving would leave the page with no rows, or when the rows kept together don't fit
+  // on one page. When the rows fill the last page exactly, the line under the last row would start a
+  // page that isn't there, so the last row gives up a pixel and its line shows at the bottom of the
+  // last page. Nothing of this is stored in the file.
   function extent(m, vals, pg) {
     let rows = m.rows, cols = m.widths.length;
     const tall = {};
@@ -234,21 +240,31 @@
     const widths = [];
     for (let c = 0; c < cols; c++) widths.push(m.widths[c] || WIDTH);
     const lefts = widths.map((w, c) => GUTTER + widths.slice(0, c).reduce((a, b) => a + b, 0));
-    const tops = [0, ROW], cut = [];
+    const tops = [0, ROW], cut = [], loose = [];
     for (let r = 1; r <= rows; r++) tops.push(tops[r] + (tall[r] || ROW));
     if (pg) {
-      // end is where page k ends, and the next starts.
-      for (let r = 1, k = 1, end = pg.y0 + pg.h; r <= rows && k < pg.n;) {
+      const kept = r => !!(m.cells[cellId(r, 0)] && m.cells[cellId(r, 0)].keep);
+      // end is where page k ends, and the next starts; first is the first row on page k.
+      for (let r = 1, k = 1, first = 1, end = pg.y0 + pg.h; r <= rows && k < pg.n;) {
         if (tops[r + 1] - 1 <= end) { r++; continue; }
-        const gap = end - (tops[r] - 1);
-        if (gap > 1 && r > 1 && tops[r + 1] - tops[r] <= pg.h) { for (let q = r; q <= rows + 1; q++) tops[q] += gap; continue; }
-        if (gap > 1 && !cut.includes(r)) cut.push(r);
+        if (end - (tops[r] - 1) > 1 && (r === first || tops[r + 1] - tops[r] > pg.h)) {
+          if (!cut.includes(r)) cut.push(r);
+          first = r;
+        } else {
+          // Row r starts the next page, and so do the marked rows right above it: s is the first.
+          let s = r;
+          while (s > first && kept(s - 1)) s--;
+          if (s < r && (s === first || tops[r + 1] - tops[s] > pg.h)) { loose.push({ r: r - 1, k, empty: s === first }); s = r; }
+          const gap = end - (tops[s] - 1);
+          if (gap > 1) for (let q = s; q <= rows + 1; q++) tops[q] += gap;
+          r = first = s;
+        }
         k++;
         end += pg.h;
       }
       if (rows && tops[rows + 1] - 1 === pg.y0 + pg.n * pg.h) tops[rows + 1]--;
     }
-    return { rows, cols, widths, lefts, tops, W: GUTTER + widths.reduce((a, b) => a + b, 0), H: tops[rows + 1], cut };
+    return { rows, cols, widths, lefts, tops, W: GUTTER + widths.reduce((a, b) => a + b, 0), H: tops[rows + 1], cut, loose };
   }
   // A sheet's extent as its pages lay it out.
   const laidOut = (d, sh, v) => extent(sh, v, paging(d, sh));
@@ -488,7 +504,7 @@
   }
   // What the pictures cut off or leave out: a sheet wider than its page, or whose rows run past its
   // last page (the line under the last row aside, which may start a next page); a page that the rows
-  // don't reach; and a row that a page break cuts.
+  // don't reach; a row that a page break cuts; and a row kept with the next that a break falls after.
   function overflows(d, vals) {
     const [x0, y0] = origin(d), page = pageFor(d), out = [];
     if (!page) return [];
@@ -498,6 +514,7 @@
       if (g.W - x0 > page.w || g.H - 1 - y0 > n * page.h) out.push(`sheet ${sh.name} is larger than its ${n > 1 ? n + ' pages of ' : ''}${page.w} x ${page.h}${n > 1 ? '' : ' page'}, so its picture is cut off`);
       if (used < n) out.push(`sheet ${sh.name} has ${n} pages, but its rows end on page ${used}, so ${n - used > 1 ? 'pages ' + (used + 1) + ' to ' + n + ' are' : 'page ' + n + ' is'} empty`);
       for (const r of g.cut) out.push(`row ${r} of sheet ${sh.name} doesn't fit on a page, so a page break cuts it`);
+      for (const x of g.loose) out.push(`row ${x.r} of sheet ${sh.name} is kept with the next row, but ${x.empty ? 'moving it would leave page ' + x.k + ' with no rows' : 'the rows kept together don\'t fit on one page'}, so a page break falls after it`);
     });
     return out;
   }
@@ -1073,7 +1090,7 @@
     '.bgrid .heavy .vis{stroke:#1f2328;stroke-width:5;stroke-dasharray:none}.bgrid .mixed .vis{stroke:#8c959f;stroke-width:2.5;stroke-dasharray:4 2}.bgrid .na .vis{stroke:#eaeef2;stroke-dasharray:none}.bgrid .hit{stroke:transparent;stroke-width:12;cursor:pointer}' +
     '.bgrid .na .hit{pointer-events:none}.bgrid g:not(.na):hover .vis{stroke:#0969da}.menu .radios{display:flex;gap:14px;padding:2px 12px 6px 22px}.radios label{display:flex;align-items:center;gap:4px;cursor:pointer}' +
     '#ss-ui .fh{fill:#0969da;stroke:#fff;stroke-width:1;cursor:crosshair}#ss-ui .ft{fill:none;stroke:#0969da;stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}' +
-    '#ss-ui .pg{fill:none;stroke:#8250df;stroke-width:1;stroke-dasharray:6 4;pointer-events:none}' +
+    '#ss-ui .pg{fill:none;stroke:#8250df;stroke-width:1;stroke-dasharray:6 4;pointer-events:none}#ss-ui .km{fill:none;stroke:#8250df;stroke-width:1.5;pointer-events:none}' +
     '.tabs{display:flex;align-items:flex-end;gap:2px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:12px Arial,Helvetica,sans-serif}' +
     '.tab{margin:0;padding:3px 10px;border:1px solid #d5d9de;border-bottom:0;border-radius:4px 4px 0 0;background:#eaeef2;color:#57606a;white-space:nowrap}.tab.on{background:#fff;color:#1f2328;font-weight:bold}' +
     '.tabname{width:120px;margin:0;padding:2px 6px;border:2px solid #0969da;border-radius:4px 4px 0 0;font:12px Arial,Helvetica,sans-serif;outline:none}' +
@@ -1085,6 +1102,8 @@
   // between two of its pages.
   const pageRect = el('rect', { class: 'pg', visibility: 'hidden' }, ui);
   const pageBreaks = el('path', { class: 'pg', d: '' }, ui);
+  // A small mark in the heading of each row kept with the next, which only the editor draws.
+  const keepMarks = el('path', { class: 'km', d: '' }, ui);
   const selRect = el('rect', { class: 'sel' }, ui);
   // The fill handle at the selection's corner, and the outline of a fill being dragged.
   const fillRect = el('rect', { class: 'ft', visibility: 'hidden' }, ui);
@@ -1166,6 +1185,7 @@
     for (const n of [formula, expandBtn]) n.style.display = chart ? 'none' : '';
     for (const [k, v] of Object.entries(page ? { x: x0 + 0.5, y: y0 + 0.5, width: page.w - 1, height: n * page.h - 1, visibility: 'visible' } : { visibility: 'hidden' })) pageRect.setAttribute(k, v);
     pageBreaks.setAttribute('d', page ? Array.from({ length: n - 1 }, (_, k) => 'M' + x0 + ' ' + (y0 + (k + 1) * page.h + 0.5) + 'h' + page.w).join('') : '');
+    keepMarks.setAttribute('d', chart ? '' : Array.from({ length: g.rows }, (_, i) => i + 1).filter(keptRow).map(r => 'M3 ' + (g.tops[r + 1] - 8) + 'l3 3l3-3').join(''));
     bar.classList.toggle('x', expanded);
     formula.style.height = bh - 8 + 'px';
     expandBtn.textContent = expanded ? '▴' : '▾';
@@ -1478,7 +1498,8 @@
   // ---- fill -----------------------------------------------------------------------------------------
   // Copies the block src over the rest of dst, which contains it, repeating src as often as needed.
   // A copied formula's references move as shiftRefs says, styles are copied, and an empty source
-  // cell empties its copies, as in Excel. Blocks are {r0, r1, c0, c1}.
+  // cell empties its copies, as in Excel; a row's mark to keep it with the next stays as it was.
+  // Blocks are {r0, r1, c0, c1}.
 
   const norm = s => ({ r0: Math.min(s.r, s.r2), r1: Math.max(s.r, s.r2), c0: Math.min(s.c, s.c2), c1: Math.max(s.c, s.c2) });
   const wrap = (x, n) => (x % n + n) % n;
@@ -1489,8 +1510,12 @@
         for (let c = dst.c0; c <= dst.c1; c++) {
           if (r >= src.r0 && r <= src.r1 && c >= src.c0 && c <= src.c1) continue;
           const sr = src.r0 + wrap(r - src.r0, h), sc = src.c0 + wrap(c - src.c0, w), from = model.cells[cellId(sr, sc)];
-          if (!from) { delete model.cells[cellId(r, c)]; continue; }
+          // The mark that keeps a row with the next belongs to the row, so fill neither copies it nor clears it.
+          const old = model.cells[cellId(r, c)], keep = old && old.keep;
+          if (!from) { if (keep) model.cells[cellId(r, c)] = { input: '', keep }; else delete model.cells[cellId(r, c)]; continue; }
           const copy = { ...from };
+          delete copy.keep;
+          if (keep) copy.keep = keep;
           if (copy.input[0] === '=') copy.input = '=' + shiftRefs(copy.input.slice(1), r - sr, c - sc, names);
           model.cells[cellId(r, c)] = copy;
         }
@@ -1535,6 +1560,14 @@
   const declare = (prop, value) => styleCells(c => { c.style = setDecl(c.style, prop, value); });
   // Clear formatting leaves only the input, as Excel's Clear Formats does.
   const clearFormat = () => styleCells(c => { for (const [, k] of ATTRS) delete c[k]; });
+  // Keep with next row: the mark on each selected row's cell in column A, set on every row of the
+  // selection, or cleared from every row when they all have it.
+  const keptRow = r => !!(model.cells[cellId(r, 0)] && model.cells[cellId(r, 0)].keep);
+  const allKept = () => { const d = norm(sel); for (let r = d.r0; r <= d.r1; r++) if (!keptRow(r)) return false; return true; };
+  function toggleKeep() {
+    const d = norm(sel), on = !allKept();
+    return change(() => { for (let r = d.r0; r <= d.r1; r++) if (on) cell(cellId(r, 0)).keep = 'next'; else if (model.cells[cellId(r, 0)]) delete model.cells[cellId(r, 0)].keep; });
+  }
 
   // Borders. An edge of the selection is one line, whichever cell draws it: a cell's top border and
   // the bottom border of the cell above it are the same line. along(k) lists the line's pieces on
@@ -1876,6 +1909,7 @@
       item(l, 'Borders', null, { sub: borderGrid });
       rule(l);
       item(l, 'Fit column width', fitSelected);
+      item(l, 'Keep with next row', toggleKeep, { ticked: allKept });
       item(l, 'Clear formatting', clearFormat, { key: MOD + '\\' });
     }],
     ['Sheet', l => {

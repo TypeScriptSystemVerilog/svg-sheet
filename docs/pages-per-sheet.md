@@ -50,6 +50,9 @@ taller, so the rows above a break may not end on it.
   line shows at the bottom of the last page. A row 21 px tall still holds its text, so nothing else
   shows the change. A one-page sheet of 20 rows on the default page gets its bottom line this way
   too.
+- **A row can be kept with the next one** (engine 0.11). A row marked `data-keep="next"` is never
+  the last row on a page: it moves to the next page with the row below it, so that a group's label
+  doesn't end a page ([keep with next](keep-with-next.md)).
 - **A row taller than a page** is cut where the page ends and goes on at the top of the next page.
   So is a first row that doesn't fit under the headings. `check` warns of it.
 - **The engine works this out each time it writes the file,** as it already did row heights. The

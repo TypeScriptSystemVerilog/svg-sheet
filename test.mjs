@@ -27,6 +27,8 @@ const SALES = path.join(HERE, 'examples/monthly-sales.sheet.svg'), STOP = path.j
 // The example of pages per sheet: Plan, which spans three 801 x 440 pages, then Summary; and the
 // markdown page that embeds Plan as a stack of its pages.
 const PLAN = path.join(HERE, 'examples/savings-plan.sheet.svg'), PLAN_MD = path.join(HERE, 'examples/savings-plan.md');
+// The example of rows kept with the next: Expenses, on three 801 x 440 pages, whose label rows are marked.
+const GROUPS = path.join(HERE, 'examples/grouped-expenses.sheet.svg');
 const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.sheet.svg')).sort();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -156,15 +158,18 @@ function chartPoints(name) {
 }
 const CHANNEL_POINTS = chartPoints('Channels'), TREND_POINTS = chartPoints('Trend');
 const IMG_SIZES = `[...document.images].map(i => i.getBoundingClientRect().width + 'x' + i.getBoundingClientRect().height).join()`;
-// The savings plan's Plan, through <img>: each page by its view, drawn alone, and the same part of
-// the sheet drawn as one picture of all three pages, plan-whole.svg, each on a magenta page; and the
-// three as a markdown stack, under the rules GitHub's stylesheet has for images.
-const PLAN_WHOLE = read(PLAN).replace(' width="801" height="440" viewBox="31 21 801 440">', ' width="801" height="1320" viewBox="31 21 801 1320">');
-const planPage = (k, whole) => '<!doctype html><body style="margin:0;background:#ff00ff">' + (whole
-  ? `<div style="width:801px;height:440px;overflow:hidden"><img src="plan-whole.svg" style="display:block;margin-top:-${(k - 1) * 440}px"></div>`
-  : `<img src="plan.svg#Plan${k > 1 ? '.' + k : ''}" style="display:block">`) + '</body>';
-const STACK_HTML = '<!doctype html><style>body{margin:0;background:#ff00ff}p{margin:0 0 16px}img{max-width:100%;box-sizing:content-box}img[align=left]{padding-right:20px}</style>\n' +
-  [1, 2, 3].map(k => `<p><a href="#"><img align="left" src="plan.svg#Plan${k > 1 ? '.' + k : ''}" alt="Plan, page ${k} of 3"></a></p>`).join('\n') + '\n<br clear="all">\n<p id="after">After the stack.</p>';
+// The first sheet of a file of 801 x 440 pages that spans three, through <img>: each page by its
+// view, drawn alone, and the same part of the sheet drawn as one picture of all three pages, each on
+// a magenta page; and the three as a markdown stack, under the rules GitHub's stylesheet has for
+// images. plan is the savings plan's Plan, and exp the grouped expenses' Expenses.
+const PAGED = { plan: [PLAN, 'Plan'], exp: [GROUPS, 'Expenses'] };
+const wholeOf = key => read(PAGED[key][0]).replace(' width="801" height="440" viewBox="31 21 801 440">', ' width="801" height="1320" viewBox="31 21 801 1320">');
+const viewOf = (key, k) => `${key}.svg#${PAGED[key][1]}${k > 1 ? '.' + k : ''}`;
+const planPage = (key, k, whole) => '<!doctype html><body style="margin:0;background:#ff00ff">' + (whole
+  ? `<div style="width:801px;height:440px;overflow:hidden"><img src="${key}-whole.svg" style="display:block;margin-top:-${(k - 1) * 440}px"></div>`
+  : `<img src="${viewOf(key, k)}" style="display:block">`) + '</body>';
+const stackHtml = key => '<!doctype html><style>body{margin:0;background:#ff00ff}p{margin:0 0 16px}img{max-width:100%;box-sizing:content-box}img[align=left]{padding-right:20px}</style>\n' +
+  [1, 2, 3].map(k => `<p><a href="#"><img align="left" src="${viewOf(key, k)}" alt="page ${k} of 3"></a></p>`).join('\n') + '\n<br clear="all">\n<p id="after">After the stack.</p>';
 // The sizes of the stack's images, the gaps between them, and how far below the stack the text after it starts.
 const STACK_GEOMETRY = `(() => { const r = e => e.getBoundingClientRect(), im = [...document.images];
   return [im.map(i => i.width + 'x' + i.height).join(), im.slice(1).map((i, k) => r(i).top - r(im[k]).bottom).join(), r(document.getElementById('after')).top >= r(im[2]).bottom]; })()`;
@@ -175,24 +180,31 @@ function pageDiff(a, b) {
   for (let y = 0; y < 440; y++) for (let x = 0; x < 801; x++) if (p(x, y).some((v, k) => Math.abs(v - q(x, y)[k]) > 24)) n++;
   return n;
 }
-const planResponse = url => /\/plan\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(PLAN)) : url.endsWith('/plan-whole.svg') ? rawSvg(PLAN_WHOLE)
-  : url.endsWith('/stack.html') ? { body: STACK_HTML, type: 'text/html' } : /\/plan-(page|part)-([123])\.html$/.test(url)
-  ? (m => ({ body: planPage(+m[2], m[1] === 'part'), type: 'text/html' }))(/\/plan-(page|part)-([123])\.html$/.exec(url)) : null;
+const planResponse = url => {
+  let m;
+  if ((m = /\/(plan|exp)\.svg(#.*)?$/.exec(url))) return rawSvg(fs.readFileSync(PAGED[m[1]][0]));
+  if ((m = /\/(plan|exp)-whole\.svg$/.exec(url))) return rawSvg(wholeOf(m[1]));
+  if ((m = /\/(plan|exp)-stack\.html$/.exec(url))) return { body: stackHtml(m[1]), type: 'text/html' };
+  if ((m = /\/(plan|exp)-(page|part)-([123])\.html$/.exec(url))) return { body: planPage(m[1], +m[3], m[2] === 'part'), type: 'text/html' };
+  return null;
+};
 // Each page of Plan against the same part of the one picture, and the stack's geometry, in a browser
 // that loads base + a path and returns a screenshot of its viewport.
 async function planPages(load, shot, evalIn) {
   const found = [];
-  for (const k of [1, 2, 3]) {
-    await load(`plan-page-${k}.html`);
-    const a = await shot(), size = await evalIn('document.images[0].width + "x" + document.images[0].height');
-    await load(`plan-part-${k}.html`);
-    const n = pageDiff(a, await shot());
-    if (size !== '801x440') found.push(`page ${k} is ${size}`);
-    if (n) found.push(`page ${k}: ${n} pixels differ from that part of the one picture`);
+  for (const key of Object.keys(PAGED)) {
+    for (const k of [1, 2, 3]) {
+      await load(`${key}-page-${k}.html`);
+      const a = await shot(), size = await evalIn('document.images[0].width + "x" + document.images[0].height');
+      await load(`${key}-part-${k}.html`);
+      const n = pageDiff(a, await shot());
+      if (size !== '801x440') found.push(`${key}, page ${k} is ${size}`);
+      if (n) found.push(`${key}, page ${k}: ${n} pixels differ from that part of the one picture`);
+    }
+    await load(`${key}-stack.html`);
+    const [sizes, gaps, below] = await evalIn(STACK_GEOMETRY);
+    if (sizes !== '801x440,801x440,801x440' || gaps !== '0,0' || !below) found.push(`${key}, the stack: sizes ${sizes}, gaps ${gaps}, text ${below ? 'below' : 'beside'} it`);
   }
-  await load('stack.html');
-  const [sizes, gaps, below] = await evalIn(STACK_GEOMETRY);
-  if (sizes !== '801x440,801x440,801x440' || gaps !== '0,0' || !below) found.push(`the stack: sizes ${sizes}, gaps ${gaps}, text ${below ? 'below' : 'beside'} it`);
   return found;
 }
 const staticResponse = url => planResponse(url) ?? (url.endsWith('/fig.svg') ? rawSvg(svgBytes) : url.endsWith('/loan.svg') ? rawSvg(loanBytes)
@@ -343,13 +355,13 @@ console.log('# command line');
 {
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
   // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
-  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9, whose base style 0.10 keeps.
+  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 and 0.10, whose base style 0.11 keeps.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
     const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
@@ -361,7 +373,7 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    const style = v !== '0.9';
+    const style = !['0.9', '0.10'].includes(v);
     ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
        r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 6 : 4), r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
@@ -386,7 +398,7 @@ console.log('# static view in Chrome');
     const page = await browser.newPage({ width: 1000, height: 700, intercept: staticResponse });
     const found = await planPages(async f => { await page.goto('https://raw.invalid/' + f); await sleep(300); },
       async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'), e => page.eval(e));
-    ok('the savings plan\'s Plan through <img>: each of its 3 pages by its view is 801 x 440 and, pixel for pixel, that part of the sheet drawn as one picture; as a markdown stack, the pages follow one another with no gap',
+    ok('the savings plan\'s Plan and the grouped expenses through <img>: each of their 3 pages by its view is 801 x 440 and, pixel for pixel, that part of the sheet drawn as one picture; as a markdown stack, the pages follow one another with no gap',
        !found.length, found.join('\n'));
   } finally {
     await browser.close();
@@ -1190,6 +1202,45 @@ console.log('# pages per sheet');
      r.status === 0 && read(md) === ['Text.', '', ...good, '', 'Text straight after.', ''].join('\n'), r.out + read(md));
 }
 
+console.log('# keep with next');
+{
+  const t = read(GROUPS), topIn = (x, r) => +new RegExp(`<text id="Expenses\\.A${r}"[^>]* y="(\\d+)"`).exec(x)[1] - 15;
+  ok('the grouped expenses: every label row is kept with the next, so Food, which would end page 1, starts page 2 with the line above it, and the row above Food grows to fill page 1',
+     topIn(t, 20) === 462 && topIn(t, 20) - topIn(t, 19) === 44 && (t.match(/ data-keep="next"/g) || []).length === 7, [19, 20].map(r => topIn(t, r)).join());
+  ok('Leisure and Travel, marked rows in a run, start page 3 together with the row after them, and the row above them grows by two rows',
+     topIn(t, 38) === 902 && topIn(t, 39) === 924 && topIn(t, 40) === 946 && topIn(t, 38) - topIn(t, 37) === 66, [37, 38, 39, 40].map(r => topIn(t, r)).join());
+  let f = copy('groups.sheet.svg', tmp, GROUPS);
+  fs.writeFileSync(f, read(f).replace(/ data-keep="next"/g, ''));
+  let r = cli('recalc', f), u = read(f);
+  ok('without the marks, the rows fall as in 0.10: Food ends page 1 and Travel page 2, and no row grows',
+     r.status === 0 && !r.out.includes('warning') && [19, 20, 21, 39, 41].every(x => topIn(u, x) === 22 * x), [19, 20, 21, 39, 41].map(x => topIn(u, x)).join());
+  // Files of one sheet, 40 rows on 2 pages of 20, with marks on empty cells in column A.
+  const marked = (name, rows, extra = '') => {
+    const g = path.join(tmp, name);
+    cli('new', g, '--cols', '4', '--rows', '40');
+    edit(g, ' data-rows="40"', ' data-rows="40" data-page="801x440" data-pages="2"');
+    edit(g, '\n<script', '\n' + rows.map(x => `<text id="A${x}" data-keep="next"></text>`).join('\n') + extra + '\n<script');
+    return g;
+  };
+  const rowTop = (x, n) => +new RegExp(`<text class="ss-hd" x="50%" y="(\\d+)">${n}</text>`).exec(x)[1] - 15;
+  f = marked('all-kept.sheet.svg', Array.from({ length: 20 }, (_, i) => i + 1));
+  r = cli('recalc', f);
+  u = read(f);
+  ok('when every row of page 1 is marked, moving them would leave it with no rows: the mark gives way, the break falls after row 20, and recalc warns',
+     r.status === 0 && r.out.includes('warning: row 20 of sheet Sheet1 is kept with the next row, but moving it would leave page 1 with no rows, so a page break falls after it') &&
+     rowTop(u, 21) === 462 && u.includes('<text id="Sheet1.A20" x="4" y="455" data-keep="next"></text>'), r.out);
+  f = marked('too-tall.sheet.svg', Array.from({ length: 16 }, (_, i) => i + 5), '\n<metadata class="ss-inputs"><![CDATA[\nA21 =Array(10).fill("line").join("\\n")\n]]></metadata>');
+  r = cli('recalc', f);
+  u = read(f);
+  ok('when rows 5 to 20 are marked and row 21 is 10 lines tall, they don\'t fit on one page together: the mark gives way, and recalc warns',
+     r.status === 0 && r.out.includes('warning: row 20 of sheet Sheet1 is kept with the next row, but the rows kept together don\'t fit on one page, so a page break falls after it') && rowTop(u, 21) === 462, r.out);
+  ok('and check passes both, warnings and all', cli('check', f).status === 0 && cli('check', path.join(tmp, 'all-kept.sheet.svg')).status === 0);
+  f = marked('elsewhere.sheet.svg', [], '\n<text id="B5" data-keep="next">b</text>\n<text id="A6" data-keep="yes">a</text>');
+  r = cli('recalc', f);
+  u = read(f);
+  ok('the mark counts only as data-keep="next" on a cell in column A; recalc drops any other', r.status === 0 && !sheetPart(u).includes('data-keep') && u.includes('>b</text>') && u.includes('>a</text>'), r.out);
+}
+
 console.log('# several sheets in Chrome');
 {
   const browser = await launch();
@@ -1448,6 +1499,68 @@ console.log('# pages in Chrome');
     await d.idle();
     ok('a file of one sheet given 2 pages is written in the multi-sheet form, on pages of whole rows, 585 x 264, with views Sheet1 and Sheet1.2; Fit to content gives back the file byte for byte',
        split.split('\n')[1].includes(' data-page="585x264"') && split.includes('<view id="Sheet1.2" viewBox="31 285 585 264"/>') && await text() === one, split.split('\n')[1]);
+  } finally {
+    await browser.close();
+  }
+}
+
+console.log('# keep with next in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 1000, height: 700 });
+    const f = copy('groups.sheet.svg', tmp, GROUPS), original = read(f);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page), text = () => page.eval('SvgSheet.text()');
+    const y = id => page.eval(`document.getElementById(${q(id)}).getAttribute('y')`);
+    const keep = id => page.eval(`SvgSheet.model.cells[${q(id)}]?.keep ?? null`);
+    const marks = () => page.eval(`document.querySelector('#ss-ui .km').getAttribute('d')`);
+    const ticked = async () => { await d.menu('Format'); const v = await page.eval(`[...document.querySelectorAll('.mi')].find(b => b.textContent === 'Keep with next row').getAttribute('aria-checked')`); await d.key('Escape'); return v; };
+    const m0 = await marks();
+    ok('the editor opens the grouped expenses byte for byte, with a mark in the heading of each of the 7 label rows, and Food where the picture has it, on page 2',
+       await text() === original && (m0.match(/M3 /g) || []).length === 7 && await y('A20') === '477', m0);
+    await d.click('A20');
+    const onLabel = await ticked();
+    await d.click('A19');
+    const onItem = await ticked();
+    await d.menu('Format', 'Keep with next row');
+    const both = [await keep('A19'), await y('A19'), await y('A20'), /<text id="Expenses\.A19" x="4" y="477"[^>]* data-keep="next">Taxis<\/text>/.test(await text())];
+    ok('Format > Keep with next row is ticked on a label and not on an item; on Taxis, it marks the row, which then moves to page 2 with Food, in the editor and in the file',
+       onLabel === 'true' && onItem === 'false' && same(both, ['next', '477', '499', true]), JSON.stringify([onLabel, onItem, both]));
+    await d.ctrl('z');
+    await d.idle();
+    await d.click('A20');
+    await d.menu('Format', 'Keep with next row');
+    const cleared = [await keep('A20'), await y('A20')];
+    await d.ctrl('z');
+    await d.idle();
+    ok('on Food, which has the mark, it clears it, and Food ends page 1 again; Ctrl+Z puts the mark back', same(cleared, [null, '455']) && await keep('A20') === 'next' && await y('A20') === '477', JSON.stringify(cleared));
+    await d.pick('A20', 'A21');
+    await d.ctrl('d');
+    await d.idle();
+    const down = [await d.input('A21'), await keep('A21'), await keep('A20')];
+    await d.ctrl('z');
+    await d.idle();
+    await d.pick('A37', 'A38');
+    await d.ctrl('d');
+    await d.idle();
+    const onto = [await d.input('A38'), await keep('A38')];
+    await d.ctrl('z');
+    await d.idle();
+    ok('fill copies a label but not its mark, and filling onto a marked row leaves its mark', same(down, ['Food', null, 'next']) && same(onto, ['First aid', 'next']), JSON.stringify([down, onto]));
+    await d.click('A20');
+    await d.menu('Insert', 'Rows above');
+    const moved = [await keep('A20'), await keep('A21'), await d.input('A21')];
+    await d.ctrl('z');
+    await d.idle();
+    await d.click('A20');
+    await d.menu('Format', 'Clear formatting');
+    const plain = await keep('A20');
+    await d.ctrl('z');
+    await d.idle();
+    ok('a row inserted above Food moves its mark with it, and Clear formatting clears the mark', same(moved, [null, 'next', 'Food']) && plain === null, JSON.stringify([moved, plain]));
+    ok('Ctrl+Z gives back the file byte for byte', await text() === original, changed(original, await text()).join('\n'));
   } finally {
     await browser.close();
   }
@@ -2078,7 +2191,7 @@ console.log('# views in WebKit');
       const wp = await wk.newPage({ viewport: { width: 1000, height: 700 } }), pf = [];
       for (let k = 0; k < 3; k++) pf.push(...await planPages(async f => { await wp.goto(`http://127.0.0.1:${srv.address().port}/${f}`); await sleep(400); }, () => wp.screenshot(), e => wp.evaluate(e)));
       await wp.close();
-      ok(`WebKit ${wk.version()}, three rounds: each of Plan's pages by its view at 801 x 440, pixel for pixel as that part of the one picture, and the stack with no gap`, !pf.length, pf.join('\n'));
+      ok(`WebKit ${wk.version()}, three rounds: each page of Plan and of the grouped expenses by its view at 801 x 440, pixel for pixel as that part of the one picture, and each stack with no gap`, !pf.length, pf.join('\n'));
     } finally {
       srv.close();
       await wk.close();
@@ -2111,7 +2224,7 @@ console.log('# Firefox');
         ok(`static view, ${mode}: fills, borders and grid where the file puts them`, !m.length, m.join('\n'));
       }
       const found = await planPages(async f => { await ff.goto(`http://127.0.0.1:${srv.address().port}/${f}`); await sleep(300); }, () => ff.shot(), e => ff.eval(e));
-      ok('static view, the savings plan\'s Plan through <img>: each page by its view, pixel for pixel as that part of the one picture, and the stack with no gap', !found.length, found.join('\n'));
+      ok('static view, the savings plan\'s Plan and the grouped expenses through <img>: each page by its view, pixel for pixel as that part of the one picture, and each stack with no gap', !found.length, found.join('\n'));
       await ff.goto(`http://127.0.0.1:${srv.address().port}/cut.svg`);
       await sleep(300);
       const cutWrong = cutMisses(pixels(await ff.shot()), -31, -21);
