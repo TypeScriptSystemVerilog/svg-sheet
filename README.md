@@ -140,7 +140,8 @@ view named after it, and an image's URL picks a sheet by its name after `#`:
 [![Temperatures in Celsius, Fahrenheit and Kelvin, from -40 to 100 °C.](examples/conversions.sheet.svg#Temperature)](examples/conversions.sheet.svg)
 
 - **Every sheet of a file has the same page size,** set under File > Page setup… (800 × 450 px
-  unless you change it). In a markdown document the images want the same width anyway, to line up;
+  unless you change it). Page setup… > Set page to selection ends the page at the selected range's
+  bottom-right corner. In a markdown document the images want the same width anyway, to line up;
   a sheet shorter than the page shows transparent space below it. Put sheets of very different
   heights in different files.
 - **Name the sheet in every embed,** the first one too. The plain URL shows the first sheet, which

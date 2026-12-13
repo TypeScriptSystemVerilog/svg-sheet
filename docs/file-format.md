@@ -256,7 +256,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.7" data-sha256="981e…0a14"><![CDATA[/*! svg-sheet engine 0.7 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.7" data-sha256="62f3…92a9"><![CDATA[/*! svg-sheet engine 0.7 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its

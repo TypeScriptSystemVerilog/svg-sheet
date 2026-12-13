@@ -126,8 +126,10 @@ Ctrl+Z undoes each of these.
 **Pages.** Every sheet of a file is drawn on a page of the same size, which is what its picture
 shows ([the file format](file-format.md#pages)). A dashed outline marks the page. File > Page
 setup… sets its width and height in px, from 100 × 50 to 4000 × 4000; Apply or Enter sets them.
-A file of one sheet can instead fit its picture to the sheet, as it does by default: Page setup… >
-Fit to content.
+Page setup… > Set page to selection sizes the page to end at the selection's bottom-right corner.
+A page always starts where the picture does, at A1 or at the headings, so select from A1 to the
+last cell the picture should show. A file of one sheet can instead fit its picture to the sheet,
+as it does by default: Page setup… > Fit to content.
 
 ## Copy and paste, undo, the image view and saving
 

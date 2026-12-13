@@ -33,7 +33,8 @@ No script runs, so this works wherever the file is shown as an image.
 Every sheet of a document is drawn on a page of the same size, as pages are in a word processor:
 
 - **The page size** is set in the editor under File > Page setup…, as a width and a height in px,
-  and written as the root's `data-page`. The default, set when a document gets its second sheet,
+  or by Set page to selection, which ends the page at the selection's bottom-right corner. It is
+  written as the root's `data-page`. The default, set when a document gets its second sheet,
   is 800 × 450. GitHub's markdown column
   measured 814 to 915 px wide in a 1280 px window, and GitHub shrinks a wider image to fit, so 800
   is about the widest page that shows at its exact size. 450 is about half a window's height.

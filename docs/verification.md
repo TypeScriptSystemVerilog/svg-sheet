@@ -57,7 +57,7 @@ by the same browser. Firefox drew the Temperature image one pixel lower than its
 matches only with that offset. GitHub's page for the file showed the first sheet, Length, at
 320 × 150 with transparent padding, in Chrome and in WebKit.
 
-**`test.mjs`** passes all 239 of its checks:
+**`test.mjs`** passes all 241 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -167,6 +167,8 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   - Move sheet right and Delete sheet work, Ctrl+Z puts a deleted sheet back, and undoing every
     change gives back the file byte for byte;
   - File > Page setup… sets every sheet's page, and a file of several sheets can't fit to content;
+  - Page setup… > Set page to selection ends the page at the selection's bottom-right corner, 201 ×
+    67 px for A1:B3, and keeps a page's limits, 101 × 50 px for A1 alone, saying why;
   - Export CSV exports the sheet shown as `units-Weight.csv` for `units.sheet.svg`;
   - inserting a sheet into a file of one turns it into a file of two on 800 × 450 pages, which
     passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for

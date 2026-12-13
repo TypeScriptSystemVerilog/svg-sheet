@@ -987,6 +987,23 @@ console.log('# several sheets in Chrome');
     const sized = (await text()).split('\n');
     ok('File > Page setup… sets every sheet\'s page; a document with several sheets can\'t fit to content',
        !fit && sized[1].includes(' data-page="360x160" width="360" height="160" viewBox="31 21 360 160"') && sized.includes('<view id="Weight" viewBox="31 202 360 160"/>'), sized[1]);
+    // Columns A and B are 100 px wide and rows 22 px tall, and the picture starts at (31, 21).
+    await d.click('[data-sheet=Length]');
+    await d.drag('A1', 'B3');
+    await d.menu('File', 'Page setup…', 'Set page to selection');
+    const toSel = [(await text()).split('\n'), await status()];
+    await d.click('A1');
+    await d.menu('File', 'Page setup…', 'Set page to selection');
+    const small = [(await text()).split('\n')[1], await status()];
+    for (let i = 0; i < 2; i++) await d.ctrl('z');
+    await d.idle();
+    const unset = (await text()).split('\n')[1];
+    ok('Page setup… > Set page to selection ends every sheet\'s page at the selection\'s bottom-right corner: A1:B3 gives 201 x 67',
+       toSel[0][1].includes(' data-page="201x67" width="201" height="67" viewBox="31 21 201 67"') && toSel[0].includes('<view id="Weight" viewBox="31 109 201 67"/>') &&
+       toSel[1] === 'the page is 201 × 67 px', JSON.stringify([toSel[0][1], toSel[1]]));
+    ok('a page is at least 50 px tall, so A1 alone gives 101 x 50 and the status line says why; Ctrl+Z twice gives back the 360 x 160 page',
+       small[0].includes(' data-page="101x50" width="101" height="50"') && small[1] === 'the page is 101 × 50 px, since a page is 100 to 4000 px wide and 50 to 4000 px tall' &&
+       unset.includes(' data-page="360x160"'), JSON.stringify([small, unset]));
     await d.click('[data-sheet=Weight]');
     await d.menu('File', 'Export CSV');
     const csvFile = path.join(downloads, 'units-Weight.csv');

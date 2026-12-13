@@ -1306,7 +1306,17 @@
     b.textContent = 'Apply';
     b.addEventListener('click', apply);
     for (const x of [w, h]) x.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+    item(list, 'Set page to selection', pageToSelection);
     if (doc.sheets.length === 1) item(list, 'Fit to content', () => { if (doc.page) change(() => { doc.page = null; }); }, { ticked: () => !doc.page });
+  }
+  // A page starts where the picture does, at A1 or at the headings, so the selection sets where it
+  // ends: at the selection's bottom-right corner, within a page's limits.
+  function pageToSelection() {
+    const [x0, y0] = origin(doc), b = box(sel.r, sel.c, sel.r2, sel.c2), W = b.x + b.w - x0, H = b.y + b.h - y0;
+    const p = pageOf(W + 'x' + H), note = p.w === W && p.h === H ? '' : ', since a page is 100 to 4000 px wide and 50 to 4000 px tall';
+    const done = () => say(`the page is ${p.w} × ${p.h} px${note}`);
+    if (doc.page && doc.page.w === p.w && doc.page.h === p.h) return done();
+    change(() => { doc.page = p; }).then(done);
   }
   const MENUS = [
     ['File', l => {
