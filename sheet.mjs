@@ -14,7 +14,8 @@ const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
   check <name.sheet.svg>...    fail if a static value is stale, the file is not in canonical form,
                                a style could load something, or the engine is not a pinned release
   new <name.sheet.svg> [--title T] [--cols N] [--rows N]
-                               make an empty sheet with the latest engine
+                               make an empty sheet with the latest engine, 10 columns and 20 rows
+                               unless told otherwise
   upgrade <name.sheet.svg>...  replace the engine with the latest release, then recalc
   show <name.sheet.svg> [--inputs] [--sheet NAME]
                                print the values (or the inputs) as a grid
@@ -178,7 +179,7 @@ export async function upgrade(files) {
   await recalc(files);
 }
 
-export async function create(file, { title = '', cols = 8, rows = 20 } = {}) {
+export async function create(file, { title = '', cols = 10, rows = 20 } = {}) {
   if (fs.existsSync(file)) throw new Error(`${file} exists`);
   const r = release(latest()), esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const columns = Array.from({ length: cols }, (_, c) => `<svg class="ss-col" id="col-${String.fromCharCode(65 + c)}" width="80"/>`);
@@ -217,7 +218,7 @@ async function main() {
   if (cmd === 'recalc') await recalc(files);
   if (cmd === 'check') process.exitCode = (await check(files)) ? 1 : 0;
   if (cmd === 'upgrade') await upgrade(files);
-  if (cmd === 'new') await create(files[0], { title: opts.title, cols: +(opts.cols ?? 8), rows: +(opts.rows ?? 20) });
+  if (cmd === 'new') await create(files[0], { title: opts.title, cols: +(opts.cols ?? 10), rows: +(opts.rows ?? 20) });
   if (cmd === 'show') await show(files[0], !!opts.inputs, opts.sheet);
   if (cmd === 'csv') await csv(files[0], opts.sheet);
 }

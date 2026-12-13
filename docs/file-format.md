@@ -182,7 +182,7 @@ The editor always shows the headings and the grid ([editing](editing.md)).
 
 ## Pages
 
-A root's `data-page="800x450"` sets the size of the picture in px, whatever the size of the sheet:
+A root's `data-page="801x441"` sets the size of the picture in px, whatever the size of the sheet:
 
 - **The root** takes the page's `width` and `height`, and its `viewBox` frames the page from where
   the picture starts: A1's corner without headings, or the top left with them. Whatever runs past
@@ -190,7 +190,9 @@ A root's `data-page="800x450"` sets the size of the picture in px, whatever the 
 - **The background** covers only the part of the page the sheet uses. The rest is transparent, so a
   page larger than its sheet shows whatever the picture is placed on.
 - **A file of one sheet** has a page only once one is set (File > Page setup…). Without one, its
-  picture fits its sheet. A file of several sheets always has one, 800 × 450 unless set.
+  picture fits its sheet. A file of several sheets always has one. The default page holds 10
+  columns of the default width and 20 rows: 801 × 441 px without headings, 832 × 462 with them.
+  The examples each have a page the size of their sheet.
 - **A page** is 100 to 4000 px wide and 50 to 4000 px tall. `recalc` and `check` warn of a sheet
   larger than its page, whose picture is cut off; it isn't an error.
 
@@ -256,7 +258,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.7" data-sha256="62f3…92a9"><![CDATA[/*! svg-sheet engine 0.7 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.7" data-sha256="8dfa…d9ff"><![CDATA[/*! svg-sheet engine 0.7 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its

@@ -11,9 +11,10 @@ example's file under 0.6 differs from its file under 0.5 only in its root line, 
 line, which gains the rule for heavy borders, and its engine line, except that the loan schedule's
 line under its header is now heavy. Version 0.7, which adds pages and files of several sheets, was
 checked on 2026-12-12 with Chrome 158, Firefox 161, WebKit 27.2 (Playwright 1.66), librsvg 2.61.3
-and Node 24, where `test.mjs` passed every check below. Each example's file under 0.7 differs from
-its file under 0.6 only in its root line, its base style line, which gains the rule for pages, and
-its engine line.
+and Node 24, where `test.mjs` passed every check below. Under 0.7 each example has a page the size
+of its sheet, so its picture is the same size as under 0.6. Its file differs from its file under
+0.6 only in its root line, its base style line, which gains the rule for pages, its engine line,
+and the shapes behind its cells, which now name their size instead of `100%`.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -57,7 +58,7 @@ by the same browser. Firefox drew the Temperature image one pixel lower than its
 matches only with that offset. GitHub's page for the file showed the first sheet, Length, at
 320 × 150 with transparent padding, in Chrome and in WebKit.
 
-**`test.mjs`** passes all 241 of its checks:
+**`test.mjs`** passes all 243 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -71,7 +72,7 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   moves each to 0.7, changing only its root line, its base style line, its engine line and the lines of the cells
   whose text it cuts off. A 0.4, a 0.5 and a 0.6 sheet each recalculate with their own engine and
   pass `check`, and `upgrade` changes only their root line, base style line and engine line. The budget's
-  0.2, 0.3, 0.4, 0.5 and 0.6 forms upgrade to today's budget byte for byte.
+  0.2, 0.3, 0.4, 0.5 and 0.6 forms upgrade to today's budget, without its page, byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -134,7 +135,8 @@ matches only with that offset. GitHub's page for the file showed the first sheet
     then write to it again. A stand-in for the file picker recorded what was written, because the
     real picker needs a person.
 - **The image view in Chrome.** View > Image view ticks the budget's settings. Turning headings on
-  writes `data-headings="on"` and the full `viewBox`, and changes only the root line and the shapes
+  writes `data-headings="on"`, grows the budget's 585 × 265 page to 616 × 286 so that the picture
+  shows the whole sheet with its headings, and changes only the root line and the shapes
   behind the cells. Turning the grid off removes the grid lines from the file. The menu closes
   after each setting, as after any item; opened again, it ticks both. The editor still shows the
   headings and the grid. The result passes
@@ -170,8 +172,9 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   - Page setup… > Set page to selection ends the page at the selection's bottom-right corner, 201 ×
     67 px for A1:B3, and keeps a page's limits, 101 × 50 px for A1 alone, saying why;
   - Export CSV exports the sheet shown as `units-Weight.csv` for `units.sheet.svg`;
-  - inserting a sheet into a file of one turns it into a file of two on 800 × 450 pages, which
-    passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for
+  - with no page set, Page setup… shows the size of the picture, 585 × 265 for the budget;
+  - inserting a sheet into a file of one with no page turns it into a file of two on default
+    pages, 801 × 441, which passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for
     byte; renaming the only sheet writes it in the multi-sheet form, with its view.
 - **Line breaks.** A sheet holds two-line cells aligned left, right and centred, and a formula
   whose value has a blank line. `recalc` makes each row 15 px taller for each line break in its

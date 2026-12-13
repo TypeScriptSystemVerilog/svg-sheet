@@ -55,12 +55,15 @@
   // is written in its multi-sheet form: each sheet on a page of its own, with a view named after it.
 
   const ATTRS = [['class', 'cls'], ['style', 'style'], ['data-fmt', 'fmt'], ['data-align', 'align'], ['data-bg', 'bg'], ['data-border', 'border']];
-  const SHEET1 = 'Sheet1', NAME = /^[A-Za-z][A-Za-z0-9_-]{0,30}$/, DEFAULT_PAGE = { w: 800, h: 450 };
+  const SHEET1 = 'Sheet1', NAME = /^[A-Za-z][A-Za-z0-9_-]{0,30}$/;
   const multi = d => d.sheets.length > 1 || d.sheets[0].name !== SHEET1;
   // A page is 100 to 4000 px wide and 50 to 4000 px tall.
   const pageOf = s => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: Math.min(Math.max(+m[1], 100), 4000), h: Math.min(Math.max(+m[2], 50), 4000) } : null; };
   // Where the picture starts within a sheet: 1 px above and left of A1 without headings.
   const origin = d => d.headings ? [0, 0] : [GUTTER - 1, ROW - 1];
+  // The default page holds 10 columns of the default width and 20 rows: 801 x 441 px without
+  // headings, and 832 x 462 with them.
+  const defaultPage = d => { const [x0, y0] = origin(d); return { w: GUTTER + 10 * WIDTH - x0, h: ROW * 21 - y0 }; };
 
   function parseDoc(root) {
     const d = { title: '', desc: '', css: '', headings: root.getAttribute('data-headings') === 'on', grid: root.getAttribute('data-grid') !== 'off',
@@ -336,7 +339,7 @@
       styles();
       out.push(...drawSheet(d, sh, v, '', !!page));
     } else {
-      const page = d.page || DEFAULT_PAGE, slot = y0 + page.h;
+      const page = d.page || defaultPage(d), slot = y0 + page.h;
       out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-page="${page.w}x${page.h}"${flags} width="${page.w}" height="${page.h}" viewBox="${x0} ${y0} ${page.w} ${page.h}">`);
       top();
       d.sheets.forEach((sh, i) => blocks(sh, vals[i], sh.name));
@@ -387,7 +390,7 @@
   }
   // The sheets whose content is larger than the page, which the picture cuts off.
   function overflows(d, vals) {
-    const [x0, y0] = origin(d), page = d.page || (multi(d) ? DEFAULT_PAGE : null);
+    const [x0, y0] = origin(d), page = d.page || (multi(d) ? defaultPage(d) : null);
     if (!page) return [];
     return d.sheets.filter((sh, i) => { const g = extent(sh, vals[i]); return g.W - x0 > page.w || g.H - y0 > page.h; })
       .map(sh => `sheet ${sh.name} is larger than its ${page.w} x ${page.h} page, so its picture is cut off`);
@@ -768,7 +771,7 @@
 
   function layout() {
     // A margin of 4 keeps the whole fill handle on screen at the last row and column.
-    const g = geom(), page = doc.page || (multi(doc) ? DEFAULT_PAGE : null), [x0, y0] = origin(doc);
+    const g = geom(), page = doc.page || (multi(doc) ? defaultPage(doc) : null), [x0, y0] = origin(doc);
     const W = Math.max(g.W + 4, 480, menuOpen ? +menuFo.getAttribute('width') : 0, page ? x0 + page.w + 4 : 0);
     const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0, page ? y0 + page.h + 4 : 0);
     // The bar sits above the sheet, at negative y, so it grows upwards and the sheet keeps its
@@ -877,7 +880,7 @@
     if (editing) endEdit(true, 0, 0);
     const sh = { name: freeName(), rows: 20, widths: Array(8).fill(WIDTH), cells: {} }, at = doc.sheets.indexOf(model) + 1;
     sels.set(model, { ...sel });
-    return change(() => { doc.sheets.splice(at, 0, sh); if (!doc.page) doc.page = { ...DEFAULT_PAGE }; model = sh; sel = A1(); });
+    return change(() => { doc.sheets.splice(at, 0, sh); if (!doc.page) doc.page = defaultPage(doc); model = sh; sel = A1(); });
   }
   function deleteSheet() {
     if (doc.sheets.length < 2) return say('a document keeps at least one sheet');
@@ -1287,9 +1290,10 @@
     };
   }
   // Page setup: the size of every sheet's picture, in px. A document with one sheet can instead fit
-  // its picture to the sheet, as it does by default.
+  // its picture to the sheet, as it does by default, and the fields then show the picture's size.
   function pageSetup(list) {
-    const f = el('div', { class: 'pagef' }, list, XH), p = doc.page || DEFAULT_PAGE;
+    const f = el('div', { class: 'pagef' }, list, XH), g = geom(), [x0, y0] = origin(doc);
+    const p = doc.page || (doc.sheets.length === 1 ? pageOf((g.W - x0) + 'x' + (g.H - y0)) : defaultPage(doc));
     const num = (label, v) => {
       el('span', {}, f, XH).textContent = label;
       return el('input', { type: 'number', min: label === 'Width' ? 100 : 50, max: 4000, value: v, 'data-page': label.toLowerCase() }, f, XH);
@@ -1308,6 +1312,13 @@
     for (const x of [w, h]) x.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
     item(list, 'Set page to selection', pageToSelection);
     if (doc.sheets.length === 1) item(list, 'Fit to content', () => { if (doc.page) change(() => { doc.page = null; }); }, { ticked: () => !doc.page });
+  }
+  // The headings add a band above the sheet and one left of it, so turning them on or off grows or
+  // shrinks a page by as much, and the picture keeps showing the same cells.
+  function keepCells() {
+    if (!doc.page) return;
+    const s = doc.headings ? 1 : -1;
+    doc.page = pageOf((doc.page.w + s * (GUTTER - 1)) + 'x' + (doc.page.h + s * (ROW - 1)));
   }
   // A page starts where the picture does, at A1 or at the headings, so the selection sets where it
   // ends: at the selection's bottom-right corner, within a page's limits.
@@ -1346,7 +1357,7 @@
       item(l, 'Image view', null, { sub: m => {
         el('div', { class: 'cap' }, m, XH).textContent = 'How the saved file looks as a picture';
         for (const [name, k] of [['Show cell row/column headings', 'headings'], ['Show cell grid', 'grid']]) {
-          item(m, name, () => change(() => { doc[k] = !doc[k]; }), { ticked: () => doc[k], attrs: { 'data-opt': k } });
+          item(m, name, () => change(() => { doc[k] = !doc[k]; if (k === 'headings') keepCells(); }), { ticked: () => doc[k], attrs: { 'data-opt': k } });
         }
       } });
     }],

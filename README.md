@@ -111,6 +111,7 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [test-scores.sheet.svg](examples/test-scores.sheet.svg) | A row filled down and a column filled right, `AVERAGE`, `MAX` and `MIN`, a grade picked with a chain of `? :`, a range used as a JavaScript array (`.filter`, `.indexOf`, `.map`), and a text result that spills into empty cells. |
 | [formula-tour.sheet.svg](examples/formula-tour.sheet.svg) | One row per thing a formula can do: ranges, Excel-style functions, arrays, `Math`, `IF` and `? :`, template literals, string methods, rounding, powers, `$`, text that looks like a number, line breaks in text and in a formula's value, and each error value. Its picture shows the headings, so you can find the cells its formulas name. |
 | [conversions.sheet.svg](examples/conversions.sheet.svg) | Three sheets in one file, Length, Weight and Temperature, on pages of one size, 320 × 150. Each is shown below on its own, through its named view. |
+| [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 441. Download it to start a sheet of your own. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
 
@@ -139,8 +140,8 @@ view named after it, and an image's URL picks a sheet by its name after `#`:
 [![Weights in kilograms, pounds and ounces: 1 kg is 2.20 lb and 35.3 oz, up to 50 kg.](examples/conversions.sheet.svg#Weight)](examples/conversions.sheet.svg)
 [![Temperatures in Celsius, Fahrenheit and Kelvin, from -40 to 100 °C.](examples/conversions.sheet.svg#Temperature)](examples/conversions.sheet.svg)
 
-- **Every sheet of a file has the same page size,** set under File > Page setup… (800 × 450 px
-  unless you change it). Page setup… > Set page to selection ends the page at the selected range's
+- **Every sheet of a file has the same page size,** set under File > Page setup…. Unless you change
+  it, a page holds 10 columns of the default width and 20 rows, 801 × 441 px. Page setup… > Set page to selection ends the page at the selected range's
   bottom-right corner. In a markdown document the images want the same width anyway, to line up;
   a sheet shorter than the page shows transparent space below it. Put sheets of very different
   heights in different files.
@@ -189,7 +190,7 @@ Run these from the repository's folder.
 ```bash
 node sheet.mjs recalc budget.sheet.svg       # recompute every cell and rewrite the static values
 node sheet.mjs check budget.sheet.svg        # exit 1 if anything is stale or not allowed
-node sheet.mjs new budget.sheet.svg --title "Title" --cols 8 --rows 20
+node sheet.mjs new budget.sheet.svg --title "Title" --cols 10 --rows 20
 node sheet.mjs upgrade budget.sheet.svg      # replace the engine with the latest pinned release
 node sheet.mjs show budget.sheet.svg [--inputs] [--sheet NAME]   # print the values, or the inputs, as a grid
 node sheet.mjs csv budget.sheet.svg [--sheet NAME]          # print the values as shown, as CSV

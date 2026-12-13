@@ -35,6 +35,11 @@ const cli = (...args) => {
   const r = spawnSync(process.execPath, [path.join(HERE, 'sheet.mjs'), ...args], { encoding: 'utf8' });
   return { status: r.status, out: r.stdout + r.stderr, stdout: r.stdout };
 };
+// The budget without its page, its picture fitted to the sheet, as in files written before 0.7.
+const FITTED = path.join(tmp, 'fitted.sheet.svg');
+fs.copyFileSync(EXAMPLE, FITTED);
+edit(FITTED, / data-page="\d+x\d+"/, '');
+cli('recalc', FITTED);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // A sheet's text without its base style and its engine, whose code names every class the engine writes.
 // Inputs that need escaping in an attribute or in JSON, and what they give.
@@ -223,10 +228,12 @@ console.log('# command line');
   ok('the budget opens with a markdown table of its values under the column letters and beside the row numbers',
      t.includes('\n<metadata class="ss-table"><![CDATA[\n| | A | B | C | D | E |\n|---|---|---|---|---|---|\n| 1 | Home office budget | | | | |\n') &&
      t.includes('\n| 10 | Discount on orders over $1,000 | 10% | | -124.65 | |\n| 11 | Sales tax | 8.25% | | 92.55 | |\n| 12 | Total | | | 1,214.38 | |\n]]></metadata>\n'));
-  // A document with several sheets has a table and an inputs block for each, sheet by sheet.
+  // A document with several sheets has a table and an inputs block for each, sheet by sheet. An
+  // empty sheet, such as the blank example, has neither.
   ok('in every example the tables come straight after the title and description, each followed by its inputs block, then the styles',
      EXAMPLES.every(n => {
        const l = read(path.join(HERE, 'examples', n)).split('\n'), i = s => l.findIndex(x => x.startsWith(s));
+       if (!l.some(x => x.startsWith('<metadata'))) return n === 'blank.sheet.svg';
        const kinds = l.slice(i('<desc>') + 1, i('<style class="ss-base">')).filter(x => x.startsWith('<metadata')).map(x => /class="ss-(table|inputs)"(?: data-name="([^"]*)")?/.exec(x).slice(1).join(':'));
        const names = [...new Set(kinds.map(k => k.split(':')[1]))];
        return l[i('<desc>') + 1].startsWith('<metadata class="ss-table"') && kinds.join() === names.flatMap(nm => [`table:${nm}`, `inputs:${nm}`]).join();
@@ -276,7 +283,7 @@ console.log('# command line');
   for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
-    const f = copy(`v${v}.svg`), cuts = v === '0.2' || v === '0.3';
+    const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
     fs.writeFileSync(f, read(f).split('\n').map(l => l.startsWith('<script') ? line : l).join('\n'));
     let r = cli('recalc', f);
     const was = read(f);
@@ -285,8 +292,8 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget byte for byte, and changes only the root line, the base style line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
-       r.status === 0 && read(f) === read(EXAMPLE) && diff.length === 6, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line, the base style line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
+       r.status === 0 && read(f) === read(FITTED) && diff.length === 6, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
 }
 
@@ -742,7 +749,7 @@ console.log('# editing in Chrome');
       ok('Download a copy saves what the engine writes, and it passes check', s === await page.eval('SvgSheet.text()') && r.status === 0, r.out);
       // The paste reached two new columns, so the table's every row gains two cells.
       ok(`its diff touches only cell lines, the table, and the lines that size the sheet (${ids.filter(x => /^[A-Z]+\d+$/.test(x)).length} cells)`,
-         ids.every(x => /^[A-Z]+\d+$/.test(x) || /^not a cell: (<svg xmlns|<path class="ss-line"|<text class="ss-hd"|<svg class="ss-col"|\|)/.test(x)), ids.join('\n'));
+         ids.every(x => /^[A-Z]+\d+$/.test(x) || /^not a cell: (<svg xmlns|<rect class="ss-bg"|<path class="ss-line"|<text class="ss-hd"|<svg class="ss-col"|\|)/.test(x)), ids.join('\n'));
     } else ok('Download a copy saves the file', false, fs.readdirSync(downloads).join(', '));
 
     // The real picker needs a person; this stands in for it with a handle that records what is written.
@@ -785,8 +792,8 @@ console.log('# image view in Chrome');
     ok('View > Image view ticks the budget\'s settings: headings off, grid on', await boxes() === 'headings=false,grid=true', await boxes());
     ok('the editor shows the headings and the grid although the picture has no headings', await shown() === '2,1', await shown());
     await d.menu('View', 'Image view', 'Show cell row/column headings');
-    ok('Show cell row/column headings writes data-headings="on" and shows the whole sheet, letters and numbers included',
-       /data-headings="on" width="616" height="286" viewBox="0 0 616 286"/.test(await rootLine()), await rootLine());
+    ok('Show cell row/column headings writes data-headings="on" and grows the page by the heading bands, so the picture shows the whole sheet, letters and numbers included',
+       / data-page="616x286" data-headings="on" width="616" height="286" viewBox="0 0 616 286"/.test(await rootLine()), await rootLine());
     const withHeads = await page.eval('SvgSheet.text()');
     const diff = changed(original, withHeads);
     ok('turning headings on changes only the root line and the shapes behind the cells (2 lines out, 4 in, two of them the heading bands)',
@@ -904,7 +911,7 @@ console.log('# several sheets');
   ok('check passes it with the same warnings: content past the page is cut off in the picture, not an error', r.status === 0 && r.out.includes('warning: sheet Length'), r.out);
   // One sheet with a page of its own, larger than the budget.
   const g = copy('paged.svg');
-  edit(g, /data-rows="12"/, 'data-rows="12" data-page="700x300"');
+  edit(g, /data-page="585x265"/, 'data-page="700x300"');
   r = cli('recalc', g);
   const pt = read(g), pr = pt.split('\n')[1];
   ok('one sheet with a page: the root takes the page\'s size, and the background covers only the part the sheet uses, the rest transparent',
@@ -1009,15 +1016,19 @@ console.log('# several sheets in Chrome');
     const csvFile = path.join(downloads, 'units-Weight.csv');
     ok('Export CSV exports the sheet shown, named after the file and the sheet: units.sheet.svg gives units-Weight.csv',
        await waitFile(csvFile) && read(csvFile).startsWith('Kilograms,Pounds,Ounces\r\n1,2.20,35.3\r\n'), fs.readdirSync(downloads).join(', '));
-    // A file with one sheet becomes a document of several when a sheet is added, and goes back.
-    const g = copy('one.sheet.svg'), one = read(g);
+    // A file with one sheet and no page becomes a document of several when a sheet is added, and goes back.
+    const g = copy('one.sheet.svg', tmp, FITTED), one = read(g);
     await page.goto('file://' + g);
     await page.eval('SvgSheet.ready.then(() => 1)');
+    await d.menu('File', 'Page setup…');
+    const fields = await page.eval(`[...document.querySelectorAll('[data-page]')].map(i => i.value).join(' x ')`);
+    await d.key('Escape');
+    ok('with no page set, Page setup… shows the size of the picture, which fits the sheet: 585 x 265 for the budget', fields === '585 x 265', fields);
     await d.menu('Sheet', 'Insert sheet');
     const two = await text(), twoFile = path.join(tmp, 'two.sheet.svg');
     fs.writeFileSync(twoFile, two);
-    ok('inserting a sheet into a file with one turns it into a document of two, Sheet1 and Sheet2, on 800 x 450 pages, which passes check',
-       two.split('\n')[1].includes(' data-page="800x450" width="800" height="450" viewBox="31 21 800 450"') && two.includes('<view id="Sheet1"') &&
+    ok('inserting a sheet into a file with one turns it into a document of two, Sheet1 and Sheet2, on default pages of 10 columns and 20 rows, 801 x 441, which passes check',
+       two.split('\n')[1].includes(' data-page="801x441" width="801" height="441" viewBox="31 21 801 441"') && two.includes('<view id="Sheet1"') &&
        two.includes('<view id="Sheet2"') && two.includes('<text id="Sheet1.A1"') && cli('check', twoFile).status === 0, two.split('\n')[1]);
     await d.menu('Sheet', 'Delete sheet');
     const back = await text();
@@ -1025,14 +1036,14 @@ console.log('# several sheets in Chrome');
     await d.click('menu:Fit to content');
     await d.idle();
     ok('deleting it leaves one sheet on its page, and Page setup… > Fit to content gives back the file byte for byte',
-       back.split('\n')[1].includes(' data-rows="12" data-page="800x450" width="800" height="450"') && !sheetPart(back).includes('<view') && await text() === one, back.split('\n')[1]);
+       back.split('\n')[1].includes(' data-rows="12" data-page="801x441" width="801" height="441"') && !sheetPart(back).includes('<view') && await text() === one, back.split('\n')[1]);
     await d.dblclick('[data-sheet=Sheet1]');
     await d.type('Budget');
     await d.enter();
     await d.idle();
     const named = await text();
     ok('renaming the only sheet writes it in the multi-sheet form, with its view, since the name is what an image\'s URL picks',
-       named.includes('<view id="Budget" viewBox="31 21 800 450"/>') && named.includes('<svg class="ss-sheet" data-name="Budget"') && named.includes('<text id="Budget.A1"'), named.split('\n')[1]);
+       named.includes('<view id="Budget" viewBox="31 21 801 441"/>') && named.includes('<svg class="ss-sheet" data-name="Budget"') && named.includes('<text id="Budget.A1"'), named.split('\n')[1]);
   } finally {
     await browser.close();
   }

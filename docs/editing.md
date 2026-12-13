@@ -111,7 +111,8 @@ formula sees only the cells of its own sheet.
 
 - **A click on a tab** shows that sheet. Each sheet keeps its selection while another is shown.
 - **+ or Sheet > Insert sheet** adds a sheet after the one shown, named Sheet1, Sheet2 and so on,
-  and shows it. A file's second sheet gives it a page of 800 × 450 if it had none.
+  and shows it. A file's second sheet gives it the default page if it had none: 10 columns of the
+  default width and 20 rows, 801 × 441 px.
 - **A double click on a tab, or Sheet > Rename sheet…,** turns the tab into a box for its name.
   Enter keeps the new name and Escape drops it. A name is a letter, then up to 30 letters, digits,
   `-` or `_`, and no two sheets share one; the status line says why a name is refused. The name is
@@ -129,7 +130,8 @@ setup… sets its width and height in px, from 100 × 50 to 4000 × 4000; Apply 
 Page setup… > Set page to selection sizes the page to end at the selection's bottom-right corner.
 A page always starts where the picture does, at A1 or at the headings, so select from A1 to the
 last cell the picture should show. A file of one sheet can instead fit its picture to the sheet,
-as it does by default: Page setup… > Fit to content.
+as it does by default: Page setup… > Fit to content. Its Width and Height then show the picture's
+size.
 
 ## Copy and paste, undo, the image view and saving
 
@@ -145,7 +147,8 @@ the browser may ask you first; Firefox shows a small Paste button to click.
 a document, through `<img>`, or in a converter ([the file format](file-format.md)).
 
 - **Show cell row/column headings** shows the column letters and row numbers. It is off in a new
-  sheet.
+  sheet. On a file with a page, it grows the page by the heading bands, 31 px across and 21 px
+  down, so that the picture shows the same cells; turning it off shrinks the page again.
 - **Show cell grid** shows the lines between cells. It is on in a new sheet.
 
 While you edit, the headings and the grid always show, because selecting and resizing need them.
