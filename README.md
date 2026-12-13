@@ -9,7 +9,8 @@ and across, set fonts, colours, number formats and borders, copy and paste with 
 export CSV. A file can also hold several sheets, as tabs, and charts drawn from them, each a sheet
 of its own, and a markdown document can show each as its own image. A long sheet spans several
 pages, which a markdown document shows as a stack of images
-([Embedding in markdown](#embedding-in-markdown)).
+([Embedding in markdown](#embedding-in-markdown)). A file can also carry the script that makes its
+sheets, its builder, and then knows whether its sheets still match it ([builders](docs/builders.md)).
 Formulas are plain JavaScript expressions. Read as text, the file opens with a markdown table of
 the values as shown and then the formulas, so a person or an AI agent can read the sheet without the
 markup that draws it. The file keeps one cell per line, so a diff shows the cells that changed, and
@@ -27,7 +28,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.11. It is young: the file format may still change between versions, but every
+This is version 0.12. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 
@@ -118,6 +119,7 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [stopping-distance.sheet.svg](examples/stopping-distance.sheet.svg) | Curves made by formulas from two inputs, a reaction time and a deceleration, and a scatter chart of them with lines, on a sheet of its own. Its chart block was written by hand without saying how the series run or which cells are labels; `recalc` worked those out and wrote them in. |
 | [savings-plan.sheet.svg](examples/savings-plan.sheet.svg) | A sheet that spans three pages: Plan lists 48 months of deposits, interest and balance, from inputs on a second sheet, Summary. A note on two lines makes one row taller, so the last row on page 2 grows to fill the page. [savings-plan.md](examples/savings-plan.md) is a markdown document that shows Summary as one image and Plan as a stack of its three pages. |
 | [grouped-expenses.sheet.svg](examples/grouped-expenses.sheet.svg) | Expenses under bold group labels, over three pages. Each label row is marked to keep with the row below it, so no page ends on a label: Food moves to page 2, and Leisure with its sub-label Travel to page 3. [Keep with next](docs/keep-with-next.md) shows it as a stack. |
+| [pantry-stock.sheet.svg](examples/pantry-stock.sheet.svg) | A file with a builder: a script in the file makes a sheet for each shelf of a pantry, Baking, Tins and Spices, and a Summary whose formulas name each shelf's total, as `=Baking.D7`. A fifth sheet, Notes, is made by hand, and the builder leaves it alone. Edit a count by hand and the sheet is marked out of sync with its builder. |
 | [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 440. Download it to start a sheet of your own. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
@@ -225,6 +227,8 @@ Run these from the repository's folder.
 node sheet.mjs recalc budget.sheet.svg       # recompute every cell and rewrite the static values
 node sheet.mjs check budget.sheet.svg        # exit 1 if anything is stale or not allowed
 node sheet.mjs new budget.sheet.svg --title "Title" --cols 10 --rows 20
+node sheet.mjs new stock.sheet.svg --builder stock.js   # a file from a builder, which it keeps
+node sheet.mjs build stock.sheet.svg         # run the file's builder and rebuild its sheets
 node sheet.mjs upgrade budget.sheet.svg      # replace the engine with the latest pinned release
 node sheet.mjs show budget.sheet.svg [--inputs] [--sheet NAME]   # print the values, or the inputs, as a grid
 node sheet.mjs csv budget.sheet.svg [--sheet NAME]          # print the values as shown, as CSV
@@ -268,7 +272,7 @@ explains what opening a sheet can do.
 [docs/](docs/README.md) holds the detail: [the file format](docs/file-format.md),
 [formulas](docs/formulas.md), [editing in a browser](docs/editing.md),
 [how formulas run](docs/security.md), [documents with several sheets](docs/multi-sheet-documents.md),
-[chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md), [keep with next](docs/keep-with-next.md),
+[chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md), [keep with next](docs/keep-with-next.md), [builders](docs/builders.md),
 [what was verified](docs/verification.md) and [open items](docs/open-items.md).
 
 ## License

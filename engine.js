@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.11 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.12 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.11';
+  const VERSION = '0.12';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, TABS = 26, LIMIT_MS = 3000;
@@ -61,7 +61,8 @@
   // chart: its settings as read from its chart block ({type, data, series, ...}, all text).
   // A document with one sheet named Sheet1, on one page, is written as one sheet always was. Any
   // other document is written in its multi-sheet form: each sheet on pages of its own, with a view
-  // for each page, named after the sheet.
+  // for each page, named after the sheet. builder is the code of the document's builder, or null;
+  // a sheet its builder makes has built, in-sync or diverged (the builders section).
 
   // data-keep="next" on a row's cell in column A keeps the row on the same page as the row below it.
   const ATTRS = [['class', 'cls'], ['style', 'style'], ['data-fmt', 'fmt'], ['data-align', 'align'], ['data-bg', 'bg'], ['data-border', 'border'], ['data-keep', 'keep']];
@@ -87,7 +88,7 @@
   // How many pages a sheet spans: 1 to MAX_PAGES.
   const MAX_PAGES = 999;
   const pagesOf = sh => Math.min(Math.max(Math.floor(+sh.pages) || 1, 1), MAX_PAGES);
-  const multi = d => d.sheets.length > 1 || d.sheets[0].name !== SHEET1 || !!d.sheets[0].chart || pagesOf(d.sheets[0]) > 1;
+  const multi = d => d.sheets.length > 1 || d.sheets[0].name !== SHEET1 || !!d.sheets[0].chart || pagesOf(d.sheets[0]) > 1 || !!d.builder;
   // A page is 100 to 4000 px wide and 50 to 4000 px tall.
   const pageOf = s => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: Math.min(Math.max(+m[1], 100), 4000), h: Math.min(Math.max(+m[2], 50), 4000) } : null; };
   // Where the picture starts within a sheet: 1 px above and left of A1 without headings.
@@ -105,7 +106,9 @@
 
   function parseDoc(root) {
     const d = { title: '', desc: '', css: '', headings: root.getAttribute('data-headings') === 'on', grid: root.getAttribute('data-grid') !== 'off',
-      page: pageOf(root.getAttribute('data-page')), sheets: [] };
+      page: pageOf(root.getAttribute('data-page')), sheets: [], builder: null };
+    const b = root.querySelector('metadata.ss-builder');
+    if (b) d.builder = b.textContent.replace(/\r\n?/g, '\n').replace(/^\n/, '').replace(/\n$/, '') || null;
     for (const el of root.children) {
       if (el.localName === 'title') d.title = el.textContent;
       else if (el.localName === 'desc') d.desc = el.textContent;
@@ -129,8 +132,9 @@
     for (const el of drawn) {
       const name = el.getAttribute('data-name') || '', n = pagesOf({ pages: el.getAttribute('data-pages') });
       if (!NAME.test(name) || d.sheets.some(x => x.name === name)) continue;
-      const sh = charts[name] ? chartSheet(name) : readSheet(el, name, name + '.', inputsOf(name), 0);
+      const sh = charts[name] ? chartSheet(name) : readSheet(el, name, name + '.', inputsOf(name), 0), built = el.getAttribute('data-built');
       if (n > 1) sh.pages = n;
+      if (built) sh.built = built === 'diverged' ? built : 'in-sync';
       d.sheets.push(sh);
     }
     // Version 0.1 inset each column's <svg> by PAD on both sides.
@@ -454,14 +458,17 @@
       out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-page="${page.w}x${page.h}"${flags} width="${page.w}" height="${page.h}" viewBox="${x0} ${y0} ${page.w} ${page.h}">`);
       top();
       d.sheets.forEach((sh, i) => blocks(sh, vals[i], sh.name));
+      if (d.builder) out.push('<metadata class="ss-builder"><![CDATA[', d.builder.split(']]' + '>').join(']]]]' + '><![CDATA[>'), ']]' + '></metadata>');
       styles();
       // Each sheet takes y0 above its first page and then its pages, so that its own drawing starts at 0.
       d.sheets.reduce((y, sh) => { at.push(y); return y + y0 + pagesOf(sh) * page.h; }, 0);
       d.sheets.forEach((sh, i) => { for (let k = 1; k <= pagesOf(sh); k++) out.push(`<view id="${sh.name}${k > 1 ? '.' + k : ''}" viewBox="${x0} ${at[i] + y0 + (k - 1) * page.h} ${page.w} ${page.h}"/>`); });
       d.sheets.forEach((sh, i) => {
         const n = pagesOf(sh), kind = sh.chart ? ` data-chart="${esc(sh.chart.type)}"` : ` data-rows="${laidOut(d, sh, vals[i]).rows}"`;
-        out.push(`<svg class="ss-sheet" data-name="${sh.name}"${kind}${n > 1 ? ` data-pages="${n}"` : ''}${at[i] ? ` y="${at[i]}"` : ''} width="${x0 + page.w}" height="${y0 + n * page.h}">`);
-        out.push(...(sh.chart ? drawChart(d, vals, i, sh.name + '.') : drawSheet(d, sh, vals[i], sh.name + '.', true)), '</svg>');
+        out.push(`<svg class="ss-sheet" data-name="${sh.name}"${kind}${n > 1 ? ` data-pages="${n}"` : ''}${sh.built ? ` data-built="${sh.built}"` : ''}${at[i] ? ` y="${at[i]}"` : ''} width="${x0 + page.w}" height="${y0 + n * page.h}">`);
+        out.push(...(sh.chart ? drawChart(d, vals, i, sh.name + '.') : drawSheet(d, sh, vals[i], sh.name + '.', true)));
+        if (sh.built === 'diverged') for (let k = 0; k < n; k++) out.push(driftNotice(x0 + page.w, y0 + k * page.h));
+        out.push('</svg>');
       });
     }
     if (engineLine) out.push(engineLine);
@@ -853,6 +860,139 @@
     return out;
   }
 
+  // ---- builders ---------------------------------------------------------------------------------
+  // A file may hold a builder: JavaScript in its ss-builder block, the body of a function of lib, which
+  // returns the sheets it makes as data, {page, sheets}, with what recalc reads from a file and
+  // nothing more. It runs in the formula sandbox, twice, and must give the same result both times.
+  // The sheets it returns are built; every other sheet is made by hand and left alone. Each time the
+  // engine writes the file, it compares each built sheet with what the builder makes, as it would
+  // write them both, values aside, and marks it in-sync or diverged. Each page of a diverged sheet
+  // carries a notice, drawn over the cells so that it moves nothing.
+
+  const BUILT_SHEET = ['name', 'widths', 'rows', 'pages', 'cells', 'chart'], BUILT_CELL = ['input', ...ATTRS.map(([, k]) => k)];
+  // The builder's result as the engine's model, {page, sheets}, or {why} when it isn't one.
+  function builtModel(out) {
+    if (!out || typeof out !== 'object' || !Array.isArray(out.sheets)) return { why: 'a builder returns { sheets: [...] }' };
+    const extra = Object.keys(out).find(k => k !== 'page' && k !== 'sheets');
+    if (extra) return { why: `a builder's result has sheets and page, and no ${extra}` };
+    const page = out.page === undefined ? null : pageOf(String(out.page));
+    if (out.page !== undefined && (!page || page.w + 'x' + page.h !== String(out.page))) return { why: `${out.page} is not a page: a page is written as 801x440, from 100 to 4000 px each way` };
+    const sheets = [];
+    for (const s of out.sheets) {
+      if (!s || typeof s !== 'object' || !NAME.test(String(s.name))) return { why: `a sheet's name is a letter, then up to 30 letters, digits, - or _, not ${s && s.name}` };
+      const bad = Object.keys(s).find(k => !BUILT_SHEET.includes(k));
+      if (bad) return { why: `sheet ${s.name} has no ${bad}` };
+      if (sheets.some(x => x.name === s.name)) return { why: `two sheets are named ${s.name}` };
+      const sh = { name: s.name, rows: Math.max(0, Math.floor(+s.rows) || 0), widths: [], cells: {} };
+      if (pagesOf(s) > 1) sh.pages = pagesOf(s);
+      for (const [col, w] of Object.entries(s.widths || {})) {
+        if (!/^[A-Z]{1,2}$/.test(col) || !(+w > 0)) return { why: `sheet ${s.name}: column ${col} can't be ${w} px wide` };
+        sh.widths[colIndex(col)] = Math.round(+w);
+      }
+      if (s.chart !== undefined) {
+        sh.chart = readChart(Object.entries(s.chart || {}).map(([k, v]) => k + ' ' + v).join('\n'));
+        sh.rows = 0;
+        sh.widths = [];
+      }
+      for (const [id, x] of Object.entries(s.chart !== undefined ? {} : s.cells || {})) {
+        if (!CELL.test(id)) return { why: `sheet ${s.name}: ${id} is not a cell` };
+        const v = x !== null && typeof x === 'object' ? x : { input: x }, badc = Object.keys(v).find(k => !BUILT_CELL.includes(k));
+        if (badc) return { why: `sheet ${s.name}, cell ${id}, has no ${badc}` };
+        // As the reader takes them from a file.
+        const c = { input: v.input === undefined || v.input === null ? '' : String(v.input) };
+        for (const [, k] of ATTRS) if (v[k] !== undefined && v[k] !== null && v[k] !== '') c[k] = String(v[k]);
+        if (c.bg !== undefined) c.bg = COLOR.test(c.bg.toLowerCase()) ? c.bg.toLowerCase() : undefined;
+        if (c.border !== undefined) c.border = sides(c.border);
+        if (c.keep !== undefined) c.keep = c.keep === 'next' && where(id).c === 0 ? 'next' : undefined;
+        if (c.input || ATTRS.some(([, k]) => c[k] !== undefined)) sh.cells[id] = c;
+      }
+      sheets.push(sh);
+    }
+    return { page, sheets };
+  }
+  // A sheet as it is compared with what its builder makes: what recalc reads from it, values aside.
+  const held = c => c.input || ATTRS.some(([, k]) => c[k] !== undefined);
+  function shape(sh) {
+    if (sh.chart) return JSON.stringify(['chart', pagesOf(sh), chartBlock(sh)]);
+    const g = extent(sh), ids = sortedIds(sh).filter(id => held(sh.cells[id]));
+    return JSON.stringify([g.rows, g.widths, pagesOf(sh), ids.map(id => [id, sh.cells[id].input || '', ...ATTRS.map(([, k]) => sh.cells[id][k] ?? null)])]);
+  }
+  // What the builder makes of sheet name, with a chart's settings filled in as the engine fills them,
+  // from the values its data has now; or null when it makes no such sheet.
+  function wanted(d, vals, made, name) {
+    const m = made.sheets.find(x => x.name === name);
+    if (!m) return null;
+    const w = JSON.parse(JSON.stringify(m));
+    if (w.chart) {
+      const i = d.sheets.findIndex(x => x.name === name);
+      settle({ ...d, sheets: i < 0 ? [...d.sheets, w] : d.sheets.map((x, j) => j === i ? w : x) }, i < 0 ? [...vals, {}] : vals);
+    }
+    return w;
+  }
+  // What differs between a built sheet and what its builder makes, as lines for people.
+  function differences(sh, w, pageOff, max = 8) {
+    const out = [], q = s => JSON.stringify(s);
+    if (pageOff) out.push(`the page: the builder makes ${pageOff}`);
+    if (!w) return [...out, 'the builder no longer makes it'];
+    if (!!sh.chart !== !!w.chart) return [...out, w.chart ? 'the builder makes a chart' : 'the builder makes a sheet of cells'];
+    if (pagesOf(sh) !== pagesOf(w)) out.push(`pages: the builder makes ${pagesOf(w)}, the sheet has ${pagesOf(sh)}`);
+    if (sh.chart) {
+      for (const k of CHART_KEYS) if ((sh.chart[k] || '') !== (w.chart[k] || '')) out.push(`${k}: the builder makes ${q(w.chart[k] || '')}, the chart has ${q(sh.chart[k] || '')}`);
+    } else {
+      const g = extent(sh), h = extent(w);
+      if (g.rows !== h.rows) out.push(`rows: the builder makes ${h.rows}, the sheet has ${g.rows}`);
+      if (q(g.widths) !== q(h.widths)) out.push('the column widths');
+      const ids = [...new Set([...Object.keys(sh.cells), ...Object.keys(w.cells)])].sort((a, b) => { const p = where(a), r = where(b); return p.c - r.c || p.r - r.r; });
+      for (const id of ids) {
+        const a = sh.cells[id] || { input: '' }, b = w.cells[id] || { input: '' };
+        if ((a.input || '') !== (b.input || '')) out.push(`${id}: the builder makes ${q(b.input || '')}, the sheet holds ${q(a.input || '')}`);
+        else if (ATTRS.some(([, k]) => (a[k] ?? null) !== (b[k] ?? null))) out.push(`${id}: its formatting`);
+      }
+    }
+    return out.length > max ? [...out.slice(0, max), `and ${out.length - max} more`] : out;
+  }
+  // Marks each built sheet in-sync or diverged against what the builder made, and returns what
+  // differs: {sheets: {name: lines}, missing: [names of sheets the builder makes that d lacks]}.
+  function markBuilt(d, vals, made) {
+    const pageOff = made.page && !(d.page && d.page.w === made.page.w && d.page.h === made.page.h) ? made.page.w + ' x ' + made.page.h : '', drift = { sheets: {}, missing: [] };
+    d.sheets.forEach(sh => {
+      const w = wanted(d, vals, made, sh.name);
+      if (!w && !sh.built) return;
+      sh.built = !pageOff && w && shape(sh) === shape(w) ? 'in-sync' : 'diverged';
+      if (sh.built === 'diverged') drift.sheets[sh.name] = differences(sh, w, pageOff);
+    });
+    drift.missing = made.sheets.map(m => m.name).filter(name => !d.sheets.some(sh => sh.name === name));
+    return drift;
+  }
+  // Puts what the builder made into the document: each sheet it makes replaces the sheet of that name,
+  // in its place, or goes after the others. Rebuilding them all also takes the builder's page, and
+  // removes a built sheet it no longer makes, and the empty Sheet1 a file of only a builder starts
+  // with. only names the one sheet to rebuild. Returns the names of the sheets removed.
+  function applyBuild(d, made, only) {
+    const removed = [], first = !d.sheets.some(sh => sh.built);
+    if (!only) {
+      if (made.page) d.page = { ...made.page };
+      for (let i = d.sheets.length - 1; i >= 0; i--) {
+        const sh = d.sheets[i], mine = made.sheets.some(m => m.name === sh.name);
+        if (!mine && (sh.built || first && sh.name === SHEET1 && !sh.chart && !Object.keys(sh.cells).length)) removed.unshift(...d.sheets.splice(i, 1).map(x => x.name));
+      }
+    }
+    for (const m of made.sheets) {
+      if (only && m.name !== only) continue;
+      const sh = { ...JSON.parse(JSON.stringify(m)), built: 'in-sync' }, i = d.sheets.findIndex(x => x.name === m.name);
+      if (i < 0) d.sheets.push(sh); else d.sheets[i] = sh;
+    }
+    return removed;
+  }
+  // The notice on a page of a diverged sheet, at its top right corner, whose right edge is at x and
+  // top at y.
+  const DRIFT = 'Out of sync with its builder';
+  function driftNotice(x, y) {
+    const w = Math.round(tw(DRIFT, 11) * 1.1) + 12;
+    return `<g class="ss-drift"><rect x="${x - w - 4.5}" y="${y + 4.5}" width="${w}" height="18" rx="3" fill="#fff" fill-opacity="0.92" stroke="#cf222e"/>` +
+      `<text x="${x - w + 1.5}" y="${y + 17.5}" style="fill:#cf222e;font-size:11px;font-weight:bold">${DRIFT}</text></g>`;
+  }
+
   // ---- the sandbox ------------------------------------------------------------------------------
   // Formulas run in a worker, started by a sandboxed iframe (opaque origin) whose policy forbids
   // every fetch, so a formula cannot reach the network, the page or the file system. The worker is
@@ -909,7 +1049,20 @@
     // Each sheet is {name, named, chart, inputs}: named says whether formulas can name it, as in
     // Costs.B4, and chart that it is a chart sheet.
     // Every sheet is calculated in the one job, so a formula on one sheet can use another's cells.
+    // A job that is {builder, version} runs a file's builder instead: the body of a function of lib.
+    // An error's line is its line in the builder, from the stack of the function Chrome made of it,
+    // whose first two lines are its own.
     onmessage = e => {
+      if (!Array.isArray(e.data)) {
+        const lib = Object.freeze({ version: e.data.version, colName, colIndex, cellId: (r, c) => colName(c) + r });
+        let r;
+        try { r = { out: new Function('lib', e.data.builder)(lib) }; } catch (x) {
+          const m = /<anonymous>:(\d+):\d+/.exec(x && x.stack || '');
+          r = { error: x && x.message ? x.name + ': ' + x.message : String(x), line: m ? m[1] - 2 : 0 };
+        }
+        try { postMessage(r); } catch (x) { postMessage({ error: 'it returned something that is not plain data: ' + x.message, line: 0 }); }
+        return;
+      }
       const sheets = e.data, each = () => sheets.map(() => Object.create(null));
       const vals = each(), state = each(), compiled = each(), named = Object.create(null);
       const result = v => {
@@ -994,19 +1147,20 @@
     });
     container.appendChild(frame);
     const src = `(${workerMain})()`;
+    const post = (payload) => new Promise(ok => {
+      waiting.set(++n, ok);
+      frame.contentWindow.postMessage({ id: n, src, sheets: payload, limit: LIMIT_MS }, '*');
+    });
     // Recalculate every cell of a document's sheets, all in one job, since a formula can use another
     // sheet's cells; resolves to {id: value} for each sheet.
-    return async sheets => {
+    const run = async sheets => {
       await ready;
       const job = sheets.map(sh => {
         const inputs = {};
         for (const [id, c] of Object.entries(sh.cells)) if (c.input) inputs[id] = c.input;
         return { name: sh.name, named: namable(sh.name), chart: !!sh.chart, inputs };
       });
-      const r = await new Promise(ok => {
-        waiting.set(++n, ok);
-        frame.contentWindow.postMessage({ id: n, src, sheets: job, limit: LIMIT_MS }, '*');
-      });
+      const r = await post(job);
       return job.map(({ inputs }, i) => {
         const vals = {};
         for (const [id, s] of Object.entries(inputs)) {
@@ -1015,6 +1169,24 @@
         return vals;
       });
     };
+    // Run a builder once: resolves to {out} or {error, line}.
+    run.build = async code => {
+      await ready;
+      const r = await post({ builder: code, version: VERSION });
+      return r.timeout ? { error: `it ran longer than ${LIMIT_MS / 1000} s`, line: 0 } : r.vals;
+    };
+    return run;
+  }
+  // Runs a document's builder twice and gives its sheets as the model has them; throws an Error whose
+  // message starts "builder:N:", N being the line in the builder where it went wrong, or 0.
+  async function runBuilder(calc, code) {
+    const a = await calc.build(code);
+    if (a.error) throw new Error(`builder:${a.line || 0}: ${a.error}`);
+    const b = await calc.build(code);
+    if (b.error || JSON.stringify(a.out) !== JSON.stringify(b.out)) throw new Error('builder:0: it gave a different result each time it ran; a builder may not use the clock or random numbers');
+    const made = builtModel(a.out);
+    if (made.why) throw new Error(`builder:0: ${made.why}`);
+    return made;
   }
 
   const api = { version: VERSION, parse, serialize, table, display, moveRefs, shiftRefs, renameRefs };
@@ -1025,23 +1197,48 @@
   if (document.documentElement.localName !== 'svg') {
     let calc = null;
     // Errors name their cell, and in the multi-sheet form its sheet too, as in Costs.B4.
+    const errorsOf = (d, vals) => [...d.sheets.flatMap((sh, i) => Object.keys(vals[i]).filter(id => vals[i][id] && typeof vals[i][id] === 'object')
+      .map(id => [(multi(d) ? sh.name + '.' : '') + id, vals[i][id].e])), ...chartErrors(d, vals)];
     const recalc = async text => {
       calc = calc || sandbox(document.body);
       const d = parse(text), vals = await calc(d.sheets);
       settle(d, vals);
-      const errors = [...d.sheets.flatMap((sh, i) => Object.keys(vals[i]).filter(id => vals[i][id] && typeof vals[i][id] === 'object')
-        .map(id => [(multi(d) ? sh.name + '.' : '') + id, vals[i][id].e])), ...chartErrors(d, vals)];
-      return { d, vals, errors };
+      return { d, vals, errors: errorsOf(d, vals) };
     };
+    // The builder's sheets. Its error names a line of the file: line N of the builder is N lines
+    // below the line its block starts on.
+    const build = async (d, text) => {
+      try { return await runBuilder(calc, d.builder); } catch (x) {
+        const m = /^builder:(\d+): ([\s\S]*)$/.exec(x.message), start = text.split('\n').findIndex(l => l.startsWith('<metadata class="ss-builder">'));
+        if (!m) throw x;
+        throw new Error(+m[1] && start >= 0 ? `the builder, line ${start + 1 + +m[1]}: ${m[2]}` : `the builder: ${m[2]}`);
+      }
+    };
+    const driftLines = drift => [...Object.entries(drift.sheets).map(([name, lines]) => `sheet ${name} differs from its builder: ${lines.join('; ')}`),
+      ...drift.missing.map(name => `the builder makes sheet ${name}, which the file lacks`)];
     // The sheet named name, or the first.
     const pick = (d, name) => {
       const i = name ? d.sheets.findIndex(sh => sh.name === name) : 0;
       if (i < 0) throw new Error(`no sheet is named ${name}; the sheets are ${d.sheets.map(sh => sh.name).join(', ')}`);
       return i;
     };
+    // drift lists the built sheets that differ from what the builder makes.
     api.recalcText = async (text, engineLine) => {
       const { d, vals, errors } = await recalc(text);
-      return { text: serialize(d, vals, engineLine), errors, warnings: [...overflows(d, vals), ...unnamable(d), ...chartWarnings(d, vals)] };
+      const drift = d.builder ? driftLines(markBuilt(d, vals, await build(d, text))) : [];
+      return { text: serialize(d, vals, engineLine), errors, warnings: [...overflows(d, vals), ...unnamable(d), ...chartWarnings(d, vals)], drift };
+    };
+    // Rebuild every built sheet from the builder; changed says which sheets were rebuilt or added.
+    api.buildText = async (text, engineLine) => {
+      calc = calc || sandbox(document.body);
+      const d = parse(text);
+      if (!d.builder) throw new Error('the file has no builder');
+      const made = await build(d, text), before = new Map(d.sheets.map(sh => [sh.name, shape(sh)]));
+      const removed = applyBuild(d, made, null), vals = await calc(d.sheets);
+      settle(d, vals);
+      const drift = driftLines(markBuilt(d, vals, made));
+      const changed = made.sheets.map(m => m.name).filter(name => before.get(name) !== shape(d.sheets.find(x => x.name === name))).map(name => (before.has(name) ? 'rebuilt ' : 'added ') + name);
+      return { text: serialize(d, vals, engineLine), changed, removed, errors: errorsOf(d, vals), warnings: [...overflows(d, vals), ...unnamable(d), ...chartWarnings(d, vals)], drift };
     };
     // A chart sheet shows what it plots, or with inputs its settings.
     api.tableText = async (text, inputs, name) => { const { d, vals } = await recalc(text), i = pick(d, name); return d.sheets[i].chart ? chartGrid(d, vals, i, inputs) : table(d.sheets[i], vals[i], inputs); };
@@ -1093,6 +1290,13 @@
     '#ss-ui .pg{fill:none;stroke:#8250df;stroke-width:1;stroke-dasharray:6 4;pointer-events:none}#ss-ui .km{fill:none;stroke:#8250df;stroke-width:1.5;pointer-events:none}' +
     '.tabs{display:flex;align-items:flex-end;gap:2px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:12px Arial,Helvetica,sans-serif}' +
     '.tab{margin:0;padding:3px 10px;border:1px solid #d5d9de;border-bottom:0;border-radius:4px 4px 0 0;background:#eaeef2;color:#57606a;white-space:nowrap}.tab.on{background:#fff;color:#1f2328;font-weight:bold}' +
+    '.tab.drift{color:#cf222e}.tab.drift::after{content:" \\2260"}' +
+    // A sheet that the builder makes has a screwdriver and a wrench before its name, in its tab's colour.
+    '.tab.built::before{content:"";display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px;background:currentColor;' +
+    'mask:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27%23000%27 stroke-linecap=%27round%27%3E%3Cpath d=%27M3.2 3.2 9 9%27 stroke-width=%271.5%27/%3E%3Cpath d=%27M10 10l3 3%27 stroke-width=%273.2%27/%3E%3Cpath d=%27M3 13l6.2-6.2%27 stroke-width=%272.2%27/%3E%3Cpath d=%27M13.41 4.35A2.5 2.5 0 1 1 11.65 2.59%27 stroke-width=%272%27/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}' +
+    '.dlg{box-sizing:border-box;width:100%;height:100%;display:flex;align-items:flex-start;justify-content:center;padding:48px 16px;background:rgba(31,35,40,.25);font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
+    '.dlg .box{box-sizing:border-box;max-width:600px;max-height:100%;overflow:auto;background:#fff;border:1px solid #d5d9de;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:12px 18px}' +
+    '.dlg h3{margin:4px 0 8px;font-size:15px}.dlg h4{margin:12px 0 4px;font-size:13px}.dlg p{margin:0 0 8px;line-height:18px}.dlg ul{margin:0;padding-left:20px;line-height:18px}.dlg .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}' +
     '.tabname{width:120px;margin:0;padding:2px 6px;border:2px solid #0969da;border-radius:4px 4px 0 0;font:12px Arial,Helvetica,sans-serif;outline:none}' +
     '.menu .pagef{display:grid;grid-template-columns:auto 64px auto;align-items:center;gap:4px 6px;padding:4px 12px 6px 22px;white-space:nowrap}.menu .pagef input{width:64px;font:inherit;padding:2px 4px;border:1px solid #d5d9de;border-radius:4px}.menu .pagef .apply{grid-column:1/-1;justify-self:start}' +
     '.chartf{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;width:100%;box-sizing:border-box;padding:6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:12px Arial,Helvetica,sans-serif;color:#1f2328}' +
@@ -1139,6 +1343,9 @@
   const clip = el('textarea', { tabindex: '-1', 'aria-hidden': 'true', style: 'opacity:0;width:1px;height:1px;padding:0;border:0;resize:none' },
     el('foreignObject', { x: 0, y: -BAR, width: 1, height: 1 }, ui), XH);
   const focusGrid = () => { if (!editing) clip.focus({ preventScroll: true }); };
+  // The builder's dialog, over everything else.
+  const dlgFo = el('foreignObject', { x: 0, y: 0, width: 1, height: 1, visibility: 'hidden' }, ui);
+  const dlg = el('div', { class: 'dlg' }, dlgFo, XH);
   root.appendChild(ui);
   const calc = sandbox(boxFo);
   const say = s => { status.textContent = s; };
@@ -1160,8 +1367,9 @@
   function layout() {
     // A margin of 4 keeps the whole fill handle on screen at the last row and column.
     const g = geom(), page = pageFor(doc), [x0, y0] = origin(doc), chart = !!model.chart, n = pagesOf(model);
-    const W = Math.max(g.W + 4, chart ? 720 : 480, menuOpen ? +menuFo.getAttribute('width') : 0, page ? x0 + page.w + 4 : 0);
-    const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0, page ? y0 + n * page.h + 4 : 0);
+    // An open dialog needs room for its box, and the window's height.
+    const W = Math.max(g.W + 4, chart ? 720 : 480, menuOpen ? +menuFo.getAttribute('width') : 0, page ? x0 + page.w + 4 : 0, dialogOpen ? Math.min(innerWidth, 680) : 0);
+    const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0, page ? y0 + n * page.h + 4 : 0, dialogOpen ? innerHeight - BAR - TABS : 0);
     // A chart sheet's form wraps to the width, and takes the height it then needs.
     formFo.setAttribute('width', W);
     formFo.setAttribute('height', chart ? 1000 : 0);
@@ -1207,7 +1415,7 @@
   // Only the sheet being edited is drawn, as a document of that one sheet would draw it.
   // A chart sheet is drawn as Save writes it, on its page, with its form above it.
   function render() {
-    const view = { ...doc, headings: true, grid: true, page: null, paging: paging(doc, model), sheets: [{ ...model, name: SHEET1, pages: 1 }] };
+    const view = { ...doc, headings: true, grid: true, page: null, paging: paging(doc, model), builder: null, sheets: [{ ...model, name: SHEET1, pages: 1 }] };
     const css = doc.css ? `<style class="ss-user">${escText(doc.css)}</style>` : '';
     const svg = model.chart ? `<svg xmlns="${NS}"><style class="ss-base">${BASE_CSS}</style>${css}${drawChart(doc, allVals, doc.sheets.indexOf(model), '').join('')}</svg>` : serialize(view, [vals], '');
     const fresh = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
@@ -1226,7 +1434,8 @@
       try {
         allVals = await calc(doc.sheets);
         settle(doc, allVals);
-        say(`svg-sheet ${VERSION} · formulas sandboxed`);
+        if (made) drift = markBuilt(doc, allVals, made);
+        say(builderNote || `svg-sheet ${VERSION} · formulas sandboxed`);
       } catch (x) { say(`recalculation failed: ${x.message}`); }
       vals = allVals[doc.sheets.indexOf(model)] || {};
       render();
@@ -1370,7 +1579,13 @@
       add.textContent = '+';
       add.addEventListener('click', insertSheet);
     }
-    for (const b of tabs.querySelectorAll('.tab[data-sheet]')) b.classList.toggle('on', b.getAttribute('data-sheet') === model.name);
+    for (const b of tabs.querySelectorAll('.tab[data-sheet]')) {
+      b.classList.toggle('on', b.getAttribute('data-sheet') === model.name);
+      const built = (doc.sheets.find(x => x.name === b.getAttribute('data-sheet')) || {}).built;
+      b.classList.toggle('built', !!built);
+      b.classList.toggle('drift', built === 'diverged');
+      b.title = (built ? `Made by the file's builder${built === 'diverged' ? ', and out of sync with it' : ''}. ` : '') + 'Double-click to rename';
+    }
   }
 
   // ---- a chart sheet's form ----------------------------------------------------------------------
@@ -1630,7 +1845,12 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
-  async function downloadCopy() { await pending; download(text(), fileName(), 'image/svg+xml'); say(`downloaded ${fileName()}`); }
+  async function downloadCopy() {
+    await pending;
+    if (!await confirmDrift()) return say('not saved');
+    download(text(), fileName(), 'image/svg+xml');
+    say(`downloaded ${fileName()}`);
+  }
   async function exportCsv() {
     await pending;
     // budget.sheet.svg gives budget.csv, and the sheet Costs of report.sheet.svg report-Costs.csv.
@@ -1642,6 +1862,7 @@
   async function saveTo(pick) {
     await pending;
     if (!window.showSaveFilePicker) return say('saving to a file needs Chrome or Edge; use Download a copy');
+    if (!await confirmDrift()) return say('not saved');
     try {
       if (pick || !handle) {
         handle = await window.showSaveFilePicker({ suggestedName: fileName(), types: [{ description: 'SVG sheet', accept: { 'image/svg+xml': ['.svg'] } }] });
@@ -1861,6 +2082,11 @@
       item(l, 'Export CSV', exportCsv);
       rule(l);
       item(l, 'Page setup…', null, { sub: pageSetup });
+      item(l, 'Builder', null, { sub: m => {
+        item(m, 'Rebuild sheet', () => rebuild(model.name), { disabled: !made || !made.sheets.some(x => x.name === model.name) });
+        item(m, 'Rebuild all', () => rebuild(null), { disabled: !made });
+        item(m, 'Show differences', () => openDialog('show'), { disabled: !made });
+      }, disabled: !doc.builder });
     }],
     ['Edit', l => {
       item(l, 'Undo', undoLast, { key: MOD + 'Z', disabled: !undo.length });
@@ -2025,6 +2251,7 @@
 
   document.addEventListener('keydown', e => {
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (dialogOpen) { if (k === 'escape') { e.preventDefault(); dialogOpen(mode0()); } return; }
     if (editing) return;
     if (mod && k === 's') { e.preventDefault(); save(); return; }
     if (isExpandKey(e, true)) {
@@ -2211,11 +2438,70 @@
     pasteText(e.clipboardData.getData('text/plain'));
   });
 
+  // ---- the builder, in the editor ----------------------------------------------------------------
+  // The builder runs once, when the file opens: the editor doesn't change it. Each recalculation then
+  // marks the built sheets, and drift says what differs. A dialog says so when the file opens with
+  // sheets that differ, before such a file is saved, and on File > Builder > Show differences.
+  let made = null, builderNote = '', drift = { sheets: {}, missing: [] }, dialogOpen = null, dialogMode = 'show';
+  const mode0 = () => dialogMode === 'save' ? 'cancel' : 'keep';
+  const diverged = () => Object.keys(drift.sheets).length + drift.missing.length > 0;
+  const confirmDrift = async () => !diverged() || await openDialog('save') === 'save';
+  function rebuild(name) {
+    if (!made) return;
+    const keep = model.name;
+    return change(() => { applyBuild(doc, made, name); model = doc.sheets.find(x => x.name === keep) || doc.sheets[0]; });
+  }
+  // The dialog covers the part of the page in the window.
+  function placeDialog() {
+    const vb = (root.getAttribute('viewBox') || '0 0 1 1').split(' ').map(Number);
+    const box = { x: scrollX, y: vb[1] + scrollY, width: Math.max(1, Math.min(innerWidth, vb[2] - scrollX)), height: Math.max(1, Math.min(innerHeight, vb[3] - scrollY)) };
+    for (const [k, v] of Object.entries(box)) dlgFo.setAttribute(k, v);
+  }
+  function openDialog(mode) {
+    if (dialogOpen) dialogOpen(mode0());
+    dialogMode = mode;
+    return new Promise(done => {
+      dlg.textContent = '';
+      const box = el('div', { class: 'box', role: 'dialog' }, dlg, XH), para = t => { el('p', {}, box, XH).textContent = t; };
+      el('h3', {}, box, XH).textContent = mode === 'save' ? 'Save sheets that differ from the builder?' : 'Sheets out of sync with the builder';
+      para(mode === 'save' ? 'These sheets differ from what the file\'s builder makes. Saving keeps your edits, and each page of these sheets then carries a notice. Change the builder to make what the sheets now hold, then run build.'
+        : 'These sheets differ from what the file\'s builder makes. Your edits stay, but each page of these sheets carries a notice, and check fails the file. Change the builder to make what the sheets hold, or rebuild them from it.');
+      if (!diverged()) para('Every sheet the builder makes matches it.');
+      for (const [name, lines] of Object.entries(drift.sheets)) {
+        el('h4', {}, box, XH).textContent = name;
+        const ul = el('ul', {}, box, XH);
+        for (const line of lines) el('li', {}, ul, XH).textContent = line;
+      }
+      for (const name of drift.missing) para(`The builder makes sheet ${name}, which the file lacks.`);
+      const row = el('div', { class: 'btns' }, box, XH);
+      const close = v => { dialogOpen = null; dlgFo.setAttribute('visibility', 'hidden'); layout(); focusGrid(); done(v); };
+      const button = (label, v, then) => {
+        const b = el('button', { type: 'button', 'data-act': v }, row, XH);
+        b.textContent = label;
+        b.addEventListener('click', () => { close(v); if (then) then(); });
+      };
+      if (mode === 'save') { button('Save with the notice', 'save'); button('Cancel', 'cancel'); } else {
+        if (made) for (const name of Object.keys(drift.sheets)) if (made.sheets.some(m => m.name === name)) button(`Rebuild ${name}`, 'rebuild', () => rebuild(name));
+        if (made && diverged()) button('Rebuild all', 'rebuild-all', () => rebuild(null));
+        button('Keep editing', 'keep');
+      }
+      dialogOpen = close;
+      layout();
+      placeDialog();
+      dlgFo.setAttribute('visibility', 'visible');
+      row.lastChild.focus({ preventScroll: true });
+    });
+  }
+  // Run the builder, and say why if it fails; the sheets then keep the status they were saved with.
+  const startBuilder = () => !doc.builder ? Promise.resolve() : runBuilder(calc, doc.builder).then(m => { made = m; }, x => {
+    builderNote = 'the builder failed' + x.message.replace(/^builder:(\d+):/, (all, n) => +n ? ` at its line ${n}:` : ':');
+  });
+
   Object.assign(api, {
-    doc, commit, copyText, save, saveTo, text, values: () => vals, idle: () => pending, selection: () => ({ ...sel }),
+    doc, commit, copyText, save, saveTo, text, openDialog, drift: () => drift, values: () => vals, idle: () => pending, selection: () => ({ ...sel }),
     csv: () => csv(model, vals), menu: showMenu, sheet: name => { const sh = doc.sheets.find(x => x.name === name); if (sh) showSheet(sh); },
   });
   // The sheet being edited.
   Object.defineProperty(api, 'model', { get: () => model });
-  api.ready = recalc().then(focusGrid);
+  api.ready = startBuilder().then(recalc).then(() => { if (diverged()) openDialog('open'); }).then(focusGrid);
 })();

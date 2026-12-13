@@ -23,6 +23,11 @@ then computes in the same iframe and worker as in a browser. The command line th
 exactly the browser's engine, inside the browser's sandbox. `sheet.mjs embeds` starts no browser
 and runs no engine: it reads a markdown document and the sheets it names as text.
 
+**A file's builder** ([builders](builders.md)) is code too. It runs only in the same sandbox as
+formulas, in a browser when the file is opened and in headless Chrome on the command line, with the
+same 3 s limit, and it can do nothing that a formula can't. `sheet.mjs` never runs it in Node: it
+only parses it, with acorn when that is installed, to point at a syntax error's line.
+
 **What opening a sheet can do.** Opening a sheet runs its script. From `file://`, Chrome and
 Firefox give the page an opaque origin, so it can't read other files. A tampered engine could still:
 
