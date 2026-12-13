@@ -18,7 +18,11 @@ and the shapes behind its cells, which now name their size instead of `100%`. Ve
 lets a formula name another sheet's cells, was checked on 2026-12-13 with Chrome 158, Firefox 161,
 WebKit 27.2 (Playwright 1.66), librsvg 2.61.3 and Node 24, where `test.mjs` passed every check
 below. Each example's file under 0.8 differs from its file under 0.7 only in its root line and its
-engine line.
+engine line. Version 0.9, which adds chart sheets, was checked on 2026-12-13 with the same browsers
+and tools, where `test.mjs` passed every check below. Each earlier example's file under 0.9 differs
+from its file under 0.8 only in its root line, its base style line, which gains the rules for
+charts, and its engine line. The two chart examples were also inspected by eye, in Chrome, through
+`<img>` and in the editor.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -43,6 +47,12 @@ pixel, to `#Length`'s, and `#Weight`'s and `#Temperature`'s differ from it. WebK
 three times, since its mistakes depend on timing. librsvg renders the plain file at 320 × 150, the
 first sheet with transparent padding.
 
+**Charts through `<img>`.** In Chrome and Firefox, `test.mjs` shows the monthly sales example's
+column chart, `#Channels`, and its line chart, `#Trend`, each through `<img>` on a magenta page.
+It reads the points from the file: the middle of the first column of each series, and the middle
+of the first marker of each line, which must be the series' colour, and the page's white above the
+plot. WebKit shows `#Channels` on each of its three loads, with the same points.
+
 **On GitHub.** Headless Chrome loaded this repository's pages on github.com. The README's four
 pictures are `<img>` elements whose source is the file's Raw link, and each links to the file's
 page. The file's page shows the budget in an iframe from viewscreen.githubusercontent.com, which
@@ -62,7 +72,7 @@ by the same browser. Firefox drew the Temperature image one pixel lower than its
 matches only with that offset. GitHub's page for the file showed the first sheet, Length, at
 320 × 150 with transparent padding, in Chrome and in WebKit.
 
-**`test.mjs`** passes all 263 of its checks:
+**`test.mjs`** passes all 293 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -70,14 +80,14 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.8 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.9 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.8, changing only its root line, its base style line, its engine line and the lines of the cells
-  whose text it cuts off. A 0.4, a 0.5 and a 0.6 sheet each recalculate with their own engine and
-  pass `check`, and `upgrade` changes only their root line, base style line and engine line. A 0.7
-  sheet does the same, and `upgrade` changes only its root line and engine line. The budget's
-  0.2, 0.3, 0.4, 0.5, 0.6 and 0.7 forms upgrade to today's budget, without its page, byte for byte.
+  moves each to 0.9, changing only its root line, its base style line, its engine line and the lines of the cells
+  whose text it cuts off. A 0.4, a 0.5, a 0.6, a 0.7 and a 0.8 sheet each recalculate with their
+  own engine and pass `check`, and `upgrade` changes only their root line, base style line and
+  engine line. The budget's 0.2, 0.3, 0.4, 0.5, 0.6, 0.7 and 0.8 forms upgrade to today's budget,
+  without its page, byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -150,7 +160,7 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   in its own row. `recalc` makes those rows 35, 49 and 22 px tall. It puts each first baseline
   where [the file format](file-format.md) says, and the second line at 18 px one 21 px pitch lower. `check` passes the file, and a
   second `recalc` leaves it byte-identical. Under 0.5, the same sheet's rows are 22 px, plus 15 px
-  for its line break, and `upgrade` gives the 0.8 sheet byte for byte.
+  for its line break, and `upgrade` gives the 0.9 sheet byte for byte.
 - **Several sheets, on the command line.** The conversions example has a view for each sheet, each
   the size of the root's frame, and the root frames the first. Each sheet is drawn in an
   `<svg class="ss-sheet">` the size of its page, the pages stacked down the file. Every id in a
@@ -201,6 +211,31 @@ matches only with that offset. GitHub's page for the file showed the first sheet
     `if` and `Q1-costs` are refused, each with its reason in the status line;
   - deleting Stay turns each reference to it into `REF_ERROR.D4` and the like, which show `#REF`,
     and undoing every change gives back the file byte for byte.
+- **Charts, on the command line.** In the monthly sales example, Channels and Trend are sheets of
+  their own, with their own pages and views, and each keeps its settings as lines in its chart
+  block, with what the example's hand-written blocks left out filled in. `show --sheet` prints
+  what a chart plots, `show --inputs` its settings, and `csv --sheet` the series as CSV. The
+  stopping-distance chart plots each series against the x values in its first column, with lines
+  and markers, on an axis of 0 to 160 in steps of 20, though the distances show one decimal. Both
+  examples pass `check`, and a second `recalc` leaves them byte for byte. A chart block written
+  by hand with only its data, and no page, gains a page and a view and the settings Insert > Chart
+  would choose. A chart whose data names no sheet, or deleted cells, draws the reason in place of
+  its plot and is `#REF` in the error list, and so is a formula that names a chart's cell. A chart
+  of nine series draws the first eight, and `recalc` warns. A check makes sure that the chart
+  image checks below found their points in the file.
+- **Charts, in the editor in Chrome,** in the monthly sales example:
+  - the example opens byte for byte, with a tab for each sheet and chart;
+  - a chart sheet shows its chart and a form of its settings in place of the formula bar;
+  - the form changes the type to line and the title, refuses an axis end that isn't a number,
+    saying why, and keeps one that is;
+  - typing and Delete do nothing on a chart sheet, and the Insert items for cells, and Chart, are
+    off there;
+  - a row inserted in Sales moves the charts' data, and renaming Sales renames it;
+  - Insert > Chart makes a column chart of the selection, with one labelled series and no legend;
+  - Use selection takes the selection last made on Data, and its label says which;
+  - deleting the data's sheet turns the charts' data into `REF_ERROR.A1_C13` and the like, and
+    each chart says why in place of its plot;
+  - Ctrl+Z, on a chart sheet too, undoes every change, giving back the file byte for byte.
 - **Line breaks.** A sheet holds two-line cells aligned left, right and centred, and a formula
   whose value has a blank line. `recalc` makes each row 15 px taller for each line break in its
   tallest value, moves the rows below, and sizes the fills, borders, grid path and picture to
@@ -273,7 +308,8 @@ matches only with that offset. GitHub's page for the file showed the first sheet
   and a click between the lists, on a cell or on ☰ only closes the menu. Font size 24 makes a row
   35 px tall. In the conversions example, a click on a tab shows its sheet, and + inserts a sheet
   after it, with its view in the file. In the trip budget, typing into Travel recalculates
-  Summary's `=Travel.D5`.
+  Summary's `=Travel.D5`. Firefox writes both chart examples byte for byte as Chrome's command line
+  did, and the form changes a chart's type.
 - **The sandbox, in Chrome and Firefox,** with the network on and a canary server. The page itself
   reaches the canary. No formula does, whether by fetch, `importScripts`, XHR, WebSocket,
   EventSource or (in Chrome) setting `location`. A formula sees no `document`, no

@@ -67,7 +67,7 @@ on a border edge counts as two clicks on the edge.
 | File | Save (Ctrl+S), Save as…, Download a copy, Export CSV, Page setup… ([Sheets](#sheets)). |
 | Edit | Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Fill ▸ Down (Ctrl+D) or Right (Ctrl+R), Clear contents (Delete), Delete rows, Delete columns. |
 | View | Expand formula bar (Ctrl+Shift+U), and Image view ▸ Show cell row/column headings and Show cell grid (below). |
-| Insert | Rows above, Rows below, Columns left, Columns right. |
+| Insert | Rows above, Rows below, Columns left, Columns right, Chart ([Charts](#charts)). |
 | Format | Bold (Ctrl+B) and Italic (Ctrl+I), which toggle; Font size ▸, from 9 to 36 px; Text colour ▸, from seven swatches with black first, Automatic or a colour picker; Fill colour ▸, from twelve swatches in two rows (nine soft colours, white, and yellow and green for highlighting), No fill or a colour picker; Alignment ▸ General, Left, Centre or Right; Number ▸ the number formats; Borders ▸ (below); Fit column width; Clear formatting (Ctrl+\\). |
 | Sheet | Insert sheet, Rename sheet…, Delete sheet, Move sheet left, Move sheet right ([Sheets](#sheets)). |
 
@@ -138,6 +138,34 @@ A page always starts where the picture does, at A1 or at the headings, so select
 last cell the picture should show. A file of one sheet can instead fit its picture to the sheet,
 as it does by default: Page setup… > Fit to content. Its Width and Height then show the picture's
 size.
+
+## Charts
+
+A chart is a sheet of its own, with a tab and a view, whose chart is drawn from a range on another
+sheet ([chart sheets](chart-sheets.md)).
+
+- **Insert > Chart** makes a column chart of the selection, on a sheet after the one shown, named
+  Chart1, Chart2 and so on, and shows it. Select the data with its row and column labels first.
+  The editor works out whether the series run down the columns or across the rows, which of the
+  first row and column are labels, and whether a legend shows, as Excel does, and the form can
+  change each. A file's first chart gives it the default page if it had none.
+- **A chart sheet shows its chart, and a form above it,** in place of the grid and the formula bar.
+  The form sets the type (column, line or scatter), the data, as `Data.A1_C13`, whether the series
+  are in columns or rows, which of the first row and column are labels, the title, the two axis
+  titles, where each axis starts and ends, and the legend. A scatter chart's form also has its x
+  axis's ends and Lines, which joins each series' points. A text field takes its value on Enter or
+  when you leave it, and Escape puts back what it had. Each change redraws the chart, and Ctrl+Z
+  undoes it.
+- **Use selection** sets the data to the selection you last made on a sheet of cells, and its
+  label says which, as Use `Data.A1_C13`. Select the data on its sheet, click the chart's tab and
+  press the button.
+- **The chart's data follows its sheet:** rows or columns inserted or deleted there move it, and a
+  rename renames it. Deleting the data's sheet leaves the chart showing why it has nothing to
+  plot.
+- **On a chart sheet, the items for cells are off:** Cut, Copy, Paste, Fill, Clear contents,
+  Delete rows and columns, the Insert items and the Format list. Keys that act on cells do nothing
+  there; Ctrl+Z and Ctrl+Y still work. Export CSV exports what the chart plots, a column for each
+  series.
 
 ## Copy and paste, undo, the image view and saving
 
