@@ -119,6 +119,15 @@ from the file itself, and runs no engine.
   stack. The alt text of the first image, without any "page 1 of 3", becomes each page's
   "…, page k of n". It reports what it can't rewrite: an image inside a line of text, and a missing
   view.
+- **With `--alt`,** each image's alt text should say what its page holds, so that a screen reader
+  can read the table: the title, then ", page k of n" in a stack, then a colon and the page's rows,
+  each row's values joined by commas and the rows by semicolons, empty cells and rows left out. On a
+  page after the first, the sheet's row 1 comes first again, as the column heads. The values come
+  from the sheet's table block, and the page each row starts on from where the engine drew its row
+  number, so the command still runs no engine. The title is what the alt text has before
+  ", page k of n", or else before its first colon. `--alt` reports each alt text that doesn't say
+  what its page holds, as it does once a value changes, and `--write --alt` rewrites it. Without
+  `--alt`, alt texts written by hand are left alone.
 - **The exit status** is 0 when nothing is left to fix and 1 otherwise, so a build can run it.
 
 A program that writes a document can write the stacks itself, or it can run the command.

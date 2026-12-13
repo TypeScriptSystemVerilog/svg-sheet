@@ -9,7 +9,7 @@ import { sha256 } from './build.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
-       node sheet.mjs embeds <doc.md>... [--write]
+       node sheet.mjs embeds <doc.md>... [--write] [--alt]
 
   recalc <name.sheet.svg>...   recompute every cell and rewrite the static values in place
   check <name.sheet.svg>...    fail if a static value is stale, the file is not in canonical form,
@@ -25,9 +25,11 @@ const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
                                print the values (or the inputs) as a grid
   csv <name.sheet.svg> [--sheet NAME]
                                print the values as comma-separated text, as the menu's Export CSV does
-  embeds <doc.md>... [--write] check each stack of pages in a markdown document against its sheet:
+  embeds <doc.md>... [--write] [--alt]
+                               check each stack of pages in a markdown document against its sheet:
                                every page in order, a blank line before, <br clear="all"> after;
-                               with --write, rewrite each stack to match
+                               with --write, rewrite each stack to match; with --alt, also check
+                               that each image's alt text says what its page holds, and rewrite it
 
 show and csv print the first sheet of a document with several, or the one --sheet names.
 
@@ -276,8 +278,41 @@ async function csv(file, sheet) {
 
 const attrOf = (tag, name) => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag); return m ? m[1] ?? m[2] ?? m[3] : null; };
 const htmlAttr = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const unAttr = s => s === null ? null : s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+// A markdown image's alt text can't hold square brackets, so they become round ones.
+const mdAlt = s => s.replace(/\[/g, '(').replace(/\]/g, ')');
 const BR = /^<br\s+clear\s*=\s*["']?(all|both)["']?\s*\/?>$/i;
 const FENCE = /^(`{3,}|~{3,})/;
+
+// What each page of a sheet holds, for --alt: each row's values, as its table block shows them, with
+// empty cells and empty rows left out, and the page each row starts on, from where the engine drew its
+// row number. The values of row 1, which --alt takes as the column heads, are heads.
+const pageRowsCache = new Map();
+function pageRows(file, name) {
+  const key = file + '#' + (name ?? '');
+  if (pageRowsCache.has(key)) return pageRowsCache.get(key);
+  const head = fs.readFileSync(file, 'utf8').split('\n').filter(l => !l.startsWith('<script')).join('\n');
+  const root = /<svg [^>]*data-sheet="svg-sheet\/[^>]*>/.exec(head)[0], size = / data-page="(\d+)x(\d+)"/.exec(root);
+  const y0 = / data-headings="on"/.test(root) ? 0 : 21, h = size ? +size[2] : Infinity;
+  const block = new RegExp(`\\n<metadata class="ss-table"${name ? ` data-name="${name}"` : ''}><!\\[CDATA\\[\\n([\\s\\S]*?)\\n\\]\\]><\\/metadata>`).exec(head);
+  const rows = new Map();
+  for (const line of block ? block[1].split(']]]]><![CDATA[>').join(']]>').split('\n').slice(2) : []) {
+    const cells = line.replace(/^\|\s?/, '').replace(/\s?\|$/, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|').replace(/<br>/g, ' '));
+    const values = cells.slice(1).filter(Boolean);
+    if (+cells[0] && values.length) rows.set(+cells[0], values);
+  }
+  // The sheet's drawing: its <svg class="ss-sheet">, up to the next, or the whole file of one sheet.
+  let part = head;
+  if (name) {
+    const at = head.indexOf(`\n<svg class="ss-sheet" data-name="${name}"`), next = head.indexOf('\n<svg class="ss-sheet"', at + 1);
+    part = head.slice(at, next < 0 ? undefined : next);
+  }
+  const gutter = /<svg class="ss-gutter"[^>]*>([\s\S]*?)<\/svg>/.exec(part)?.[1] ?? '';
+  const pageOf = new Map([...gutter.matchAll(/<text class="ss-hd" x="50%" y="(\d+)">(\d+)<\/text>/g)].map(m => [+m[2], Math.floor((+m[1] - 15 - y0) / h) + 1]));
+  const value = { on: k => [...rows].filter(([r]) => (pageOf.get(r) ?? 1) === k).map(([, v]) => v), heads: rows.get(1) ?? null };
+  pageRowsCache.set(key, value);
+  return value;
+}
 
 // The sheets of a file, in order, as [name, pages]; a file of one sheet drawn at its root is [[null, 1]].
 function sheetsIn(file) {
@@ -287,7 +322,7 @@ function sheetsIn(file) {
   return sheets.length ? sheets : [[null, 1]];
 }
 
-export function embeds(docs, write) {
+export function embeds(docs, write, alt) {
   let left = 0;
   for (const md of docs) {
     const text = fs.readFileSync(md, 'utf8'), lines = text.split('\n'), dir = path.dirname(md), problems = [], edits = [];
@@ -304,11 +339,24 @@ export function embeds(docs, write) {
       if (frag && (!m || at < 0)) return { ref, rel, why: `${rel} has no sheet ${frag.split('.')[0]}` };
       const [name, n] = sheets[at], page = m?.[2] ? +m[2] : 1;
       if (page > n) return { ref, rel, why: `sheet ${name} of ${rel} has ${n} page${n > 1 ? 's' : ''}, so there is no page ${page}` };
-      return { ref, rel, name, n, page };
+      return { ref, rel, file, name, n, page };
+    };
+    // With --alt, the alt text of page k of t's sheet: the title, then what the page holds, row by row,
+    // each row's values joined by commas and the rows by semicolons. On a page after the first, the
+    // sheet's first row comes first again, as its column heads.
+    const altFor = (t, k, title) => {
+      const p = pageRows(t.file, t.name), what = [...(k > 1 && p.heads ? [p.heads] : []), ...p.on(k)].map(r => r.join(', ')).join('; ');
+      return `${title || t.name}${t.n > 1 ? `, page ${k} of ${t.n}` : ''}${what ? ': ' + what : ''}`;
+    };
+    // The title in an alt text: what comes before ", page k of n", or with --alt before the first colon.
+    const titleOf = a => {
+      a = (a ?? '').trim();
+      const m = /^([\s\S]*?),? page \d+ of \d+/.exec(a);
+      return (m ? m[1] : alt && a.includes(': ') ? a.slice(0, a.indexOf(': ')) : a).trim();
     };
     // The lines of a stack of every page of t's sheet, as --write writes it.
-    const stack = (t, alt, width, indent) => [...Array.from({ length: t.n }, (_, k) => `${indent}<img align="left" src="${t.ref}#${t.name}${k ? '.' + (k + 1) : ''}" alt="${htmlAttr(`${alt || t.name}, page ${k + 1} of ${t.n}`)}"${width ? ` width="${htmlAttr(width)}"` : ''}>`), `${indent}<br clear="all">`];
-    const baseAlt = a => (a ?? '').replace(/,? page \d+ of \d+$/, '').trim();
+    const stackAlt = (t, k, title) => alt ? altFor(t, k, title) : `${title || t.name}, page ${k} of ${t.n}`;
+    const stack = (t, title, width, indent) => [...Array.from({ length: t.n }, (_, k) => `${indent}<img align="left" src="${t.ref}#${t.name}${k ? '.' + (k + 1) : ''}" alt="${htmlAttr(stackAlt(t, k + 1, title))}"${width ? ` width="${htmlAttr(width)}"` : ''}>`), `${indent}<br clear="all">`];
     const where = i => `${md}:${i + 1}`;
     let fence = null;
     for (let i = 0; i < lines.length; i++) {
@@ -323,7 +371,7 @@ export function embeds(docs, write) {
         for (; j < lines.length; j++) {
           const u = lines[j].trim(), x = /^<img\b[^>]*>$/i.test(u) && (attrOf(u, 'align') || '').toLowerCase() === 'left' ? target(attrOf(u, 'src')) : null;
           if (!x || x.why || first.why || x.rel !== first.rel || x.name !== first.name) { if (j === i) j++; break; }
-          imgs.push({ page: x.page, alt: attrOf(u, 'alt'), width: attrOf(u, 'width') });
+          imgs.push({ page: x.page, alt: unAttr(attrOf(u, 'alt')), width: attrOf(u, 'width') });
         }
         if (first.why) { problems.push({ text: `${where(i)}: ${first.why}` }); i = j - 1; continue; }
         const pages = imgs.map(x => x.page), wrong = [];
@@ -334,23 +382,37 @@ export function embeds(docs, write) {
         if (after) wrong.push('no blank line follows its <br clear="all">, so markdown reads the text after it as HTML');
         if (wrong.length) {
           problems.push({ text: `${where(i)}: the stack of ${first.name} in ${first.rel}: ${wrong.join('; ')}`, fixed: true });
-          const indent = /^\s*/.exec(lines[i])[0], out = stack(first, baseAlt(imgs[0].alt), imgs[0].width, indent);
+          const indent = /^\s*/.exec(lines[i])[0], out = stack(first, titleOf(imgs[0].alt), imgs[0].width, indent);
           edits.push({ from: i, to: br ? j + 1 : j, lines: [...(i > 0 && lines[i - 1].trim() !== '' ? [''] : []), ...out, ...(after || !br && j < lines.length && lines[j].trim() !== '' ? [''] : [])] });
+        } else if (alt && imgs.some((x, k) => x.alt !== altFor(first, k + 1, titleOf(imgs[0].alt)))) {
+          problems.push({ text: `${where(i)}: the alt text of the stack of ${first.name} in ${first.rel} doesn't say what its pages hold`, fixed: true });
+          edits.push({ from: i, to: j, lines: stack(first, titleOf(imgs[0].alt), imgs[0].width, /^\s*/.exec(lines[i])[0]).slice(0, -1) });
         }
         i = br ? j : j - 1;
         continue;
       }
       // An image of the first page of a sheet of several, alone, shows that page only.
-      const singles = [...lines[i].matchAll(/<img\b[^>]*>/gi)].map(m => ({ tag: m[0], src: attrOf(m[0], 'src'), alt: attrOf(m[0], 'alt'), width: attrOf(m[0], 'width') }))
-        .concat([...lines[i].matchAll(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map(m => ({ tag: m[0], src: m[2], alt: m[1], width: null })));
+      const singles = [...lines[i].matchAll(/<img\b[^>]*>/gi)].map(m => ({ tag: m[0], src: attrOf(m[0], 'src'), alt: unAttr(attrOf(m[0], 'alt')), width: attrOf(m[0], 'width'), html: true }))
+        .concat([...lines[i].matchAll(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map(m => ({ tag: m[0], src: m[2], alt: m[1], width: null, html: false })));
+      let line = lines[i], stacked = false;
       for (const x of singles) {
         const tg = target(x.src);
         if (!tg) continue;
         if (tg.why) { problems.push({ text: `${where(i)}: ${tg.why}` }); continue; }
-        if (tg.n < 2 || tg.page !== 1) continue;
-        problems.push({ text: `${where(i)}: an image of sheet ${tg.name} in ${tg.rel} shows page 1 of its ${tg.n}; embed it as a stack of every page${t === x.tag ? '' : ', on a line of its own'}`, fixed: t === x.tag });
-        if (t === x.tag) edits.push({ from: i, to: i + 1, lines: [...(i > 0 && lines[i - 1].trim() !== '' ? [''] : []), ...stack(tg, baseAlt(x.alt), x.width, /^\s*/.exec(lines[i])[0]), ...(i + 1 < lines.length && lines[i + 1].trim() !== '' ? [''] : [])] });
+        if (tg.n > 1 && tg.page === 1) {
+          problems.push({ text: `${where(i)}: an image of sheet ${tg.name} in ${tg.rel} shows page 1 of its ${tg.n}; embed it as a stack of every page${t === x.tag ? '' : ', on a line of its own'}`, fixed: t === x.tag });
+          if (t === x.tag) { stacked = true; edits.push({ from: i, to: i + 1, lines: [...(i > 0 && lines[i - 1].trim() !== '' ? [''] : []), ...stack(tg, titleOf(x.alt), x.width, /^\s*/.exec(lines[i])[0]), ...(i + 1 < lines.length && lines[i + 1].trim() !== '' ? [''] : [])] }); }
+          continue;
+        }
+        // With --alt, the alt text of an image of a sheet's only page, or of one later page alone.
+        const want = alt ? altFor(tg, tg.page, titleOf(x.alt)) : null;
+        if (!alt || (x.html ? x.alt : x.alt) === (x.html ? want : mdAlt(want))) continue;
+        problems.push({ text: `${where(i)}: the alt text of an image of sheet ${tg.name} in ${tg.rel} doesn't say what its page holds`, fixed: true });
+        const fixedTag = x.html ? (/\salt\s*=/i.test(x.tag) ? x.tag.replace(/(\salt\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'>]+)/i, `$1"${htmlAttr(want)}"`) : x.tag.replace(/^<img/i, `<img alt="${htmlAttr(want)}"`))
+          : `![${mdAlt(want)}]` + x.tag.slice(x.tag.indexOf(']') + 1);
+        line = line.replace(x.tag, () => fixedTag);
       }
+      if (line !== lines[i] && !stacked) edits.push({ from: i, to: i + 1, lines: [line] });
     }
     if (write && edits.length) {
       for (const e of edits.sort((a, b) => b.from - a.from)) lines.splice(e.from, e.to - e.from, ...e.lines);
@@ -369,12 +431,12 @@ async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const opts = {}, files = [];
   for (let i = 0; i < rest.length; i++) {
-    if (rest[i].startsWith('--')) opts[rest[i].slice(2)] = ['inputs', 'write'].includes(rest[i].slice(2)) ? true : rest[++i];
+    if (rest[i].startsWith('--')) opts[rest[i].slice(2)] = ['inputs', 'write', 'alt'].includes(rest[i].slice(2)) ? true : rest[++i];
     else files.push(rest[i]);
   }
   if (!files.length || !['recalc', 'check', 'new', 'build', 'upgrade', 'show', 'csv', 'embeds'].includes(cmd)) { console.error(USAGE); process.exit(2); }
   if (cmd === 'build') await build(files);
-  if (cmd === 'embeds') process.exitCode = embeds(files, !!opts.write) ? 1 : 0;
+  if (cmd === 'embeds') process.exitCode = embeds(files, !!opts.write, !!opts.alt) ? 1 : 0;
   if (cmd === 'recalc') await recalc(files);
   if (cmd === 'check') process.exitCode = (await check(files)) ? 1 : 0;
   if (cmd === 'upgrade') await upgrade(files);

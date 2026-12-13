@@ -370,13 +370,13 @@ console.log('# command line');
 {
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
   // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
-  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 to 0.11, whose base style 0.12 keeps.
+  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 to 0.12, whose base style 0.13 keeps.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
     const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
@@ -388,7 +388,7 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    const style = !['0.9', '0.10', '0.11'].includes(v);
+    const style = !['0.9', '0.10', '0.11', '0.12'].includes(v);
     ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
        r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 6 : 4), r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
@@ -1213,6 +1213,30 @@ console.log('# pages per sheet');
   ok('with those two lines gone, embeds passes the document', r.status === 0, r.out);
   fs.writeFileSync(md, ['Text.', '', ...good, 'Text straight after.', ''].join('\n'));
   r = cli('embeds', md, '--write');
+  // --alt: each image's alt text says what its page holds.
+  const altDir = path.join(tmp, 'alt');
+  fs.mkdirSync(altDir);
+  fs.copyFileSync(PLAN, path.join(altDir, 'savings-plan.sheet.svg'));
+  const altMd = path.join(altDir, 'plan.md');
+  fs.writeFileSync(altMd, read(PLAN_MD) + '\nPage 2 alone: ![Plan](savings-plan.sheet.svg#Plan.2)\n');
+  let a = cli('embeds', '--alt', altMd);
+  const stale = [a.status, a.out];
+  a = cli('embeds', '--write', '--alt', altMd);
+  const w = read(altMd), alts = [...w.matchAll(/alt="([^"]*)"/g)].map(m => m[1]), mds = [...w.matchAll(/!\[([^\]]*)\]/g)].map(m => m[1]);
+  ok('embeds --alt finds alt texts that don\'t say what their pages hold: the stack of Plan, the image of Summary, and one of page 2 alone',
+     stale[0] === 1 && stale[1].includes('the alt text of the stack of Plan in savings-plan.sheet.svg doesn\'t say what its pages hold') &&
+     stale[1].includes('the alt text of an image of sheet Summary in savings-plan.sheet.svg doesn\'t say what its page holds') && (stale[1].match(/doesn't say what/g) || []).length === 3, stale[1]);
+  ok('--write --alt writes each from its page\'s rows, from the table blocks and where the rows fall: the title, then each row\'s values; later pages start again with row 1, the column heads',
+     a.status === 0 && alts[0].startsWith('Plan, page 1 of 3: Month, Deposit, Interest, Balance, Note; 1, 200, 3.33, 1,203.33; 2, 200, 4.01') && alts[0].endsWith('; 19, 200, 15.89, 4,981.45') &&
+     alts[1].startsWith('Plan, page 2 of 3: Month, Deposit, Interest, Balance, Note; 20, 200, 16.60, 5,198.06') && alts[1].includes('; 25, 250, 20.24, 6,341.96, Deposit raised to 250 from this month on; ') &&
+     alts[2].endsWith('; 48, 250, 41.74, 12,812.26; Total, 10,800, 1,012.26, 12,812.26') &&
+     mds[0] === 'The savings plan\'s inputs and totals: Savings plan; Starting balance, 1,000; Monthly deposit, 200; Raised deposit, 250; Raised from month, 25; Annual interest, 4.0%; Deposits in all, 10,800; Interest in all, 1,012.26; Final balance, 12,812.26' &&
+     mds[1].startsWith('Plan, page 2 of 3: Month, Deposit') && cli('embeds', '--alt', altMd).status === 0 && cli('embeds', altMd).status === 0, a.out + '\n' + alts.join('\n') + '\n' + mds.join('\n'));
+  const planCopy = path.join(altDir, 'savings-plan.sheet.svg');
+  edit(planCopy, /(<text id="Summary\.B3"[^>]*>)200</, '$1210<');
+  cli('recalc', planCopy);
+  a = cli('embeds', '--alt', altMd);
+  ok('once a value changes, the alt texts that show it no longer say what their pages hold', a.status === 1 && (a.out.match(/doesn't say what/g) || []).length === 3, a.out);
   ok('a stack with text straight after its <br clear="all">, which markdown would read as HTML, gets a blank line after it',
      r.status === 0 && read(md) === ['Text.', '', ...good, '', 'Text straight after.', ''].join('\n'), r.out + read(md));
 }
@@ -1326,6 +1350,28 @@ console.log('# builders');
      [random.out, slow.out, wrong.out].join('\n'));
   r = cli('check', f2);
   ok('check fails a file whose builder throws, naming the line', r.status === 1 && r.out.includes('- the builder, line 4: Error: no data'), r.out);
+  // Page counts: left out or 'fit', the engine works them out; a number is that many.
+  const rowsOf = n => `Object.fromEntries(Array.from({ length: ${n} }, (_, i) => ['A' + (i + 1), 'row ' + (i + 1)]))`;
+  const built = (name, pages, n = 45, extra = '') => {
+    const g = path.join(dir, name + '.sheet.svg');
+    return [g, cli('new', g, '--builder', script(name + '.js', `const c = ${rowsOf(n)};\n${extra}return { page: '801x440', sheets: [{ name: 'Rows', cells: c${pages} }] };\n`))];
+  };
+  const [g1, left] = built('left-out', '');
+  const [g2, fit] = built('fit', ", pages: 'fit'");
+  const [g3, two] = built('two', ', pages: 2');
+  const [, lots] = built('lots', ", pages: 'lots'");
+  const [g5, kept] = built('kept', '', 40, "c.A20 = { input: 'row 20', keep: 'next' };\n");
+  const pagesOf = g => / data-pages="(\d+)" data-built="in-sync"/.exec(sheetLine(read(g), 'Rows'))?.[1] ?? null;
+  ok('a builder that leaves pages out, or gives \'fit\', gets as many pages as its rows need: 45 rows of 20 to a page take 3; the file passes check',
+     left.status === 0 && fit.status === 0 && pagesOf(g1) === '3' && pagesOf(g2) === '3' && cli('check', g1).status === 0, left.out + fit.out);
+  ok('a number is that many pages, here with the rows cut off and a warning; pages that are neither are refused',
+     two.status === 0 && pagesOf(g3) === '2' && two.out.includes('warning: sheet Rows is larger than its 2 pages of 801 x 440') &&
+     lots.status === 2 && lots.out.includes("the builder: sheet Rows: pages is a number of pages, or 'fit', not lots"), two.out + lots.out);
+  ok('the count follows the rows as their pages lay them out: 40 rows fit 2 pages, but with row 20 kept with the next they need 3', kept.status === 0 && pagesOf(g5) === '3', kept.out);
+  f = copy('four.sheet.svg', dir, g1);
+  edit(f, 'data-pages="3"', 'data-pages="4"');
+  r = cli('recalc', f);
+  ok('a page count changed by hand makes the sheet differ from its builder, which works out 3', r.out.includes('warning: sheet Rows differs from its builder: pages: the builder makes 3, the sheet has 4'), r.out);
 }
 
 console.log('# several sheets in Chrome');

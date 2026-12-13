@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.12 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.13 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.12';
+  const VERSION = '0.13';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, TABS = 26, LIMIT_MS = 3000;
@@ -884,12 +884,17 @@
       if (bad) return { why: `sheet ${s.name} has no ${bad}` };
       if (sheets.some(x => x.name === s.name)) return { why: `two sheets are named ${s.name}` };
       const sh = { name: s.name, rows: Math.max(0, Math.floor(+s.rows) || 0), widths: [], cells: {} };
-      if (pagesOf(s) > 1) sh.pages = pagesOf(s);
+      // pages left out, or 'fit', is as many as the sheet's rows need, which the engine works out once
+      // it has the values (fitBuilt); a number is that many.
+      if (s.pages === undefined || s.pages === 'fit') sh.fit = true;
+      else if (!(Math.floor(+s.pages) >= 1)) return { why: `sheet ${s.name}: pages is a number of pages, or 'fit', not ${s.pages}` };
+      else if (pagesOf(s) > 1) sh.pages = pagesOf(s);
       for (const [col, w] of Object.entries(s.widths || {})) {
         if (!/^[A-Z]{1,2}$/.test(col) || !(+w > 0)) return { why: `sheet ${s.name}: column ${col} can't be ${w} px wide` };
         sh.widths[colIndex(col)] = Math.round(+w);
       }
       if (s.chart !== undefined) {
+        delete sh.fit;
         sh.chart = readChart(Object.entries(s.chart || {}).map(([k, v]) => k + ' ' + v).join('\n'));
         sh.rows = 0;
         sh.widths = [];
@@ -917,12 +922,36 @@
     const g = extent(sh), ids = sortedIds(sh).filter(id => held(sh.cells[id]));
     return JSON.stringify([g.rows, g.widths, pagesOf(sh), ids.map(id => [id, sh.cells[id].input || '', ...ATTRS.map(([, k]) => sh.cells[id][k] ?? null)])]);
   }
+  // How many pages sheet sh needs, as its pages lay out its rows with its values v: what Fit pages to
+  // sheet gives.
+  function fitCount(d, sh, v) {
+    const page = pageFor(d) || defaultPage(d), y0 = origin(d)[1];
+    let n = 1;
+    while (n < MAX_PAGES && extent(sh, v, { y0, h: page.h, n }).H - 1 - y0 > n * page.h) n++;
+    return n;
+  }
+  // A sheet the builder makes with its pages left out, or 'fit', gets as many as its rows need, once
+  // the values are known: after a build, and after a rebuild in the editor.
+  function fitBuilt(d, vals) {
+    d.sheets.forEach((sh, i) => {
+      if (!sh.fit) return;
+      delete sh.fit;
+      const n = fitCount(d, sh, vals[i] || {});
+      if (n > 1) sh.pages = n; else delete sh.pages;
+    });
+  }
   // What the builder makes of sheet name, with a chart's settings filled in as the engine fills them,
-  // from the values its data has now; or null when it makes no such sheet.
+  // and a page count worked out as fitBuilt works it out, from the values the sheet has now; or null
+  // when it makes no such sheet.
   function wanted(d, vals, made, name) {
     const m = made.sheets.find(x => x.name === name);
     if (!m) return null;
     const w = JSON.parse(JSON.stringify(m));
+    if (w.fit) {
+      const n = fitCount(d, w, vals[d.sheets.findIndex(x => x.name === name)] || {});
+      delete w.fit;
+      if (n > 1) w.pages = n;
+    }
     if (w.chart) {
       const i = d.sheets.findIndex(x => x.name === name);
       settle({ ...d, sheets: i < 0 ? [...d.sheets, w] : d.sheets.map((x, j) => j === i ? w : x) }, i < 0 ? [...vals, {}] : vals);
@@ -1236,6 +1265,7 @@
       const made = await build(d, text), before = new Map(d.sheets.map(sh => [sh.name, shape(sh)]));
       const removed = applyBuild(d, made, null), vals = await calc(d.sheets);
       settle(d, vals);
+      fitBuilt(d, vals);
       const drift = driftLines(markBuilt(d, vals, made));
       const changed = made.sheets.map(m => m.name).filter(name => before.get(name) !== shape(d.sheets.find(x => x.name === name))).map(name => (before.has(name) ? 'rebuilt ' : 'added ') + name);
       return { text: serialize(d, vals, engineLine), changed, removed, errors: errorsOf(d, vals), warnings: [...overflows(d, vals), ...unnamable(d), ...chartWarnings(d, vals)], drift };
@@ -1434,6 +1464,7 @@
       try {
         allVals = await calc(doc.sheets);
         settle(doc, allVals);
+        fitBuilt(doc, allVals);
         if (made) drift = markBuilt(doc, allVals, made);
         say(builderNote || `svg-sheet ${VERSION} · formulas sandboxed`);
       } catch (x) { say(`recalculation failed: ${x.message}`); }
