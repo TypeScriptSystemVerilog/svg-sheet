@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.7 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.8 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.7';
+  const VERSION = '0.8';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, TABS = 26, LIMIT_MS = 3000;
@@ -56,6 +56,24 @@
 
   const ATTRS = [['class', 'cls'], ['style', 'style'], ['data-fmt', 'fmt'], ['data-align', 'align'], ['data-bg', 'bg'], ['data-border', 'border']];
   const SHEET1 = 'Sheet1', NAME = /^[A-Za-z][A-Za-z0-9_-]{0,30}$/;
+  // A formula names another sheet's cells as Costs.B4 and Costs.B4_B8, so a sheet that formulas can
+  // name has a name that is a JavaScript identifier and means nothing else in a formula: not a cell
+  // or a range, not a function or REF_ERROR, and not one of JavaScript's reserved words or standard
+  // built-ins. The editor gives a sheet only such a name. A file can still have others, since NAME
+  // lets a name have a - as 0.7 did: such a sheet is read as before, but no formula can name it.
+  const FUNCS = 'SUM MIN MAX COUNT AVERAGE ROUND ROUNDUP ROUNDDOWN CEILING FLOOR ABS SQRT IF AND OR NOT REF_ERROR';
+  const TAKEN = new Set((FUNCS + ' await break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof let new null' +
+    ' return static super switch this throw true try typeof var void while with yield implements interface package private protected public arguments eval undefined NaN Infinity globalThis' +
+    ' AggregateError Array ArrayBuffer AsyncDisposableStack Atomics BigInt BigInt64Array BigUint64Array Boolean DataView Date DisposableStack Error EvalError FinalizationRegistry Float16Array' +
+    ' Float32Array Float64Array Function Int8Array Int16Array Int32Array Intl Iterator JSON Map Math Number Object Promise Proxy RangeError ReferenceError Reflect RegExp Set SharedArrayBuffer' +
+    ' String SuppressedError Symbol SyntaxError Temporal TypeError URIError Uint8Array Uint8ClampedArray Uint16Array Uint32Array WeakMap WeakRef WeakSet' +
+    ' decodeURI decodeURIComponent encodeURI encodeURIComponent escape unescape isFinite isNaN parseFloat parseInt').split(' '));
+  // Why formulas can't name a sheet called v, or '' if they can.
+  const nameRule = v => !NAME.test(v) ? 'a sheet\'s name is a letter, then up to 30 letters, digits or _' : v.includes('-') ? `in a formula, ${v} would be a subtraction` :
+    refParts(v) ? `in a formula, ${v} is a cell` : rangeParts(v) ? `in a formula, ${v} is a range` : TAKEN.has(v) ? `in a formula, ${v} already has a meaning` : '';
+  const namable = v => !nameRule(v);
+  // The sheets of a document that formulas can name.
+  const namedSheets = d => d.sheets.map(sh => sh.name).filter(namable);
   const multi = d => d.sheets.length > 1 || d.sheets[0].name !== SHEET1;
   // A page is 100 to 4000 px wide and 50 to 4000 px tall.
   const pageOf = s => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: Math.min(Math.max(+m[1], 100), 4000), h: Math.min(Math.max(+m[2], 50), 4000) } : null; };
@@ -205,20 +223,25 @@
   }
 
   // ---- moving references ------------------------------------------------------------------------
-  // A reference is a name such as B3 or $B$3, and a range is two joined by _, such as B4_B8. Both
-  // are found by walking the formula's tokens: strings are skipped, and so are names after a dot
-  // (properties). A reference that has nowhere to go becomes REF_ERROR, which shows #REF.
+  // A reference is a name such as B3 or $B$3, and a range is two joined by _, such as B4_B8. Either
+  // can follow the name of another sheet and a dot, as in Costs.B4. They are found by walking the
+  // formula's tokens: strings are skipped, and so are names after a dot (properties), except a
+  // reference after a sheet's name. A reference that has nowhere to go becomes REF_ERROR, which
+  // shows #REF: Costs.REF_ERROR for one that named a deleted row of Costs.
 
   const refParts = w => { const m = REF_WORD.exec(w); return m && { d1: m[1], c: colIndex(m[2]), d2: m[3], r: +m[4] }; };
   const refName = p => p.r >= 1 && p.r <= 99999 && p.c >= 0 && p.c <= 701 ? p.d1 + colName(p.c) + p.d2 + p.r : null;
   const rangeParts = w => { const k = w.indexOf('_'), a = k > 0 && refParts(w.slice(0, k)), b = a && refParts(w.slice(k + 1)); return b ? [a, b] : null; };
 
-  // Rows or columns inserted or deleted: axis is 'r' (row numbers) or 'c' (column indexes from 0);
-  // n > 0 inserts n before index at, n < 0 deletes -n starting at at. Every reference moves, with
-  // or without $, as in Excel. A range that loses some of its cells shrinks.
-  function moveRefs(src, axis, at, n) {
+  // Rows or columns inserted or deleted in the sheet named sheet: axis is 'r' (row numbers) or 'c'
+  // (column indexes from 0); n > 0 inserts n before index at, n < 0 deletes -n starting at at. In
+  // that sheet's own formulas, own is true and every reference moves, with or without $, as in
+  // Excel; in every sheet's formulas, so does each reference to it by name, as in Costs.B4. A range
+  // that loses some of its cells shrinks.
+  function moveRefs(src, axis, at, n, sheet, own = true) {
     const shift = (i, end) => n > 0 ? (i >= at ? i + n : i) : i < at ? i : i >= at - n ? i + n : end === 0 ? at : end === 1 ? at - 1 : null;
-    return mapNames(src, w => {
+    return mapNames(src, (w, q) => {
+      if (q ? q !== sheet : !own) return w;
       const p = refParts(w);
       if (p) { const i = shift(p[axis]); return i === null ? 'REF_ERROR' : refName({ ...p, [axis]: i }) || 'REF_ERROR'; }
       const ab = rangeParts(w);
@@ -228,13 +251,14 @@
       const x = refName({ ...lo, [axis]: i }), y = refName({ ...hi, [axis]: j });
       if (i > j || !x || !y) return 'REF_ERROR';
       return lo === a ? x + '_' + y : y + '_' + x;
-    });
+    }, sheet && namable(sheet) ? [sheet] : []);
   }
 
   // A formula copied dr rows down and dc columns right, as fill does: each reference moves with it,
   // except that a $ before the column letter pins the column and a $ before the row number pins
-  // the row. Each end of a range moves on its own.
-  function shiftRefs(src, dr, dc) {
+  // the row. Each end of a range moves on its own. names are the sheets that formulas can name, whose
+  // references, as in Costs.B4, move the same way.
+  function shiftRefs(src, dr, dc, names) {
     const move = p => refName({ ...p, r: p.d2 ? p.r : p.r + dr, c: p.d1 ? p.c : p.c + dc });
     return mapNames(src, w => {
       const p = refParts(w);
@@ -243,11 +267,17 @@
       if (!ab) return w;
       const x = move(ab[0]), y = move(ab[1]);
       return x && y ? x + '_' + y : 'REF_ERROR';
-    });
+    }, names);
   }
 
-  // Calls word on each name in a formula that could be a reference, and puts back what it returns.
-  function mapNames(src, word) {
+  // A sheet renamed from one name to another, or deleted, when to is REF_ERROR: each use of its name
+  // changes, so Costs.B4 becomes Budget.B4, or REF_ERROR.B4, which shows #REF.
+  const renameRefs = (src, from, to) => mapNames(src, (w, q) => q || w !== from ? w : to);
+
+  // Calls word(w, '') on each name in a formula that could be a reference, and puts back what it
+  // returns. A name after a dot is a property and stays as it is, unless the name before the dot is
+  // one of names, the sheets that formulas can name: then it is word(w, sheet), as for Costs.B4.
+  function mapNames(src, word, names) {
     let out = '', i = 0;
     const depth = [];
     while (i < src.length) {
@@ -264,8 +294,9 @@
         if (depth.length) depth[depth.length - 1] += ch === '{' ? 1 : -1;
       } else if (/[A-Za-z_$]/.test(ch)) {
         while (j < src.length && /[\w$]/.test(src[j])) j++;
-        const w = src.slice(i, j);
-        out += /(^|[^.])\.\s*$/.test(out) ? w : word(w);
+        // The name before the dot, when it isn't a property itself; a spread, ...Costs.B4_B8, is not a dot.
+        const w = src.slice(i, j), prop = /(^|[^.])\.\s*$/.test(out), q = prop && /(?:^|[^\w$.]|\.\.\.)([A-Za-z][\w$]*)\s*\.\s*$/.exec(out);
+        out += !prop ? word(w, '') : q && names && names.includes(q[1]) ? word(w, q[1]) : w;
         i = j;
         continue;
       } else if (/[0-9]/.test(ch)) {
@@ -395,6 +426,8 @@
     return d.sheets.filter((sh, i) => { const g = extent(sh, vals[i]); return g.W - x0 > page.w || g.H - y0 > page.h; })
       .map(sh => `sheet ${sh.name} is larger than its ${page.w} x ${page.h} page, so its picture is cut off`);
   }
+  // The sheets of a document with several whose names no formula can use.
+  const unnamable = d => multi(d) ? d.sheets.filter(sh => !namable(sh.name)).map(sh => `no formula can name sheet ${sh.name}, since ${nameRule(sh.name)}`) : [];
 
   // A regular border is 1 px wide, on the grid line. A heavy one is 2 px: the grid line and the
   // pixel before it, above it or left of it, so that it is the same line whichever of the two cells
@@ -514,7 +547,7 @@
       const j = job = queue.shift();
       const timer = setTimeout(() => { worker.terminate(); start(); done({ id: j.id, timeout: true }); }, j.limit);
       worker.onmessage = e => { if (job === j) { clearTimeout(timer); done({ id: j.id, vals: e.data }); } };
-      worker.postMessage(j.inputs);
+      worker.postMessage(j.sheets);
     };
     onmessage = e => {
       if (e.source !== parent) return;
@@ -552,59 +585,73 @@
       OR: (...a) => a.flat(Infinity).some(Boolean),
       NOT: x => !x,
     };
+    // Each sheet is {name, named, inputs}: named says whether formulas can name it, as in Costs.B4.
+    // Every sheet is calculated in the one job, so a formula on one sheet can use another's cells.
     onmessage = e => {
-      const inputs = e.data, vals = Object.create(null), state = Object.create(null), compiled = Object.create(null);
+      const sheets = e.data, each = () => sheets.map(() => Object.create(null));
+      const vals = each(), state = each(), compiled = each(), named = Object.create(null);
       const result = v => {
         if (typeof v === 'number') { if (isFinite(v)) return v; throw new Err('#NUM'); }
         if (typeof v === 'string' || typeof v === 'boolean') return v;
         if (v === null || v === undefined) return null;
         throw new Err('#VALUE');
       };
-      const get = id => {
-        if (state[id] === 1) throw new Err('#CYCLE');
-        if (state[id] !== 2) {
-          state[id] = 1;
+      // Cell id of sheet i.
+      const get = (i, id) => {
+        const st = state[i], vs = vals[i];
+        if (st[id] === 1) throw new Err('#CYCLE');
+        if (st[id] !== 2) {
+          st[id] = 1;
           let v;
           try {
-            const s = inputs[id];
+            const s = sheets[i].inputs[id];
             if (!s) v = null;
             else if (s[0] === '=') {
-              const f = compiled[id] || (compiled[id] = new Function('$s', 'with($s){return(' + s.slice(1) + '\n)}'));
-              v = result(f(scope));
+              const f = compiled[i][id] || (compiled[i][id] = new Function('$s', 'with($s){return(' + s.slice(1) + '\n)}'));
+              v = result(f(scopes[i]));
             } else v = NUM.test(s) ? Number(s) : s[0] === "'" ? s.slice(1) : s;
           } catch (x) { v = x instanceof Err ? x : new Err('#ERR'); }
-          state[id] = 2;
-          vals[id] = v;
+          st[id] = 2;
+          vs[id] = v;
         }
-        if (vals[id] instanceof Err) throw vals[id];
-        return vals[id];
+        if (vs[id] instanceof Err) throw vs[id];
+        return vs[id];
       };
-      const range = m => {
+      const range = (i, m) => {
         const c0 = colIndex(m[1]), c1 = colIndex(m[3]), r0 = +m[2], r1 = +m[4], out = [];
         if ((Math.abs(c1 - c0) + 1) * (Math.abs(r1 - r0) + 1) > 100000) throw new Err('#REF');
         for (let r = Math.min(r0, r1); r <= Math.max(r0, r1); r++) {
-          for (let c = Math.min(c0, c1); c <= Math.max(c0, c1); c++) out.push(get(colName(c) + r));
+          for (let c = Math.min(c0, c1); c <= Math.max(c0, c1); c++) out.push(get(i, colName(c) + r));
         }
         return out;
       };
-      const scope = new Proxy(Object.create(null), {
-        has: (t, k) => typeof k === 'string' && (Object.hasOwn(F, k) || k === 'REF_ERROR' || REF.test(k) || RANGE.test(k)),
+      // A cell or a range of sheet i; any other name, REF_ERROR among them, is #REF.
+      const cells = (i, k) => {
+        let m = RANGE.exec(k);
+        if (m) return range(i, m);
+        m = REF.exec(k);
+        if (m) return get(i, m[1] + m[2]);
+        throw new Err('#REF');
+      };
+      // A sheet by its name, as in Costs.B4: its properties are its cells and ranges.
+      sheets.forEach((sh, i) => { if (sh.named) named[sh.name] = new Proxy(Object.create(null), { get: (t, k) => typeof k === 'string' ? cells(i, k) : undefined }); });
+      const scopes = sheets.map((sh, i) => new Proxy(Object.create(null), {
+        has: (t, k) => typeof k === 'string' && (Object.hasOwn(F, k) || k in named || k === 'REF_ERROR' || REF.test(k) || RANGE.test(k)),
         get: (t, k) => {
           if (typeof k !== 'string') return undefined;
           if (Object.hasOwn(F, k)) return F[k];
-          if (k === 'REF_ERROR') throw new Err('#REF');
-          let m = RANGE.exec(k);
-          if (m) return range(m);
-          m = REF.exec(k);
-          return m ? get(m[1] + m[2]) : undefined;
+          if (k in named) return named[k];
+          return k === 'REF_ERROR' || REF.test(k) || RANGE.test(k) ? cells(i, k) : undefined;
         },
-      });
-      const out = {};
-      for (const id of Object.keys(inputs)) {
-        try { get(id); } catch (x) {}
-        out[id] = vals[id] instanceof Err ? { e: vals[id].e } : vals[id];
-      }
-      postMessage(out);
+      }));
+      postMessage(sheets.map((sh, i) => {
+        const out = {};
+        for (const id of Object.keys(sh.inputs)) {
+          try { get(i, id); } catch (x) {}
+          out[id] = vals[i][id] instanceof Err ? { e: vals[i][id].e } : vals[i][id];
+        }
+        return out;
+      }));
     };
   }
 
@@ -623,37 +670,42 @@
     });
     container.appendChild(frame);
     const src = `(${workerMain})()`;
-    // Recalculate every cell of a model; resolves to {id: value}.
-    return async m => {
+    // Recalculate every cell of a document's sheets, all in one job, since a formula can use another
+    // sheet's cells; resolves to {id: value} for each sheet.
+    return async sheets => {
       await ready;
-      const inputs = {};
-      for (const [id, c] of Object.entries(m.cells)) if (c.input) inputs[id] = c.input;
+      const job = sheets.map(sh => {
+        const inputs = {};
+        for (const [id, c] of Object.entries(sh.cells)) if (c.input) inputs[id] = c.input;
+        return { name: sh.name, named: namable(sh.name), inputs };
+      });
       const r = await new Promise(ok => {
         waiting.set(++n, ok);
-        frame.contentWindow.postMessage({ id: n, src, inputs, limit: LIMIT_MS }, '*');
+        frame.contentWindow.postMessage({ id: n, src, sheets: job, limit: LIMIT_MS }, '*');
       });
-      const vals = {};
-      for (const [id, s] of Object.entries(inputs)) {
-        vals[id] = r.timeout ? (s[0] === '=' ? { e: '#TIMEOUT' } : constant(s)) : clean(r.vals[id]);
-      }
-      return vals;
+      return job.map(({ inputs }, i) => {
+        const vals = {};
+        for (const [id, s] of Object.entries(inputs)) {
+          vals[id] = r.timeout ? (s[0] === '=' ? { e: '#TIMEOUT' } : constant(s)) : clean((r.vals[i] || {})[id]);
+        }
+        return vals;
+      });
     };
   }
 
-  const api = { version: VERSION, parse, serialize, table, display, moveRefs, shiftRefs };
+  const api = { version: VERSION, parse, serialize, table, display, moveRefs, shiftRefs, renameRefs };
   window.SvgSheet = api;
 
   // ---- on the command line: an HTML page that only computes -------------------------------------
 
   if (document.documentElement.localName !== 'svg') {
     let calc = null;
-    // Errors name their cell, and in the multi-sheet form its sheet too, as in Costs!B4.
+    // Errors name their cell, and in the multi-sheet form its sheet too, as in Costs.B4.
     const recalc = async text => {
       calc = calc || sandbox(document.body);
-      const d = parse(text), vals = [];
-      for (const sh of d.sheets) vals.push(await calc(sh));
+      const d = parse(text), vals = await calc(d.sheets);
       const errors = d.sheets.flatMap((sh, i) => Object.keys(vals[i]).filter(id => vals[i][id] && typeof vals[i][id] === 'object')
-        .map(id => [(multi(d) ? sh.name + '!' : '') + id, vals[i][id].e]));
+        .map(id => [(multi(d) ? sh.name + '.' : '') + id, vals[i][id].e]));
       return { d, vals, errors };
     };
     // The sheet named name, or the first.
@@ -664,7 +716,7 @@
     };
     api.recalcText = async (text, engineLine) => {
       const { d, vals, errors } = await recalc(text);
-      return { text: serialize(d, vals, engineLine), errors, warnings: overflows(d, vals) };
+      return { text: serialize(d, vals, engineLine), errors, warnings: [...overflows(d, vals), ...unnamable(d)] };
     };
     api.tableText = async (text, inputs, name) => { const { d, vals } = await recalc(text), i = pick(d, name); return table(d.sheets[i], vals[i], inputs); };
     api.csvText = async (text, name) => { const { d, vals } = await recalc(text), i = pick(d, name); return csv(d.sheets[i], vals[i]); };
@@ -818,13 +870,11 @@
     layout();
   }
 
-  // Every sheet is recalculated, each on its own: a formula refers only to cells of its own sheet.
+  // Every sheet is recalculated, all together, since a formula can use another sheet's cells.
   function recalc() {
     pending = pending.then(async () => {
       try {
-        const next = [];
-        for (const sh of doc.sheets) next.push(await calc(sh));
-        allVals = next;
+        allVals = await calc(doc.sheets);
         say(`svg-sheet ${VERSION} · formulas sandboxed`);
       } catch (x) { say(`recalculation failed: ${x.message}`); }
       vals = allVals[doc.sheets.indexOf(model)] || {};
@@ -886,21 +936,27 @@
     if (doc.sheets.length < 2) return say('a document keeps at least one sheet');
     if (editing) endEdit(true, 0, 0);
     const at = doc.sheets.indexOf(model);
-    return change(() => { doc.sheets.splice(at, 1); model = doc.sheets[Math.min(at, doc.sheets.length - 1)]; sel = sels.get(model) || A1(); });
+    return change(() => { doc.sheets.splice(at, 1); renameAll(model.name, 'REF_ERROR'); model = doc.sheets[Math.min(at, doc.sheets.length - 1)]; sel = sels.get(model) || A1(); });
   }
   function moveSheet(dir) {
     const at = doc.sheets.indexOf(model), to = at + dir;
     if (to < 0 || to >= doc.sheets.length) return;
     return change(() => { doc.sheets.splice(to, 0, ...doc.sheets.splice(at, 1)); });
   }
-  // A sheet's name is its view's name in an image's URL, as in report.sheet.svg#Costs, so it is
-  // kept to what a URL and an SVG id both take as they are.
-  const nameProblem = (v, sh) => !NAME.test(v) ? 'a sheet\'s name is a letter, then up to 30 letters, digits, - or _' :
-    doc.sheets.some(x => x !== sh && x.name === v) ? `another sheet is already named ${v}` : '';
+  // A sheet's name is its view's name in an image's URL, as in report.sheet.svg#Costs, and what a
+  // formula names it by, as in Costs.B4, so it is kept to what a URL, an SVG id and a formula all
+  // take as they are (nameRule).
+  const nameProblem = (v, sh) => nameRule(v) || (doc.sheets.some(x => x !== sh && x.name === v) ? `another sheet is already named ${v}` : '');
+  // Each formula that names a sheet by its name changes with it: renamed, or REF_ERROR when deleted.
+  const renameAll = (from, to) => {
+    if (!namable(from)) return;
+    for (const sh of doc.sheets) for (const c of Object.values(sh.cells)) if (c.input[0] === '=') c.input = '=' + renameRefs(c.input.slice(1), from, to);
+  };
   function renameSheet(sh, v) {
+    if (v === sh.name) return;
     const problem = nameProblem(v, sh);
     if (problem) return say(`not renamed: ${problem}`);
-    if (v !== sh.name) return change(() => { sh.name = v; });
+    return change(() => { renameAll(sh.name, v); sh.name = v; });
   }
   function startRename(sh) {
     const b = [...tabs.querySelectorAll('.tab')].find(x => x.getAttribute('data-sheet') === sh.name);
@@ -956,7 +1012,9 @@
         if (i >= at) p[axis] = i + n;
         if (p.r <= 99999 && p.c <= 701) cells[cellId(p.r, p.c)] = c;
       }
-      for (const c of Object.values(cells)) if (c.input[0] === '=') c.input = '=' + moveRefs(c.input.slice(1), axis, at, n);
+      for (const sh of doc.sheets) {
+        for (const c of Object.values(sh === model ? cells : sh.cells)) if (c.input[0] === '=') c.input = '=' + moveRefs(c.input.slice(1), axis, at, n, model.name, sh === model);
+      }
       model.cells = cells;
       if (axis === 'r') model.rows = Math.max(1, g.rows + n);
       else {
@@ -1016,14 +1074,14 @@
   const wrap = (x, n) => (x % n + n) % n;
   function fillCells(src, dst) {
     return change(() => {
-      const h = src.r1 - src.r0 + 1, w = src.c1 - src.c0 + 1;
+      const h = src.r1 - src.r0 + 1, w = src.c1 - src.c0 + 1, names = namedSheets(doc);
       for (let r = dst.r0; r <= dst.r1; r++) {
         for (let c = dst.c0; c <= dst.c1; c++) {
           if (r >= src.r0 && r <= src.r1 && c >= src.c0 && c <= src.c1) continue;
           const sr = src.r0 + wrap(r - src.r0, h), sc = src.c0 + wrap(c - src.c0, w), from = model.cells[cellId(sr, sc)];
           if (!from) { delete model.cells[cellId(r, c)]; continue; }
           const copy = { ...from };
-          if (copy.input[0] === '=') copy.input = '=' + shiftRefs(copy.input.slice(1), r - sr, c - sc);
+          if (copy.input[0] === '=') copy.input = '=' + shiftRefs(copy.input.slice(1), r - sr, c - sc, names);
           model.cells[cellId(r, c)] = copy;
         }
       }

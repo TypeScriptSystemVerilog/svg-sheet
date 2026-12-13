@@ -19,6 +19,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXAMPLE = path.join(HERE, 'examples/home-office-budget.sheet.svg');
 // The example with several sheets: Length, Weight and Temperature on 320 x 150 pages.
 const CONV = path.join(HERE, 'examples/conversions.sheet.svg');
+// The example whose Summary names the cells of Travel and Stay, as in =Travel.D5.
+const TRIP = path.join(HERE, 'examples/trip-budget.sheet.svg');
 const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.sheet.svg')).sort();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -274,13 +276,14 @@ console.log('# command line');
 }
 {
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
-  // text off, and by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style.
+  // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
+  // and by 0.7, whose base style is the same as 0.8's.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
     const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
@@ -291,9 +294,9 @@ console.log('# command line');
        r.status === 0 && was.includes(`data-sheet="svg-sheet/${v}"`) && (v !== '0.2' || !was.includes('/*!')) && (!cuts || !sheetPart(was).includes('clip')) &&
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
-    const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line, the base style line${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
-       r.status === 0 && read(f) === read(FITTED) && diff.length === 6, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+    const diff = changed(was, cuts ? uncut(read(f)) : read(f)), style = v !== '0.7';
+    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
+       r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 6 : 4), r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
 }
 
@@ -905,7 +908,7 @@ console.log('# several sheets');
   edit(f, 'data-page="320x150"', 'data-page="320x100"');
   r = cli('recalc', f);
   ok('recalc names an error\'s sheet with its cell, and warns of each sheet larger than its page, which the picture cuts off',
-     r.status === 0 && r.out.includes('errors in Weight!B3 #ERR') && r.out.includes('warning: sheet Length is larger than its 320 x 100 page') &&
+     r.status === 0 && r.out.includes('errors in Weight.B3 #ERR') && r.out.includes('warning: sheet Length is larger than its 320 x 100 page') &&
      r.out.includes('warning: sheet Temperature is larger') && !r.out.includes('sheet Weight is larger'), r.out);
   r = cli('check', f);
   ok('check passes it with the same warnings: content past the page is cut off in the picture, not an error', r.status === 0 && r.out.includes('warning: sheet Length'), r.out);
@@ -918,6 +921,37 @@ console.log('# several sheets');
      r.status === 0 && pr.includes(' data-page="700x300" width="700" height="300" viewBox="31 21 700 300"') && pt.includes('\n<rect class="ss-bg" x="31" y="21" width="585" height="265"/>\n') &&
      !sheetPart(pt).includes('<view') && !sheetPart(pt).includes('class="ss-sheet"') && pt.includes('<text id="A1"'), pr);
   ok('it passes check, and a second recalc leaves it byte-identical', cli('check', g).status === 0 && cli('recalc', g).status === 0 && read(g) === pt);
+}
+
+console.log('# formulas that name another sheet');
+{
+  let r = cli('show', TRIP, '--sheet', 'Summary');
+  ok('a formula names another sheet\'s cell as Travel.D5 and its range as Travel.D2_D4: the trip budget\'s Summary adds up Travel and Stay',
+     r.status === 0 && /\n2 +Travel +1,088 +53%\n3 +Stay +975 +47%\n4 +Total +2,063 +100%\n5 +Per night +412\.60\n6 +Largest item +840\n/.test(r.stdout), r.out);
+  const e = copy('trip-errors.svg', tmp, TRIP);
+  edit(e, 'D2 =B2 * C2', 'D2 =B2 * nope');
+  edit(e, 'B6 =MAX', 'B7 =Travel.constructor\nB8 =Travel\nB9 =Hotel.D2\nB6 =MAX');
+  r = cli('recalc', e);
+  const errs = (/errors in (.*)/.exec(r.out) || [, ''])[1].split(', ');
+  ok('an error flows on to the cells of other sheets that use it; a name on a sheet that isn\'t a cell or a range is #REF, a sheet alone #VALUE, and a sheet that doesn\'t exist #ERR',
+     r.status === 0 && ['Travel.D2 #ERR', 'Travel.D5 #ERR', 'Summary.B2 #ERR', 'Summary.B6 #ERR', 'Summary.B7 #REF', 'Summary.B8 #VALUE', 'Summary.B9 #ERR'].every(x => errs.includes(x)) &&
+     !errs.some(x => x.startsWith('Stay.')), r.out);
+  const c = copy('trip-cycle.svg', tmp, TRIP);
+  edit(c, 'B3 =B2\n', 'B3 =Summary.B3\n');
+  r = cli('recalc', c);
+  ok('a loop through two sheets is #CYCLE on both: Stay.B3 names Summary.B3, which names Stay.D4, which adds up Stay.B3\'s row',
+     r.status === 0 && r.out.includes('Stay.B3 #CYCLE') && r.out.includes('Summary.B3 #CYCLE') && !r.out.includes('Stay.D2 '), r.out);
+  // Names a formula would read as something else: Q1 is a cell, and Stay-2 a subtraction.
+  const n = path.join(tmp, 'trip-names.svg');
+  fs.writeFileSync(n, read(TRIP).replace(/Travel/g, 'Q1').replace(/Stay/g, 'Stay-2'));
+  r = cli('recalc', n);
+  ok('a file can still name a sheet Q1 or Stay-2, but recalc and check warn that no formula can name it, and say why',
+     r.status === 0 && r.out.includes('warning: no formula can name sheet Q1, since in a formula, Q1 is a cell') &&
+     r.out.includes('warning: no formula can name sheet Stay-2, since in a formula, Stay-2 would be a subtraction') && r.out.includes('Summary.B2 #ERR') &&
+     cli('check', n).status === 0 && cli('check', n).out.includes('warning: no formula can name sheet Q1'), r.out);
+  const src = read(path.join(HERE, 'engine.js')), funcs = /const FUNCS = '([^']+)'/.exec(src)[1].split(' ');
+  const fns = [.../const F = \{([\s\S]*?)\n    \};/.exec(src)[1].matchAll(/^ +([A-Z]+):/gm)].map(m => m[1]);
+  ok('no sheet can take a function\'s name: FUNCS lists every function a formula has, and REF_ERROR', same([...fns, 'REF_ERROR'], funcs), fns.join(' '));
 }
 
 console.log('# several sheets in Chrome');
@@ -1044,6 +1078,71 @@ console.log('# several sheets in Chrome');
     const named = await text();
     ok('renaming the only sheet writes it in the multi-sheet form, with its view, since the name is what an image\'s URL picks',
        named.includes('<view id="Budget" viewBox="31 21 801 441"/>') && named.includes('<svg class="ss-sheet" data-name="Budget"') && named.includes('<text id="Budget.A1"'), named.split('\n')[1]);
+
+    // The trip budget, whose Summary names the cells of Travel and Stay, as in =Travel.D5.
+    const t = copy('trip.sheet.svg', tmp, TRIP), trip = read(t);
+    await page.goto('file://' + t);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const inputOf = (sheet, id) => page.eval(`SvgSheet.doc.sheets.find(s => s.name === ${q(sheet)})?.cells[${q(id)}]?.input ?? null`);
+    const shownOf = async (sheet, id) => (new RegExp(`<text id="${sheet}\\.${id}"[^>]*>([^<]*)<`).exec(await text()) || [])[1];
+    ok('the editor opens the trip budget byte for byte, Summary showing what Travel and Stay add up to', await text() === trip && await shownOf('Summary', 'B4') === '2,063');
+    await d.click('[data-sheet=Travel]');
+    await d.entry('B2', '3');
+    const typed = [await shownOf('Summary', 'B2'), await shownOf('Summary', 'B4')];
+    ok('typing 3 flights into Travel recalculates Summary, which names Travel\'s cells: Travel.D5 is 1,508 and the total 2,483', same(typed, ['1,508', '2,483']), JSON.stringify(typed));
+    await d.ctrl('z');
+    await d.idle();
+    await d.click('A3');
+    await d.menu('Insert', 'Rows above');
+    const grown = [await inputOf('Summary', 'B2'), await inputOf('Summary', 'B6'), await shownOf('Summary', 'B4')];
+    await d.click('A6');
+    await d.menu('Edit', 'Delete rows');
+    const lost = [await inputOf('Summary', 'B2'), await shownOf('Summary', 'B2')];
+    ok('a row inserted in Travel moves Summary\'s references to it, Travel.D5 to Travel.D6 and Travel.D2_D4 to Travel.D2_D5, and leaves Stay.D2_D3 and the values alone',
+       same(grown, ['=Travel.D6', '=MAX(Travel.D2_D5, Stay.D2_D3)', '2,063']), JSON.stringify(grown));
+    ok('deleting Travel\'s total row turns the reference to it into Travel.REF_ERROR, which shows #REF', same(lost, ['=Travel.REF_ERROR', '#REF']), JSON.stringify(lost));
+    for (let i = 0; i < 2; i++) await d.ctrl('z');
+    await d.idle();
+    await d.click('[data-sheet=Summary]');
+    await d.click('A2');
+    await d.menu('Insert', 'Rows above');
+    const own = [await d.input('B3'), await d.input('C3'), await d.input('B5'), await d.input('B7')];
+    ok('a row inserted in Summary moves its own references and not those it names on Travel or Stay',
+       same(own, ['=Travel.D5', '=B3 / B$5', '=SUM(B3_B4)', '=MAX(Travel.D2_D4, Stay.D2_D3)']), JSON.stringify(own));
+    await d.ctrl('z');
+    await d.idle();
+    await d.entry('C5', '=Travel.D3');
+    await d.pick('C5', 'C6');
+    await d.ctrl('d');
+    await d.idle();
+    const filled = [await d.input('C6'), await d.text('C6')];
+    ok('fill moves a reference to another sheet as it moves one to its own: =Travel.D3 filled down gives =Travel.D4, 108', same(filled, ['=Travel.D4', '108']), JSON.stringify(filled));
+    for (let i = 0; i < 2; i++) await d.ctrl('z');
+    await d.idle();
+    await d.dblclick('[data-sheet=Travel]');
+    await d.type('Trips');
+    await d.enter();
+    await d.idle();
+    const renamedRefs = [await inputOf('Summary', 'B2'), await inputOf('Summary', 'B6'), await shownOf('Summary', 'B4')];
+    ok('renaming Travel to Trips renames every reference to it', same(renamedRefs, ['=Trips.D5', '=MAX(Trips.D2_D4, Stay.D2_D3)', '2,063']), JSON.stringify(renamedRefs));
+    const refused = [];
+    for (const name of ['Q1', 'A1_B2', 'Math', 'SUM', 'if', 'Q1-costs']) {
+      await d.dblclick('[data-sheet=Trips]');
+      await d.type(name);
+      await d.enter();
+      await d.idle();
+      refused.push(await status());
+    }
+    ok('a name a formula would read as something else is refused, and the status line says why', same(refused, ['not renamed: in a formula, Q1 is a cell',
+       'not renamed: in a formula, A1_B2 is a range', 'not renamed: in a formula, Math already has a meaning', 'not renamed: in a formula, SUM already has a meaning',
+       'not renamed: in a formula, if already has a meaning', 'not renamed: in a formula, Q1-costs would be a subtraction']) && await tabsNow() === 'Summary,Trips*,Stay,+', refused.join('\n') + '\n' + await tabsNow());
+    await d.click('[data-sheet=Stay]');
+    await d.menu('Sheet', 'Delete sheet');
+    const gone = [await inputOf('Summary', 'B3'), await shownOf('Summary', 'B3'), await inputOf('Summary', 'B6')];
+    ok('deleting Stay turns each reference to it into REF_ERROR.D4 and so on, which shows #REF', same(gone, ['=REF_ERROR.D4', '#REF', '=MAX(Trips.D2_D4, REF_ERROR.D2_D3)']), JSON.stringify(gone));
+    for (let i = 0; i < 2; i++) await d.ctrl('z');
+    await d.idle();
+    ok('Ctrl+Z puts back the sheet and the name, giving back the file byte for byte', await text() === trip, changed(trip, await text()).join('\n'));
   } finally {
     await browser.close();
   }
@@ -1398,6 +1497,22 @@ console.log('# column widths and fill in Chrome');
     const got = await page.eval(`${q(cases)}.map(([s, dr, dc]) => SvgSheet.shiftRefs(s, dr, dc))`);
     const wrong = cases.filter((x, i) => got[i] !== x[3]).map((x, i) => `${x[0]} by ${x[1]},${x[2]}: ${got[cases.indexOf(x)]}, want ${x[3]}`);
     ok('a filled formula\'s references move, except where $ pins a column or row; strings and properties stay', !wrong.length, wrong.join('\n'));
+    // References to the sheets formulas can name, here Costs: as Costs.B4 they move as B4 does.
+    const named = [
+      ['shiftRefs', ['Costs.B4 + B4 + Costs.$B$4', 1, 0, ['Costs']], 'Costs.B5 + B5 + Costs.$B$4'],
+      ['shiftRefs', ['SUM(Costs.$B$4_B4) + Math.max(...Costs.D4_H4)', 1, 1, ['Costs']], 'SUM(Costs.$B$4_C5) + Math.max(...Costs.E5_I5)'],
+      ['shiftRefs', ['Math.LN2 + Other.B4 + x.Costs.B4 + "Costs.B4"', 1, 0, ['Costs']], 'Math.LN2 + Other.B4 + x.Costs.B4 + "Costs.B4"'],
+      ['shiftRefs', ['Costs.A1 + Costs.A1_B2', -1, 0, ['Costs']], 'Costs.REF_ERROR + Costs.REF_ERROR'],
+      ['moveRefs', ['B4 + Costs.B4 + Stay.B4', 'r', 3, 1, 'Costs', false], 'B4 + Costs.B5 + Stay.B4'],
+      ['moveRefs', ['B4 + Costs.B4', 'r', 3, 1, 'Costs', true], 'B5 + Costs.B5'],
+      ['moveRefs', ['Costs.B4 + SUM(Costs.B3_B6)', 'r', 4, -1, 'Costs', false], 'Costs.REF_ERROR + SUM(Costs.B3_B5)'],
+      ['renameRefs', ['Costs.B4 + x.Costs + "Costs" + Costs2.B1 + SUM(Costs.B4_B8)', 'Costs', 'Budget'], 'Budget.B4 + x.Costs + "Costs" + Costs2.B1 + SUM(Budget.B4_B8)'],
+      ['renameRefs', ['Costs.B4 * 2', 'Costs', 'REF_ERROR'], 'REF_ERROR.B4 * 2'],
+    ];
+    const gotNamed = await page.eval(`${q(named)}.map(([fn, args]) => SvgSheet[fn](...args))`);
+    const wrongNamed = named.filter((x, i) => gotNamed[i] !== x[2]).map(x => `${x[0]}(${q(x[1])}): ${gotNamed[named.indexOf(x)]}, want ${x[2]}`);
+    ok('a reference to another sheet by its name, as Costs.B4, moves when filled and when its sheet gains or loses rows, and follows a rename; other names and properties stay',
+       !wrongNamed.length, wrongNamed.join('\n'));
 
     await d.hover('edge:C');
     ok('the pointer turns into a resize cursor on the edge between two column letters', await page.eval('document.documentElement.style.cursor') === 'col-resize');
@@ -1772,6 +1887,16 @@ console.log('# Firefox');
       ok('several sheets: a click on a tab shows its sheet, and + inserts a sheet after it, with its view in the file',
          same(sheetShown, ['Weight', '2.20']) && ffTabs === 'Length,Weight,Sheet1*,Temperature,+' && (await ff.eval('SvgSheet.text()')).includes('<view id="Sheet1" viewBox="31 363 320 150"/>'),
          JSON.stringify([sheetShown, ffTabs]));
+      // A formula that names another sheet's cell: typing into Travel recalculates Summary.
+      const tr = copy('trip.sheet.svg', ff.base, TRIP);
+      await ff.goto('file://' + tr);
+      await ff.eval('SvgSheet.ready.then(() => 1)');
+      await click('[data-sheet=Travel]');
+      await click('B2');
+      await type('3\uE007');
+      await idle();
+      const summary = /<text id="Summary\.B2"[^>]*>([^<]*)</.exec(await ff.eval('SvgSheet.text()'))?.[1];
+      ok('a formula that names another sheet\'s cell follows it: 3 flights on Travel make Summary\'s =Travel.D5 1,508', summary === '1,508', summary);
       const b = copy('breaks.svg', ff.base, breaksFile);
       await ff.goto('file://' + b);
       await ff.eval('SvgSheet.ready.then(() => 1)');
