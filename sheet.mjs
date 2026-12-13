@@ -9,6 +9,7 @@ import { sha256 } from './build.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
+       node sheet.mjs embeds <doc.md>... [--write]
 
   recalc <name.sheet.svg>...   recompute every cell and rewrite the static values in place
   check <name.sheet.svg>...    fail if a static value is stale, the file is not in canonical form,
@@ -21,6 +22,9 @@ const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
                                print the values (or the inputs) as a grid
   csv <name.sheet.svg> [--sheet NAME]
                                print the values as comma-separated text, as the menu's Export CSV does
+  embeds <doc.md>... [--write] check each stack of pages in a markdown document against its sheet:
+                               every page in order, a blank line before, <br clear="all"> after;
+                               with --write, rewrite each stack to match
 
 show and csv print the first sheet of a document with several, or the one --sheet names.
 
@@ -208,14 +212,115 @@ async function csv(file, sheet) {
   process.stdout.write(await withEngine(e => e.csv(text, eng.version, sheet)));
 }
 
+// ---- embeds: the stacks of pages in a markdown document --------------------------------------------
+// A sheet of several pages is embedded as a stack: an <img align="left"> for each page, each on a line
+// of its own, after a blank line, and a <br clear="all"> after the last. Each image is a float, so the
+// pages stack with no gap. Straight after a line of text the stack would join that line's paragraph,
+// where WebKit clears only the first float and sets the text after the stack beside the later pages;
+// and text straight after the <br> would be read as HTML, since the stack is an HTML block.
+// This reads each sheet's pages from its file, with no engine: the <svg class="ss-sheet"> of each
+// sheet, with data-pages when it has several. A file of one sheet drawn at its root has one page.
+
+const attrOf = (tag, name) => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag); return m ? m[1] ?? m[2] ?? m[3] : null; };
+const htmlAttr = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const BR = /^<br\s+clear\s*=\s*["']?(all|both)["']?\s*\/?>$/i;
+const FENCE = /^(`{3,}|~{3,})/;
+
+// The sheets of a file, in order, as [name, pages]; a file of one sheet drawn at its root is [[null, 1]].
+function sheetsIn(file) {
+  const text = fs.readFileSync(file, 'utf8'), head = text.split('\n').filter(l => !l.startsWith('<script')).join('\n');
+  if (!/<svg [^>]*data-sheet="svg-sheet\//.test(head)) return null;
+  const sheets = [...head.matchAll(/^<svg class="ss-sheet" data-name="([A-Za-z][A-Za-z0-9_-]*)"([^>]*)>$/gm)].map(m => [m[1], Math.max(1, +(/ data-pages="(\d+)"/.exec(m[2])?.[1] ?? 1))]);
+  return sheets.length ? sheets : [[null, 1]];
+}
+
+export function embeds(docs, write) {
+  let left = 0;
+  for (const md of docs) {
+    const text = fs.readFileSync(md, 'utf8'), lines = text.split('\n'), dir = path.dirname(md), problems = [], edits = [];
+    const files = new Map();
+    // What an image's src shows: its file, the sheet, the page and how many the sheet has; or null
+    // for an image that isn't of a local sheet.
+    const target = src => {
+      if (!src || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(src)) return null;
+      const [ref, frag = ''] = src.split('#'), rel = ref.split('?')[0], file = path.join(dir, decodeURI(rel));
+      if (!files.has(file)) files.set(file, fs.existsSync(file) && fs.statSync(file).isFile() && /\.svg$/i.test(file) ? sheetsIn(file) : null);
+      const sheets = files.get(file);
+      if (!sheets) return null;
+      const m = /^([A-Za-z][A-Za-z0-9_-]*)(?:\.([1-9][0-9]*))?$/.exec(frag), at = frag ? sheets.findIndex(([n]) => n === m?.[1]) : 0;
+      if (frag && (!m || at < 0)) return { ref, rel, why: `${rel} has no sheet ${frag.split('.')[0]}` };
+      const [name, n] = sheets[at], page = m?.[2] ? +m[2] : 1;
+      if (page > n) return { ref, rel, why: `sheet ${name} of ${rel} has ${n} page${n > 1 ? 's' : ''}, so there is no page ${page}` };
+      return { ref, rel, name, n, page };
+    };
+    // The lines of a stack of every page of t's sheet, as --write writes it.
+    const stack = (t, alt, width, indent) => [...Array.from({ length: t.n }, (_, k) => `${indent}<img align="left" src="${t.ref}#${t.name}${k ? '.' + (k + 1) : ''}" alt="${htmlAttr(`${alt || t.name}, page ${k + 1} of ${t.n}`)}"${width ? ` width="${htmlAttr(width)}"` : ''}>`), `${indent}<br clear="all">`];
+    const baseAlt = a => (a ?? '').replace(/,? page \d+ of \d+$/, '').trim();
+    const where = i => `${md}:${i + 1}`;
+    let fence = null;
+    for (let i = 0; i < lines.length; i++) {
+      const t = lines[i].trim(), f = FENCE.exec(t);
+      if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length && t === f[1]) fence = null; continue; }
+      if (f) { fence = f[1]; continue; }
+      const one = /^<img\b[^>]*>$/i.test(t) ? t : null;
+      if (one && (attrOf(one, 'align') || '').toLowerCase() === 'left' && target(attrOf(one, 'src'))) {
+        // A stack: the lines that follow, each one image of the same sheet with align="left".
+        const first = target(attrOf(one, 'src')), imgs = [];
+        let j = i;
+        for (; j < lines.length; j++) {
+          const u = lines[j].trim(), x = /^<img\b[^>]*>$/i.test(u) && (attrOf(u, 'align') || '').toLowerCase() === 'left' ? target(attrOf(u, 'src')) : null;
+          if (!x || x.why || first.why || x.rel !== first.rel || x.name !== first.name) { if (j === i) j++; break; }
+          imgs.push({ page: x.page, alt: attrOf(u, 'alt'), width: attrOf(u, 'width') });
+        }
+        if (first.why) { problems.push({ text: `${where(i)}: ${first.why}` }); i = j - 1; continue; }
+        const pages = imgs.map(x => x.page), wrong = [];
+        if (pages.join() !== Array.from({ length: first.n }, (_, k) => k + 1).join()) wrong.push(`it lists page${pages.length > 1 ? 's' : ''} ${pages.join(', ')} of ${first.n}`);
+        if (i > 0 && lines[i - 1].trim() !== '') wrong.push('no blank line comes before it, so it joins the paragraph above, and WebKit sets the text after it beside its pages');
+        const br = j < lines.length && BR.test(lines[j].trim()), after = br && j + 1 < lines.length && lines[j + 1].trim() !== '';
+        if (!br) wrong.push('no <br clear="all"> follows it on the next line');
+        if (after) wrong.push('no blank line follows its <br clear="all">, so markdown reads the text after it as HTML');
+        if (wrong.length) {
+          problems.push({ text: `${where(i)}: the stack of ${first.name} in ${first.rel}: ${wrong.join('; ')}`, fixed: true });
+          const indent = /^\s*/.exec(lines[i])[0], out = stack(first, baseAlt(imgs[0].alt), imgs[0].width, indent);
+          edits.push({ from: i, to: br ? j + 1 : j, lines: [...(i > 0 && lines[i - 1].trim() !== '' ? [''] : []), ...out, ...(after || !br && j < lines.length && lines[j].trim() !== '' ? [''] : [])] });
+        }
+        i = br ? j : j - 1;
+        continue;
+      }
+      // An image of the first page of a sheet of several, alone, shows that page only.
+      const singles = [...lines[i].matchAll(/<img\b[^>]*>/gi)].map(m => ({ tag: m[0], src: attrOf(m[0], 'src'), alt: attrOf(m[0], 'alt'), width: attrOf(m[0], 'width') }))
+        .concat([...lines[i].matchAll(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map(m => ({ tag: m[0], src: m[2], alt: m[1], width: null })));
+      for (const x of singles) {
+        const tg = target(x.src);
+        if (!tg) continue;
+        if (tg.why) { problems.push({ text: `${where(i)}: ${tg.why}` }); continue; }
+        if (tg.n < 2 || tg.page !== 1) continue;
+        problems.push({ text: `${where(i)}: an image of sheet ${tg.name} in ${tg.rel} shows page 1 of its ${tg.n}; embed it as a stack of every page${t === x.tag ? '' : ', on a line of its own'}`, fixed: t === x.tag });
+        if (t === x.tag) edits.push({ from: i, to: i + 1, lines: [...(i > 0 && lines[i - 1].trim() !== '' ? [''] : []), ...stack(tg, baseAlt(x.alt), x.width, /^\s*/.exec(lines[i])[0]), ...(i + 1 < lines.length && lines[i + 1].trim() !== '' ? [''] : [])] });
+      }
+    }
+    if (write && edits.length) {
+      for (const e of edits.sort((a, b) => b.from - a.from)) lines.splice(e.from, e.to - e.from, ...e.lines);
+      fs.writeFileSync(md, lines.join('\n'));
+    }
+    // --write fixes what it can, and leaves the rest to be fixed by hand.
+    const shown = write ? problems.filter(x => !x.fixed) : problems, fixed = write ? edits.length : 0;
+    const head = !problems.length ? 'ok' : !write ? 'FAIL' : `rewrote ${fixed} embed${fixed === 1 ? '' : 's'}${shown.length ? `; ${shown.length} left to fix by hand:` : ''}`;
+    console.log(`${md}: ${head}${shown.map(x => '\n- ' + x.text).join('')}`);
+    left += shown.length;
+  }
+  return left;
+}
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const opts = {}, files = [];
   for (let i = 0; i < rest.length; i++) {
-    if (rest[i].startsWith('--')) opts[rest[i].slice(2)] = ['inputs'].includes(rest[i].slice(2)) ? true : rest[++i];
+    if (rest[i].startsWith('--')) opts[rest[i].slice(2)] = ['inputs', 'write'].includes(rest[i].slice(2)) ? true : rest[++i];
     else files.push(rest[i]);
   }
-  if (!files.length || !['recalc', 'check', 'new', 'upgrade', 'show', 'csv'].includes(cmd)) { console.error(USAGE); process.exit(2); }
+  if (!files.length || !['recalc', 'check', 'new', 'upgrade', 'show', 'csv', 'embeds'].includes(cmd)) { console.error(USAGE); process.exit(2); }
+  if (cmd === 'embeds') process.exitCode = embeds(files, !!opts.write) ? 1 : 0;
   if (cmd === 'recalc') await recalc(files);
   if (cmd === 'check') process.exitCode = (await check(files)) ? 1 : 0;
   if (cmd === 'upgrade') await upgrade(files);

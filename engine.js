@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.9 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.10 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.9';
+  const VERSION = '0.10';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, TABS = 26, LIMIT_MS = 3000;
@@ -53,13 +53,15 @@
   // ---- the model ---------------------------------------------------------------------------------
   // A document: {title, desc, css, headings, grid, page, sheets}. headings and grid are how the file
   // looks as a picture: the column letters and row numbers (off unless data-headings="on") and the
-  // grid lines (on unless data-grid="off"). page is the size of every sheet's picture, {w, h} in px,
-  // or null for a picture that fits its one sheet. Each sheet is {name, rows, widths: [px per column],
-  // cells: {A1: {input, cls, style, fmt, align, bg, border}}}. A cell's input is what was typed:
+  // grid lines (on unless data-grid="off"). page is the size of every page, {w, h} in px, or null for
+  // a picture that fits its one sheet. Each sheet is {name, rows, widths: [px per column], cells:
+  // {A1: {input, cls, style, fmt, align, bg, border}}, pages}, where pages is how many pages of that
+  // size the sheet spans, 1 when it is left out. A cell's input is what was typed:
   // "=expression", a number, or text ("'" forces text). A chart sheet has no cells, and instead a
   // chart: its settings as read from its chart block ({type, data, series, ...}, all text).
-  // A document with one sheet named Sheet1 is written as one sheet always was. Any other document
-  // is written in its multi-sheet form: each sheet on a page of its own, with a view named after it.
+  // A document with one sheet named Sheet1, on one page, is written as one sheet always was. Any
+  // other document is written in its multi-sheet form: each sheet on pages of its own, with a view
+  // for each page, named after the sheet.
 
   const ATTRS = [['class', 'cls'], ['style', 'style'], ['data-fmt', 'fmt'], ['data-align', 'align'], ['data-bg', 'bg'], ['data-border', 'border']];
   const SHEET1 = 'Sheet1', NAME = /^[A-Za-z][A-Za-z0-9_-]{0,30}$/;
@@ -81,14 +83,24 @@
   const namable = v => !nameRule(v);
   // The sheets of a document that formulas can name.
   const namedSheets = d => d.sheets.map(sh => sh.name).filter(namable);
-  const multi = d => d.sheets.length > 1 || d.sheets[0].name !== SHEET1 || !!d.sheets[0].chart;
+  // How many pages a sheet spans: 1 to MAX_PAGES.
+  const MAX_PAGES = 999;
+  const pagesOf = sh => Math.min(Math.max(Math.floor(+sh.pages) || 1, 1), MAX_PAGES);
+  const multi = d => d.sheets.length > 1 || d.sheets[0].name !== SHEET1 || !!d.sheets[0].chart || pagesOf(d.sheets[0]) > 1;
   // A page is 100 to 4000 px wide and 50 to 4000 px tall.
   const pageOf = s => { const m = /^(\d+)x(\d+)$/.exec(s || ''); return m ? { w: Math.min(Math.max(+m[1], 100), 4000), h: Math.min(Math.max(+m[2], 50), 4000) } : null; };
   // Where the picture starts within a sheet: 1 px above and left of A1 without headings.
   const origin = d => d.headings ? [0, 0] : [GUTTER - 1, ROW - 1];
-  // The default page holds 10 columns of the default width and 20 rows: 801 x 441 px without
-  // headings, and 832 x 462 with them.
-  const defaultPage = d => { const [x0, y0] = origin(d); return { w: GUTTER + 10 * WIDTH - x0, h: ROW * 21 - y0 }; };
+  // The default page holds 10 columns of the default width and 20 rows: 801 x 440 px without
+  // headings, and 832 x 462 with them, where the column letters take a row of their own. Its height
+  // is a whole number of rows, so that rows of the standard height fill each page exactly.
+  const defaultPage = d => { const [x0] = origin(d); return { w: GUTTER + 10 * WIDTH - x0, h: ROW * (d.headings ? 21 : 20) }; };
+  // The page of every sheet, or null for a picture that fits its one sheet.
+  const pageFor = d => d.page || (multi(d) ? defaultPage(d) : null);
+  // How sheet sh is cut into pages: where its first page starts (y0), the page's height (h) and how
+  // many pages it spans (n); or null when the picture fits the sheet. The editor, which draws one
+  // sheet with the headings on, passes the document's own as d.paging.
+  const paging = (d, sh) => { const page = pageFor(d); return d.paging || (page ? { y0: origin(d)[1], h: page.h, n: pagesOf(sh) } : null); };
 
   function parseDoc(root) {
     const d = { title: '', desc: '', css: '', headings: root.getAttribute('data-headings') === 'on', grid: root.getAttribute('data-grid') !== 'off',
@@ -111,13 +123,23 @@
       if (NAME.test(name) && !charts[name]) charts[name] = readChart(el.textContent);
     }
     const chartSheet = name => ({ name, rows: 0, widths: [], cells: {}, chart: charts[name] });
-    const pages = [...root.children].filter(el => el.localName === 'svg' && el.getAttribute('class') === 'ss-sheet');
-    for (const el of pages) {
-      const name = el.getAttribute('data-name') || '';
-      if (NAME.test(name) && !d.sheets.some(x => x.name === name)) d.sheets.push(charts[name] ? chartSheet(name) : readSheet(el, name, name + '.', inputsOf(name), 0));
+    // A sheet of several pages has data-pages.
+    const drawn = [...root.children].filter(el => el.localName === 'svg' && el.getAttribute('class') === 'ss-sheet');
+    for (const el of drawn) {
+      const name = el.getAttribute('data-name') || '', n = pagesOf({ pages: el.getAttribute('data-pages') });
+      if (!NAME.test(name) || d.sheets.some(x => x.name === name)) continue;
+      const sh = charts[name] ? chartSheet(name) : readSheet(el, name, name + '.', inputsOf(name), 0);
+      if (n > 1) sh.pages = n;
+      d.sheets.push(sh);
     }
     // Version 0.1 inset each column's <svg> by PAD on both sides.
-    if (!pages.length) d.sheets.push(readSheet(root, SHEET1, '', inputsOf(SHEET1), root.getAttribute('data-sheet') === 'svg-sheet/0.1' ? 2 * PAD : 0));
+    // A file of one sheet drawn at its root may give its pages there, as one written by hand may; the
+    // engine then writes it in the multi-sheet form, with a view for each page.
+    if (!drawn.length) {
+      const sh = readSheet(root, SHEET1, '', inputsOf(SHEET1), root.getAttribute('data-sheet') === 'svg-sheet/0.1' ? 2 * PAD : 0), n = pagesOf({ pages: root.getAttribute('data-pages') });
+      if (n > 1) sh.pages = n;
+      d.sheets.push(sh);
+    }
     for (const name of Object.keys(charts)) if (!d.sheets.some(x => x.name === name)) d.sheets.push(chartSheet(name));
     if (!d.sheets.length) d.sheets.push({ name: SHEET1, rows: 0, widths: [], cells: {} });
     return d;
@@ -191,7 +213,16 @@
   // value takes ROW - LINE, plus its font's pitch for each line, so a row of one line at FONT is ROW
   // tall, each line break adds LINE, and a larger font adds more. Rows are never set by hand.
   // tops[r] is the top of row r: tops[0] is the column letters, and tops[rows + 1] the bottom.
-  function extent(m, vals) {
+  // With pg (paging), the sheet spans pg.n pages of pg.h px, the first starting at pg.y0. A row is on
+  // a page when all of it but the line under it is, since that line may start the next page. When
+  // the next row isn't, the last row that is grows to fill the page, so that the next row starts the
+  // next page with the line above it; a page that already ends on that line, or just under it, needs
+  // nothing. The last page has none after it, so nothing grows there. A row taller than a page, or a
+  // first row that doesn't fit under the headings, can't start a page whole: it is cut where the page
+  // ends and goes on at the top of the next, and cut lists it. When the rows fill the last page
+  // exactly, the line under the last row would start a page that isn't there, so the last row gives
+  // up a pixel and its line shows at the bottom of the last page. Nothing of this is stored in the file.
+  function extent(m, vals, pg) {
     let rows = m.rows, cols = m.widths.length;
     const tall = {};
     for (const [id, cell] of Object.entries(m.cells)) {
@@ -203,10 +234,26 @@
     const widths = [];
     for (let c = 0; c < cols; c++) widths.push(m.widths[c] || WIDTH);
     const lefts = widths.map((w, c) => GUTTER + widths.slice(0, c).reduce((a, b) => a + b, 0));
-    const tops = [0, ROW];
+    const tops = [0, ROW], cut = [];
     for (let r = 1; r <= rows; r++) tops.push(tops[r] + (tall[r] || ROW));
-    return { rows, cols, widths, lefts, tops, W: GUTTER + widths.reduce((a, b) => a + b, 0), H: tops[rows + 1] };
+    if (pg) {
+      // end is where page k ends, and the next starts.
+      for (let r = 1, k = 1, end = pg.y0 + pg.h; r <= rows && k < pg.n;) {
+        if (tops[r + 1] - 1 <= end) { r++; continue; }
+        const gap = end - (tops[r] - 1);
+        if (gap > 1 && r > 1 && tops[r + 1] - tops[r] <= pg.h) { for (let q = r; q <= rows + 1; q++) tops[q] += gap; continue; }
+        if (gap > 1 && !cut.includes(r)) cut.push(r);
+        k++;
+        end += pg.h;
+      }
+      if (rows && tops[rows + 1] - 1 === pg.y0 + pg.n * pg.h) tops[rows + 1]--;
+    }
+    return { rows, cols, widths, lefts, tops, W: GUTTER + widths.reduce((a, b) => a + b, 0), H: tops[rows + 1], cut };
   }
+  // A sheet's extent as its pages lay it out.
+  const laidOut = (d, sh, v) => extent(sh, v, paging(d, sh));
+  // How many of its pages a sheet's rows reach into, the line under the last row aside.
+  const pagesUsed = (d, sh, g) => { const p = paging(d, sh); return p ? Math.max(1, Math.ceil((g.H - 1 - p.y0) / p.h)) : 1; };
   // The top of row r, and of rows past the last one at the default height.
   const topOf = (g, r) => r <= g.rows + 1 ? g.tops[r] : g.H + (r - g.rows - 1) * ROW;
 
@@ -358,12 +405,13 @@
   // letters and beside the numbers frame the table; the letters and numbers stay in the file, out
   // of view, so that turning headings on or off changes only the root line and the shapes around it.
 
-  // The multi-sheet form puts each sheet in an <svg class="ss-sheet"> of its page's size, which cuts
-  // off whatever runs past the page, and stacks the pages down the file. Each sheet has a <view>
-  // named after it that frames its page, and the root frames the first page, so the plain file shows
-  // the first sheet and "file.sheet.svg#Costs" the sheet Costs. Every view is the root's size: Safari
-  // gives every image of a file the root's shape, so views of other sizes come out at the wrong scale.
-  // vals holds the values of each sheet in turn.
+  // The multi-sheet form puts each sheet in an <svg class="ss-sheet"> as tall as its pages, which cuts
+  // off whatever runs past the last one, and stacks the sheets down the file. Each page has a <view>
+  // that frames it: the first page's is named after the sheet, and page k's after the sheet and k, as
+  // in Costs.2. The root frames the first page of the first sheet, so the plain file shows it,
+  // "file.sheet.svg#Costs" shows sheet Costs, and "#Costs.2" its second page. Every view is the
+  // root's size: Safari gives every image of a file the root's shape, so views of other sizes come out
+  // at the wrong scale. vals holds the values of each sheet in turn.
 
   function serialize(d, vals, engineLine) {
     const heads = !!d.headings, grid = d.grid !== false, [x0, y0] = origin(d), out = ['<?xml version="1.0" encoding="UTF-8"?>'];
@@ -378,7 +426,7 @@
     };
     const blocks = (sh, v, name) => sh.chart ? out.push(...chartBlock(sh)) : out.push(...tableBlock(sh, v, name), ...inputsBlock(sortedIds(sh).map(id => [id, sh.cells[id].input]).filter(([id, t]) => t !== display(v[id], sh.cells[id].fmt)), name));
     if (!multi(d)) {
-      const sh = d.sheets[0], v = vals[0], g = extent(sh, v), page = d.page;
+      const sh = d.sheets[0], v = vals[0], g = laidOut(d, sh, v), page = d.page;
       const w = page ? page.w : g.W - x0, h = page ? page.h : g.H - y0;
       out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-rows="${g.rows}"${page ? ` data-page="${page.w}x${page.h}"` : ''}${flags} width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">`);
       top();
@@ -386,15 +434,17 @@
       styles();
       out.push(...drawSheet(d, sh, v, '', !!page));
     } else {
-      const page = d.page || defaultPage(d), slot = y0 + page.h;
+      const page = pageFor(d), at = [];
       out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-page="${page.w}x${page.h}"${flags} width="${page.w}" height="${page.h}" viewBox="${x0} ${y0} ${page.w} ${page.h}">`);
       top();
       d.sheets.forEach((sh, i) => blocks(sh, vals[i], sh.name));
       styles();
-      d.sheets.forEach((sh, i) => out.push(`<view id="${sh.name}" viewBox="${x0} ${i * slot + y0} ${page.w} ${page.h}"/>`));
+      // Each sheet takes y0 above its first page and then its pages, so that its own drawing starts at 0.
+      d.sheets.reduce((y, sh) => { at.push(y); return y + y0 + pagesOf(sh) * page.h; }, 0);
+      d.sheets.forEach((sh, i) => { for (let k = 1; k <= pagesOf(sh); k++) out.push(`<view id="${sh.name}${k > 1 ? '.' + k : ''}" viewBox="${x0} ${at[i] + y0 + (k - 1) * page.h} ${page.w} ${page.h}"/>`); });
       d.sheets.forEach((sh, i) => {
-        const kind = sh.chart ? ` data-chart="${esc(sh.chart.type)}"` : ` data-rows="${extent(sh, vals[i]).rows}"`;
-        out.push(`<svg class="ss-sheet" data-name="${sh.name}"${kind}${i ? ` y="${i * slot}"` : ''} width="${x0 + page.w}" height="${y0 + page.h}">`);
+        const n = pagesOf(sh), kind = sh.chart ? ` data-chart="${esc(sh.chart.type)}"` : ` data-rows="${laidOut(d, sh, vals[i]).rows}"`;
+        out.push(`<svg class="ss-sheet" data-name="${sh.name}"${kind}${n > 1 ? ` data-pages="${n}"` : ''}${at[i] ? ` y="${at[i]}"` : ''} width="${x0 + page.w}" height="${y0 + n * page.h}">`);
         out.push(...(sh.chart ? drawChart(d, vals, i, sh.name + '.') : drawSheet(d, sh, vals[i], sh.name + '.', true)), '</svg>');
       });
     }
@@ -407,9 +457,9 @@
 
   // The shapes and cells of one sheet. prefix starts every id, in the multi-sheet form. On a page,
   // the background and the heading bands cover only the part of the page the sheet uses, and the
-  // rest of the page is transparent.
+  // rest of the page is transparent. The column letters are drawn once, above the first page.
   function drawSheet(d, sh, v, prefix, paged) {
-    const g = extent(sh, v), out = [], heads = !!d.headings, grid = d.grid !== false, [x0, y0] = origin(d), ids = sortedIds(sh);
+    const g = laidOut(d, sh, v), out = [], heads = !!d.headings, grid = d.grid !== false, [x0, y0] = origin(d), ids = sortedIds(sh);
     if (paged) out.push(`<rect class="ss-bg" x="${x0}" y="${y0}" width="${g.W - x0}" height="${g.H - y0}"/>`);
     else out.push(`<rect class="ss-bg"${heads ? '' : ` x="${x0}" y="${y0}"`} width="100%" height="100%"/>`);
     if (heads) {
@@ -436,12 +486,20 @@
     }
     return out;
   }
-  // The sheets whose content is larger than the page, which the picture cuts off.
+  // What the pictures cut off or leave out: a sheet wider than its page, or whose rows run past its
+  // last page (the line under the last row aside, which may start a next page); a page that the rows
+  // don't reach; and a row that a page break cuts.
   function overflows(d, vals) {
-    const [x0, y0] = origin(d), page = d.page || (multi(d) ? defaultPage(d) : null);
+    const [x0, y0] = origin(d), page = pageFor(d), out = [];
     if (!page) return [];
-    return d.sheets.filter((sh, i) => { const g = extent(sh, vals[i]); return g.W - x0 > page.w || g.H - y0 > page.h; })
-      .map(sh => `sheet ${sh.name} is larger than its ${page.w} x ${page.h} page, so its picture is cut off`);
+    d.sheets.forEach((sh, i) => {
+      if (sh.chart) return;
+      const g = laidOut(d, sh, vals[i]), n = pagesOf(sh), used = pagesUsed(d, sh, g);
+      if (g.W - x0 > page.w || g.H - 1 - y0 > n * page.h) out.push(`sheet ${sh.name} is larger than its ${n > 1 ? n + ' pages of ' : ''}${page.w} x ${page.h}${n > 1 ? '' : ' page'}, so its picture is cut off`);
+      if (used < n) out.push(`sheet ${sh.name} has ${n} pages, but its rows end on page ${used}, so ${n - used > 1 ? 'pages ' + (used + 1) + ' to ' + n + ' are' : 'page ' + n + ' is'} empty`);
+      for (const r of g.cut) out.push(`row ${r} of sheet ${sh.name} doesn't fit on a page, so a page break cuts it`);
+    });
+    return out;
   }
   // The sheets of a document with several whose names no formula can use.
   const unnamable = d => multi(d) ? d.sheets.filter(sh => !namable(sh.name)).map(sh => `no formula can name sheet ${sh.name}, since ${nameRule(sh.name)}`) : [];
@@ -688,11 +746,11 @@
     return { lo: a, hi: b, ticks, step };
   }
 
-  // The lines that draw chart sheet i on its page: the title, the grid, the axes' labels, the
+  // The lines that draw chart sheet i on its pages: the title, the grid, the axes' labels, the
   // series in a clip around the plot, and the legend. On a small page the axis titles, the legend
   // and the title are left out, in that order, until the plot is at least 60 x 40 px.
   function drawChart(d, vals, i, prefix) {
-    const c = d.sheets[i].chart, [X, Y] = origin(d), page = d.page || defaultPage(d), W = page.w, H = page.h, M = 12, out = [];
+    const c = d.sheets[i].chart, [X, Y] = origin(d), page = d.page || defaultPage(d), W = page.w, H = page.h * pagesOf(d.sheets[i]), M = 12, out = [];
     const text = (x, y, s, cls, anchor) => `<text class="${cls || 'ss-ct'}" x="${rd(x)}" y="${rd(y)}"${anchor ? ` text-anchor="${anchor}"` : ''}>${escText(s)}</text>`;
     const g = chartData(d, vals, c), type = c.type || 'column', scatter = type === 'scatter', end = k => c[k] ? Number(c[k]) : null;
     out.push(`<rect class="ss-bg" x="${X}" y="${Y}" width="${W}" height="${H}"/>`);
@@ -1019,12 +1077,14 @@
     '.tabs{display:flex;align-items:flex-end;gap:2px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:12px Arial,Helvetica,sans-serif}' +
     '.tab{margin:0;padding:3px 10px;border:1px solid #d5d9de;border-bottom:0;border-radius:4px 4px 0 0;background:#eaeef2;color:#57606a;white-space:nowrap}.tab.on{background:#fff;color:#1f2328;font-weight:bold}' +
     '.tabname{width:120px;margin:0;padding:2px 6px;border:2px solid #0969da;border-radius:4px 4px 0 0;font:12px Arial,Helvetica,sans-serif;outline:none}' +
-    '.menu .pagef{display:flex;align-items:center;gap:6px;padding:4px 12px 6px 22px;white-space:nowrap}.menu .pagef input{width:64px;font:inherit;padding:2px 4px;border:1px solid #d5d9de;border-radius:4px}' +
+    '.menu .pagef{display:grid;grid-template-columns:auto 64px auto;align-items:center;gap:4px 6px;padding:4px 12px 6px 22px;white-space:nowrap}.menu .pagef input{width:64px;font:inherit;padding:2px 4px;border:1px solid #d5d9de;border-radius:4px}.menu .pagef .apply{grid-column:1/-1;justify-self:start}' +
     '.chartf{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;width:100%;box-sizing:border-box;padding:6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:12px Arial,Helvetica,sans-serif;color:#1f2328}' +
     '.chartf label{display:flex;align-items:center;gap:4px;white-space:nowrap}.chartf .brk{flex-basis:100%;height:0}.chartf select,.chartf button{font:inherit;padding:1px 6px}' +
     '.chartf input[type=text]{width:120px;font:inherit;padding:2px 4px;border:1px solid #d5d9de;border-radius:4px}.chartf input.n{width:56px}.chartf input.w{width:180px}';
-  // The edge of the page, which the picture of each sheet shows and cuts off at.
+  // The edge of the sheet's pages, which its pictures show and cut off at, and a line at each break
+  // between two of its pages.
   const pageRect = el('rect', { class: 'pg', visibility: 'hidden' }, ui);
+  const pageBreaks = el('path', { class: 'pg', d: '' }, ui);
   const selRect = el('rect', { class: 'sel' }, ui);
   // The fill handle at the selection's corner, and the outline of a fill being dragged.
   const fillRect = el('rect', { class: 'ft', visibility: 'hidden' }, ui);
@@ -1064,7 +1124,7 @@
   const calc = sandbox(boxFo);
   const say = s => { status.textContent = s; };
 
-  const geom = () => extent(model, vals);
+  const geom = () => laidOut(doc, model, vals);
   const span = axis => axis === 'r' ? [Math.min(sel.r, sel.r2), Math.max(sel.r, sel.r2)] : [Math.min(sel.c, sel.c2), Math.max(sel.c, sel.c2)];
   const clampSel = () => {
     const g = geom();
@@ -1080,9 +1140,9 @@
 
   function layout() {
     // A margin of 4 keeps the whole fill handle on screen at the last row and column.
-    const g = geom(), page = doc.page || (multi(doc) ? defaultPage(doc) : null), [x0, y0] = origin(doc), chart = !!model.chart;
+    const g = geom(), page = pageFor(doc), [x0, y0] = origin(doc), chart = !!model.chart, n = pagesOf(model);
     const W = Math.max(g.W + 4, chart ? 720 : 480, menuOpen ? +menuFo.getAttribute('width') : 0, page ? x0 + page.w + 4 : 0);
-    const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0, page ? y0 + page.h + 4 : 0);
+    const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0, page ? y0 + n * page.h + 4 : 0);
     // A chart sheet's form wraps to the width, and takes the height it then needs.
     formFo.setAttribute('width', W);
     formFo.setAttribute('height', chart ? 1000 : 0);
@@ -1104,7 +1164,8 @@
     // A chart sheet has no cells to select or edit.
     for (const n of [selRect, handleRect]) n.setAttribute('visibility', chart ? 'hidden' : 'visible');
     for (const n of [formula, expandBtn]) n.style.display = chart ? 'none' : '';
-    for (const [k, v] of Object.entries(page ? { x: x0 + 0.5, y: y0 + 0.5, width: page.w - 1, height: page.h - 1, visibility: 'visible' } : { visibility: 'hidden' })) pageRect.setAttribute(k, v);
+    for (const [k, v] of Object.entries(page ? { x: x0 + 0.5, y: y0 + 0.5, width: page.w - 1, height: n * page.h - 1, visibility: 'visible' } : { visibility: 'hidden' })) pageRect.setAttribute(k, v);
+    pageBreaks.setAttribute('d', page ? Array.from({ length: n - 1 }, (_, k) => 'M' + x0 + ' ' + (y0 + (k + 1) * page.h + 0.5) + 'h' + page.w).join('') : '');
     bar.classList.toggle('x', expanded);
     formula.style.height = bh - 8 + 'px';
     expandBtn.textContent = expanded ? '▴' : '▾';
@@ -1126,7 +1187,7 @@
   // Only the sheet being edited is drawn, as a document of that one sheet would draw it.
   // A chart sheet is drawn as Save writes it, on its page, with its form above it.
   function render() {
-    const view = { ...doc, headings: true, grid: true, page: null, sheets: [{ ...model, name: SHEET1 }] };
+    const view = { ...doc, headings: true, grid: true, page: null, paging: paging(doc, model), sheets: [{ ...model, name: SHEET1, pages: 1 }] };
     const css = doc.css ? `<style class="ss-user">${escText(doc.css)}</style>` : '';
     const svg = model.chart ? `<svg xmlns="${NS}"><style class="ss-base">${BASE_CSS}</style>${css}${drawChart(doc, allVals, doc.sheets.indexOf(model), '').join('')}</svg>` : serialize(view, [vals], '');
     const fresh = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
@@ -1696,41 +1757,64 @@
       for (const r of row.querySelectorAll('input')) r.checked = real.every(k => st[k] === (r.getAttribute('data-borders') === 'all' ? 'on' : 'off'));
     };
   }
-  // Page setup: the size of every sheet's picture, in px. A document with one sheet can instead fit
-  // its picture to the sheet, as it does by default, and the fields then show the picture's size.
+  // Page setup: the size of every page, its width in px and its height in rows of the standard
+  // height, and how many pages the sheet shown spans. A height that isn't a whole number of rows, as
+  // Set page to selection and older files give, stays until the rows are changed, or until a sheet
+  // spans several pages, whose rows then fill each page exactly. A document with one sheet on one
+  // page can instead fit its picture to the sheet, as it does by default, and the fields then show
+  // the picture's size.
   function pageSetup(list) {
     const f = el('div', { class: 'pagef' }, list, XH), g = geom(), [x0, y0] = origin(doc);
-    const p = doc.page || (doc.sheets.length === 1 ? pageOf((g.W - x0) + 'x' + (g.H - y0)) : defaultPage(doc));
-    const num = (label, v) => {
+    const p = doc.page || (!multi(doc) ? pageOf((g.W - x0) + 'x' + (g.H - y0)) : defaultPage(doc)), rows = Math.min(Math.max(Math.round(p.h / ROW), 3), 181);
+    const num = (label, v, unit) => {
       el('span', {}, f, XH).textContent = label;
-      return el('input', { type: 'number', min: label === 'Width' ? 100 : 50, max: 4000, value: v, 'data-page': label.toLowerCase() }, f, XH);
+      const x = el('input', { type: 'number', min: 1, max: 4000, value: v, 'data-page': label.toLowerCase() }, f, XH);
+      el('span', {}, f, XH).textContent = unit;
+      return x;
     };
-    const w = num('Width', p.w), h = num('Height', p.h);
-    el('span', {}, f, XH).textContent = 'px';
+    const w = num('Width', p.w, 'px'), h = num('Height', rows, 'rows'), n = num('Pages', pagesOf(model), 'for ' + model.name);
     const apply = () => {
-      const W = Math.round(+w.value), H = Math.round(+h.value);
-      if (!(W >= 100 && W <= 4000 && H >= 50 && H <= 4000)) return say('a page is 100 to 4000 px wide and 50 to 4000 px tall');
+      const W = Math.round(+w.value), R = Math.round(+h.value), N = Math.round(+n.value);
+      if (!(W >= 100 && W <= 4000 && R >= 3 && R <= 181)) return say('a page is 100 to 4000 px wide and 3 to 181 rows tall');
+      if (!(N >= 1 && N <= MAX_PAGES)) return say(`a sheet spans 1 to ${MAX_PAGES} pages`);
+      const several = N > 1 || doc.sheets.some(sh => sh !== model && pagesOf(sh) > 1), H = R === rows && !(several && p.h % ROW) ? p.h : R * ROW;
       showMenu(false);
-      if (!doc.page || doc.page.w !== W || doc.page.h !== H) change(() => { doc.page = { w: W, h: H }; });
+      if (doc.page && doc.page.w === W && doc.page.h === H && N === pagesOf(model)) return;
+      change(() => { doc.page = { w: W, h: H }; setPages(model, N); });
     };
     const b = el('button', { type: 'button', class: 'apply' }, f, XH);
     b.textContent = 'Apply';
     b.addEventListener('click', apply);
-    for (const x of [w, h]) x.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+    for (const x of [w, h, n]) x.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
     item(list, 'Set page to selection', pageToSelection, { disabled: !!model.chart });
-    if (doc.sheets.length === 1) item(list, 'Fit to content', () => { if (doc.page) change(() => { doc.page = null; }); }, { ticked: () => !doc.page });
+    item(list, 'Fit pages to sheet', fitPages, { disabled: !!model.chart });
+    if (doc.sheets.length === 1) item(list, 'Fit to content', () => { if (doc.page || pagesOf(model) > 1) change(() => { doc.page = null; setPages(model, 1); }); }, { ticked: () => !doc.page });
+  }
+  const setPages = (sh, n) => { if (n > 1) sh.pages = n; else delete sh.pages; };
+  // Fit pages to sheet: as many pages as the sheet's rows need, as its pages lay them out. Pages that
+  // follow one another are a whole number of rows tall, so a height that isn't is rounded to one.
+  function fitPages() {
+    const old = doc.page || defaultPage(doc), y0 = origin(doc)[1], h = old.h % ROW ? Math.max(3, Math.round(old.h / ROW)) * ROW : old.h;
+    let n = 1;
+    while (n < MAX_PAGES && extent(model, vals, { y0, h, n }).H - 1 - y0 > n * h) n++;
+    const page = n > 1 ? { w: old.w, h } : old, done = () => say(`sheet ${model.name} spans ${n} page${n > 1 ? 's' : ''}`);
+    if (doc.page && doc.page.h === page.h && n === pagesOf(model)) return done();
+    change(() => { doc.page = page; setPages(model, n); }).then(done);
   }
   // The headings add a band above the sheet and one left of it, so turning them on or off grows or
-  // shrinks a page by as much, and the picture keeps showing the same cells.
+  // shrinks a page by as much, and the picture keeps showing the same cells. When a sheet spans
+  // several pages, a page is a whole number of rows tall, and the band of letters takes one.
   function keepCells() {
     if (!doc.page) return;
-    const s = doc.headings ? 1 : -1;
-    doc.page = pageOf((doc.page.w + s * (GUTTER - 1)) + 'x' + (doc.page.h + s * (ROW - 1)));
+    const s = doc.headings ? 1 : -1, whole = doc.sheets.some(sh => pagesOf(sh) > 1) && doc.page.h % ROW === 0;
+    doc.page = pageOf((doc.page.w + s * (GUTTER - 1)) + 'x' + (doc.page.h + s * (whole ? ROW : ROW - 1)));
   }
   // A page starts where the picture does, at A1 or at the headings, so the selection sets where it
-  // ends: at the selection's bottom-right corner, within a page's limits.
+  // ends: at the selection's bottom-right corner, within a page's limits. When a sheet spans several
+  // pages, the height is rounded down to whole rows.
   function pageToSelection() {
-    const [x0, y0] = origin(doc), b = box(sel.r, sel.c, sel.r2, sel.c2), W = b.x + b.w - x0, H = b.y + b.h - y0;
+    const [x0, y0] = origin(doc), b = box(sel.r, sel.c, sel.r2, sel.c2), W = b.x + b.w - x0, whole = doc.sheets.some(sh => pagesOf(sh) > 1);
+    const H = whole ? Math.floor((b.y + b.h - y0) / ROW) * ROW : b.y + b.h - y0;
     const p = pageOf(W + 'x' + H), note = p.w === W && p.h === H ? '' : ', since a page is 100 to 4000 px wide and 50 to 4000 px tall';
     const done = () => say(`the page is ${p.w} × ${p.h} px${note}`);
     if (doc.page && doc.page.w === p.w && doc.page.h === p.h) return done();

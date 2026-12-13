@@ -1,7 +1,7 @@
 # Documents with several sheets
 
-Status: built in engine 0.7, formulas that name another sheet's cells in engine 0.8, and chart
-sheets in engine 0.9.
+Status: built in engine 0.7, formulas that name another sheet's cells in engine 0.8, chart sheets
+in engine 0.9, and sheets that span several pages in engine 0.10 ([pages per sheet](pages-per-sheet.md)).
 [The file format](file-format.md#several-sheets) describes the lines, [editing](editing.md#sheets)
 the tabs and menus, and [formulas](formulas.md) the references between sheets. This document says
 why it works as it does.
@@ -35,28 +35,32 @@ No script runs, so this works wherever the file is shown as an image.
 
 Every sheet of a document is drawn on a page of the same size, as pages are in a word processor:
 
-- **The page size** is set in the editor under File > Page setup…, as a width and a height in px,
-  or by Set page to selection, which ends the page at the selection's bottom-right corner. It is
-  written as the root's `data-page`. The default, set when a document gets its second sheet,
-  holds 10 columns of the default width and 20 rows: 801 × 441 px without headings. GitHub's
-  markdown column measured 814 to 915 px wide in a 1280 px window, and GitHub shrinks a wider image
-  to fit, so 801 px shows at its exact size. 441 px is about half a window's height.
+- **The page size** is set in the editor under File > Page setup…, as a width in px and a height
+  in rows, or by Set page to selection, which ends the page at the selection's bottom-right corner.
+  It is written as the root's `data-page`. The default, set when a document gets its second sheet,
+  holds 10 columns of the default width and 20 rows: 801 × 440 px without headings (801 × 441
+  before 0.10). GitHub's markdown column measured 814 to 915 px wide in a 1280 px window, and
+  GitHub shrinks a wider image to fit, so 801 px shows at its exact size. 440 px is about half a
+  window's height.
 - **The root** keeps a fixed `width` and `height` equal to the page size, and its `viewBox` frames
   the first sheet's page. Every other sheet's page is drawn outside that frame, and each sheet's
   view frames its page exactly.
 - **A sheet is drawn at its page's top left.** The rest of the page is transparent, and only the
   part a sheet uses gets the white background, so a small sheet doesn't show as a white block in
   GitHub's dark mode.
-- **Content larger than the page is cut off in the picture**, as print cuts at the page's edge. Each
-  sheet is drawn in an `<svg class="ss-sheet">` the size of its page, which does the cutting. The
-  editor marks the page's edge with a dashed outline, and `recalc` and `check` warn.
+- **A sheet spans one page or several** (engine 0.10). Each page has a view, `#Costs` for the
+  first and `#Costs.2` and so on for the others, and a markdown document embeds the pages as a
+  stack of images ([pages per sheet](pages-per-sheet.md)).
+- **Content larger than a sheet's pages is cut off in the picture**, as print cuts at the page's
+  edge. Each sheet is drawn in an `<svg class="ss-sheet">` the size of its pages, which does the
+  cutting. The editor marks the pages' edges with a dashed outline, and `recalc` and `check` warn.
 - **Every id in a sheet starts with its name and a dot**, as in `Costs.A1`. Every sheet has an A1,
   and a cell's clip is found by its id, so without the prefix a cell would use another sheet's clip.
 
 In a markdown document the images want the same width anyway, to line up in the column, so a
-fixed page width costs nothing. The height differs from table to table, and later from chart to
-chart: a sheet shorter than the page shows blank space below it. Sheets of very different heights
-belong in different documents, each with its own page size.
+fixed page width costs nothing. The height differs from table to table, and from chart to chart: a
+sheet shorter than the page shows blank space below it. Since 0.10 a long sheet spans several
+pages instead of needing a document with a taller page.
 
 ## The rule for embeds
 
@@ -79,6 +83,8 @@ macOS and in Firefox and Chrome on Linux:
 | A query string per view, such as `?s=2#…`, to give each view its own URL | Correct | Wrong unless WebKit happens to redraw |
 | One page size for every view, and every embed naming its view | Correct | Correct |
 | One page size, with the plain URL beside named views | Correct | Sometimes shows another sheet: WebKit draws a plain image with whichever view it used last |
+| One page size, a sheet of several pages as a stack of `<img align="left">`, one for each page's view, then `<br clear="all">` (engine 0.10) | Correct, with no gap between pages | Correct, with no gap between pages |
+| The same pages as markdown images on consecutive lines, or `<img>` tags without `align` | A gap of 6 px, or of 22 px, between pages | Cut off partway down the second page |
 
 VS Code's markdown preview, which runs on Chromium on every platform, showed every form as Chrome
 does, checked by eye in December 2026.
@@ -102,8 +108,11 @@ export any other sheet by the `id` of the group that draws it, as `rsvg-convert 
   then up to 30 letters, digits, `-` or `_`, so that they need no escaping in a URL or an SVG id.
 - **A file of one sheet named Sheet1 keeps the one-sheet form**, so the files written before 0.7
   don't change. Adding a sheet, or naming the only one, turns a file into the multi-sheet form.
-- **`check` warns, and doesn't fail,** when content is larger than its page: cutting it off may be
+- **`check` warns, and doesn't fail,** when content is larger than its pages: cutting it off may be
   what the author wants.
+- **A long sheet spans pages of the file's one size** (engine 0.10), rather than having a page
+  height of its own. A page height for each sheet would have left the root with no size, which
+  WebKit draws at the wrong scale ([pages per sheet](pages-per-sheet.md#dropped-options)).
 - **The tabs sit between the toolbar and the column letters,** and the Sheet menu follows
   LibreOffice's: insert, rename, delete and move.
 - **A formula names another sheet's cells as `Costs.B4`,** and a range as `Costs.B4_B8` (engine

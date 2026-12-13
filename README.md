@@ -7,7 +7,8 @@ disk in Chrome, Edge or Firefox, an engine embedded in the file recalculates it 
 it. You can type into cells, insert and delete rows and columns, resize columns, fill formulas down
 and across, set fonts, colours, number formats and borders, copy and paste with Excel, save, and
 export CSV. A file can also hold several sheets, as tabs, and charts drawn from them, each a sheet
-of its own, and a markdown document can show each as its own image
+of its own, and a markdown document can show each as its own image. A long sheet spans several
+pages, which a markdown document shows as a stack of images
 ([Embedding in markdown](#embedding-in-markdown)).
 Formulas are plain JavaScript expressions. Read as text, the file opens with a markdown table of
 the values as shown and then the formulas, so a person or an AI agent can read the sheet without the
@@ -26,7 +27,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.9. It is young: the file format may still change between versions, but every
+This is version 0.10. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 
@@ -115,7 +116,8 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [trip-budget.sheet.svg](examples/trip-budget.sheet.svg) | Formulas that name another sheet's cells: Summary adds up Travel and Stay with `=Travel.D5`, `=Stay.D4` and `=MAX(Travel.D2_D4, Stay.D2_D3)`, and finds the cost per night with `=B4 / Stay.B2`. Its three sheets share a 321 × 133 page, and Summary is shown below through its view. |
 | [monthly-sales.sheet.svg](examples/monthly-sales.sheet.svg) | A table and two charts drawn from it, each a sheet of its own: Channels, a column chart of `Sales.A1_C13`, and Trend, a line chart of `Sales.A1_D13` with its legend at the bottom. Channels is shown below through its view. |
 | [stopping-distance.sheet.svg](examples/stopping-distance.sheet.svg) | Curves made by formulas from two inputs, a reaction time and a deceleration, and a scatter chart of them with lines, on a sheet of its own. Its chart block was written by hand without saying how the series run or which cells are labels; `recalc` worked those out and wrote them in. |
-| [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 441. Download it to start a sheet of your own. |
+| [savings-plan.sheet.svg](examples/savings-plan.sheet.svg) | A sheet that spans three pages: Plan lists 48 months of deposits, interest and balance, from inputs on a second sheet, Summary. A note on two lines makes one row taller, so the last row on page 2 grows to fill the page. [savings-plan.md](examples/savings-plan.md) is a markdown document that shows Summary as one image and Plan as a stack of its three pages. |
+| [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 440. Download it to start a sheet of your own. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
 
@@ -150,11 +152,11 @@ view named after it, and an image's URL picks a sheet by its name after `#`:
 [![Weights in kilograms, pounds and ounces: 1 kg is 2.20 lb and 35.3 oz, up to 50 kg.](examples/conversions.sheet.svg#Weight)](examples/conversions.sheet.svg)
 [![Temperatures in Celsius, Fahrenheit and Kelvin, from -40 to 100 °C.](examples/conversions.sheet.svg#Temperature)](examples/conversions.sheet.svg)
 
-- **Every sheet of a file has the same page size,** set under File > Page setup…. Unless you change
-  it, a page holds 10 columns of the default width and 20 rows, 801 × 441 px. Page setup… > Set page to selection ends the page at the selected range's
-  bottom-right corner. In a markdown document the images want the same width anyway, to line up;
-  a sheet shorter than the page shows transparent space below it. Put sheets of very different
-  heights in different files.
+- **Every page of a file has the same size,** set under File > Page setup…. Unless you change
+  it, a page holds 10 columns of the default width and 20 rows, 801 × 440 px. Page setup… > Set
+  page to selection ends the page at the selected range's bottom-right corner. In a markdown
+  document the images want the same width anyway, to line up; a sheet shorter than the page shows
+  transparent space below it, and a longer one spans several pages.
 - **Name the sheet in every embed,** the first one too. The plain URL shows the first sheet, which
   is what GitHub's page for the file and converters show, but Safari can show another sheet in an
   image without a name.
@@ -162,6 +164,22 @@ view named after it, and an image's URL picks a sheet by its name after `#`:
 
 [Documents with several sheets](docs/multi-sheet-documents.md) says why every page has one size: in
 Safari, views of different sizes come out at the wrong scale.
+
+**A sheet of several pages** has a view for each page: `#Plan` for the first, then `#Plan.2`,
+`#Plan.3` and so on. Embed it as a stack: an `<img align="left">` for each page, each on its own
+line, after a blank line, then `<br clear="all">` and another blank line. The pages then read as one
+table, with no gap between them, on GitHub and in Safari too.
+
+```html
+<img align="left" src="examples/savings-plan.sheet.svg#Plan" alt="Plan, page 1 of 3">
+<img align="left" src="examples/savings-plan.sheet.svg#Plan.2" alt="Plan, page 2 of 3">
+<img align="left" src="examples/savings-plan.sheet.svg#Plan.3" alt="Plan, page 3 of 3">
+<br clear="all">
+```
+
+[savings-plan.md](examples/savings-plan.md) shows this stack. `node sheet.mjs embeds report.md`
+checks that each stack in a document lists every page of its sheet, in order, and `--write`
+rewrites the stacks that don't ([pages per sheet](docs/pages-per-sheet.md)).
 
 ## Editing a sheet
 
@@ -208,11 +226,15 @@ node sheet.mjs new budget.sheet.svg --title "Title" --cols 10 --rows 20
 node sheet.mjs upgrade budget.sheet.svg      # replace the engine with the latest pinned release
 node sheet.mjs show budget.sheet.svg [--inputs] [--sheet NAME]   # print the values, or the inputs, as a grid
 node sheet.mjs csv budget.sheet.svg [--sheet NAME]          # print the values as shown, as CSV
+node sheet.mjs embeds report.md [--write]    # check the stacks of pages in a markdown document
 node build.mjs [budget.sheet.svg ...]        # rebuild and pin the engine, then upgrade the sheets
 node test.mjs                         # the tests
 ```
 
 In a file with several sheets, `show` and `csv` print the first sheet, or the one `--sheet` names.
+`embeds` checks each stack of a sheet's pages in a markdown document, and exits 1 if one is missing
+a page, is out of order, or lacks the blank lines or the `<br clear="all">` it needs; `--write`
+rewrites such stacks.
 
 `check` reads a sheet without running its script. It fails when one of these is true:
 
@@ -244,7 +266,7 @@ explains what opening a sheet can do.
 [docs/](docs/README.md) holds the detail: [the file format](docs/file-format.md),
 [formulas](docs/formulas.md), [editing in a browser](docs/editing.md),
 [how formulas run](docs/security.md), [documents with several sheets](docs/multi-sheet-documents.md),
-[chart sheets](docs/chart-sheets.md),
+[chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md),
 [what was verified](docs/verification.md) and [open items](docs/open-items.md).
 
 ## License

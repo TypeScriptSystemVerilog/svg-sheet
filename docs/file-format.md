@@ -1,6 +1,6 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.9"` and `data-rows`, the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.10"` and `data-rows`, the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a
 page size, `data-page`, when one is set ([Pages](#pages)). A file can also hold several sheets
 ([Several sheets](#several-sheets)). The file has three parts, in this order, after the title and
@@ -182,19 +182,39 @@ The editor always shows the headings and the grid ([editing](editing.md)).
 
 ## Pages
 
-A root's `data-page="801x441"` sets the size of the picture in px, whatever the size of the sheet:
+A root's `data-page="801x440"` sets the size of every page in px, whatever the size of the sheet. A
+sheet spans one page, or a whole number of them, all of that size
+([pages per sheet](pages-per-sheet.md)):
 
-- **The root** takes the page's `width` and `height`, and its `viewBox` frames the page from where
-  the picture starts: A1's corner without headings, or the top left with them. Whatever runs past
-  the page is cut off.
-- **The background** covers only the part of the page the sheet uses. The rest is transparent, so a
-  page larger than its sheet shows whatever the picture is placed on.
+- **The root** takes the page's `width` and `height`, and its `viewBox` frames the first page from
+  where the picture starts: A1's corner without headings, or the top left with them. Whatever runs
+  past a sheet's last page is cut off.
+- **The background** covers only the part of the pages the sheet uses. The rest is transparent, so
+  a page larger than its sheet shows whatever the picture is placed on.
 - **A file of one sheet** has a page only once one is set (File > Page setup…). Without one, its
   picture fits its sheet. A file of several sheets always has one. The default page holds 10
-  columns of the default width and 20 rows: 801 × 441 px without headings, 832 × 462 with them.
-  The examples each have a page the size of their sheet.
-- **A page** is 100 to 4000 px wide and 50 to 4000 px tall. `recalc` and `check` warn of a sheet
-  larger than its page, whose picture is cut off; it isn't an error.
+  columns of the default width and 20 rows: 801 × 440 px without headings, and 832 × 462 with them,
+  where the column letters take a row of their own. The pages of files written before 0.10 were
+  one px taller, 801 × 441, to show the line under row 20; such a file keeps its page. The examples
+  mostly have a page the size of their sheet.
+- **A page** is 100 to 4000 px wide and 50 to 4000 px tall. Page setup sets its height in rows of
+  the standard height, 22 px, so that rows of that height fill each page exactly.
+- **A sheet of several pages** has `data-pages` on its `<svg class="ss-sheet">`
+  ([Several sheets](#several-sheets)), and a file with one is written in the multi-sheet form. A
+  file of one sheet written by hand may put `data-pages` on its root instead; the engine then writes
+  it in the multi-sheet form.
+- **Rows at a page break.** A row is on a page when all of it but the line under it is, since that
+  line may start the next page. When the next row isn't, the last row that is grows to fill the
+  page, below its text and in its background, and the next row starts the next page with the line
+  above it. The last page has no page after it, so nothing grows there, and its unused part stays
+  transparent. When the rows fill the last page exactly, the last row gives up a pixel, so that the
+  line under it shows at the page's bottom rather than starting a page that isn't there. A row taller
+  than a page is cut where the page ends and goes on at the top of the next. The engine works this
+  out each time it writes the file and stores none of it, so an edit above a break moves the breaks
+  after it.
+- **Warnings.** `recalc` and `check` warn of a sheet wider than its page, or whose rows run past
+  its last page, which its picture cuts off; of a page that the rows don't reach; and of a row that
+  a page break cuts. None of these is an error.
 
 ## Several sheets
 
@@ -202,7 +222,7 @@ A file with more than one sheet, or with one sheet that has a name of its own, t
 These are the root, the views and the first two pages of the conversions example:
 
 ```xml
-<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.9" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
+<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.10" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
 <view id="Length" viewBox="31 21 320 150"/>
 <view id="Weight" viewBox="31 192 320 150"/>
 <view id="Temperature" viewBox="31 363 320 150"/>
@@ -218,21 +238,34 @@ These are the root, the views and the first two pages of the conversions example
 - **Each sheet's table and inputs block** carry its name, as
   `<metadata class="ss-table" data-name="Length">`. They come sheet by sheet after the title and
   description, in the order of the tabs.
-- **Each sheet is drawn in an `<svg class="ss-sheet">`** with its name and its `data-rows`. It is
-  the size of the page, plus the strip above and left of A1 when headings are off, and the base
-  style gives it `overflow: hidden`, so it cuts off whatever runs past the page. The pages are
-  stacked down the file, one page apart.
+- **Each sheet is drawn in an `<svg class="ss-sheet">`** with its name, its `data-rows`, and its
+  `data-pages` when it spans several pages. It is as tall as its pages, plus the strip above and
+  left of A1 when headings are off, and the base style gives it `overflow: hidden`, so it cuts off
+  whatever runs past its last page. The sheets are stacked down the file, each below the last
+  one's pages.
 - **Inside it, a sheet is drawn as a file of one sheet is,** from the same coordinates, except that
   every `id` starts with the sheet's name and a dot: `Length.A1`, `Length.col-A`, `clip-Length.A9`.
   The cells and clips of different sheets never share an id, so each clip belongs to its own sheet.
-- **Each sheet has a `<view>`** named after it, which frames its page, and the root's `viewBox`
-  frames the first page, so the plain file shows the first sheet. Every view is the size of the
-  root's frame. Safari gives every image of a file the root's shape, so a view of any other size
-  would come out at the wrong scale ([Documents with several sheets](multi-sheet-documents.md)).
+- **Each page has a `<view>`.** A sheet's first page has the sheet's name, as `#Costs`, and page
+  k has the name and k, as `#Costs.2`. A sheet's name has no dot, so these never clash. The root's
+  `viewBox` frames the first page of the first sheet, so the plain file shows it. Every view is the
+  size of the root's frame. Safari gives every image of a file the root's shape, so a view of any
+  other size would come out at the wrong scale
+  ([Documents with several sheets](multi-sheet-documents.md)). These are the views of the savings
+  plan example, whose sheet Plan spans three pages, and Plan's first line:
+
+  ```xml
+  <view id="Plan" viewBox="31 21 801 440"/>
+  <view id="Plan.2" viewBox="31 461 801 440"/>
+  <view id="Plan.3" viewBox="31 901 801 440"/>
+  <view id="Summary" viewBox="31 1362 801 440"/>
+  <svg class="ss-sheet" data-name="Plan" data-rows="50" data-pages="3" width="832" height="1341">
+  ```
+
 - **The sheets are calculated together.** A formula names another sheet's cells as `Costs.B4`, in
   the inputs block of its own sheet, as in `B2 =Travel.D5` ([formulas](formulas.md)).
-- **A file with one sheet named Sheet1** is written as a file of one sheet always was, with or
-  without a page.
+- **A file with one sheet named Sheet1, on one page,** is written as a file of one sheet always
+  was, with or without a page.
 
 ## Chart sheets
 
@@ -308,6 +341,8 @@ A diff then reads like this:
 | A value that a chart plots changes | Also the path of the value's series, and the labels on the axis if its ends move. |
 | A chart's setting changes | Its line in the chart block, and the lines of the chart that it changes. |
 | The page size changes | The root line, every view, and the first line of every page. |
+| A sheet gains or loses a page | Its first line and its views, and the views and first lines of the sheets after it, which move. |
+| A row grows or shrinks above a page break | Also the rows that the breaks after it move, which a row at each break grows or shrinks for. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
 ## The engine, the canonical form and older versions
@@ -316,7 +351,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.9" data-sha256="7729…c6ee"><![CDATA[/*! svg-sheet engine 0.9 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.10" data-sha256="145a…e2ab"><![CDATA[/*! svg-sheet engine 0.10 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -326,11 +361,15 @@ removed.
 
 **Canonical form.** The engine writes the whole file from what it read: the title, the
 description, the user styles, the image view settings, the page, the sheets and their names, the
-column widths, the inputs and the cells. It writes the table from the values. Anything else is dropped. The reader is lenient. A tool can add a line such as
+column widths, the pages of each sheet, the inputs and the cells. It writes the table from the values. Anything else is dropped. The reader is lenient. A tool can add a line such as
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.9 adds chart sheets, with rules for them in the base style, so
+**Older versions.** Version 0.10 adds sheets of several pages and a default page of whole rows,
+801 × 440, and keeps 0.9's base style, so `upgrade` changes a 0.9 sheet's root line and engine
+line. In a 0.9 sheet whose rows fill a page of whole rows exactly, the last row also gives up a
+pixel, which moves the lines under it. A 0.9 engine reads a sheet of several pages as a sheet of
+one, so it cuts off the rows past the first page and drops the later pages' views. Version 0.9 adds chart sheets, with rules for them in the base style, so
 `upgrade` changes a 0.7 or 0.8 sheet's root line, base style line and engine line. An older
 engine reads a chart sheet as an empty sheet and drops its chart block. Version 0.8 lets a formula
 name another sheet's cells, as `Costs.B4`, and writes files as 0.7 does. A 0.7 engine shows
