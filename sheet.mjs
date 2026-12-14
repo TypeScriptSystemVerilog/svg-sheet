@@ -286,12 +286,16 @@ const FENCE = /^(`{3,}|~{3,})/;
 
 // What each page of a sheet holds, for --alt: each row's values, as its table block shows them, with
 // empty cells and empty rows left out, and the page each row starts on, from where the engine drew its
-// row number. The values of row 1, which --alt takes as the column heads, are heads.
+// row number. on(k) lists the rows with values on page k. headsFor(k) is the row of column heads to
+// read out again at the top of page k, or null: the nearest row above the page that is marked as
+// column heads, or row 1 in a sheet with no such mark. A page that starts a table of its own gets
+// none: one whose first rows lead to a row of column heads through rows kept with the next, or
+// empty rows.
 const pageRowsCache = new Map();
 function pageRows(file, name) {
   const key = file + '#' + (name ?? '');
   if (pageRowsCache.has(key)) return pageRowsCache.get(key);
-  const head = fs.readFileSync(file, 'utf8').split('\n').filter(l => !l.startsWith('<script')).join('\n');
+  const head = fs.readFileSync(file, 'utf8').split('\n').filter(l => !l.startsWith('<script')).join('\n'), drawn = withoutBlocks(head);
   const root = /<svg [^>]*data-sheet="svg-sheet\/[^>]*>/.exec(head)[0], size = / data-page="(\d+)x(\d+)"/.exec(root);
   const y0 = / data-headings="on"/.test(root) ? 0 : 21, h = size ? +size[2] : Infinity;
   const block = new RegExp(`\\n<metadata class="ss-table"${name ? ` data-name="${name}"` : ''}><!\\[CDATA\\[\\n([\\s\\S]*?)\\n\\]\\]><\\/metadata>`).exec(head);
@@ -302,14 +306,30 @@ function pageRows(file, name) {
     if (+cells[0] && values.length) rows.set(+cells[0], values);
   }
   // The sheet's drawing: its <svg class="ss-sheet">, up to the next, or the whole file of one sheet.
-  let part = head;
+  let part = drawn;
   if (name) {
-    const at = head.indexOf(`\n<svg class="ss-sheet" data-name="${name}"`), next = head.indexOf('\n<svg class="ss-sheet"', at + 1);
-    part = head.slice(at, next < 0 ? undefined : next);
+    const at = drawn.indexOf(`\n<svg class="ss-sheet" data-name="${name}"`), next = drawn.indexOf('\n<svg class="ss-sheet"', at + 1);
+    part = drawn.slice(at, next < 0 ? undefined : next);
   }
   const gutter = /<svg class="ss-gutter"[^>]*>([\s\S]*?)<\/svg>/.exec(part)?.[1] ?? '';
   const pageOf = new Map([...gutter.matchAll(/<text class="ss-hd" x="50%" y="(\d+)">(\d+)<\/text>/g)].map(m => [+m[2], Math.floor((+m[1] - 15 - y0) / h) + 1]));
-  const value = { on: k => [...rows].filter(([r]) => (pageOf.get(r) ?? 1) === k).map(([, v]) => v), heads: rows.get(1) ?? null };
+  // Each row's marks, from the attributes of its cell in column A.
+  const marks = new Map([...part.matchAll(/<text id="(?:[A-Za-z][A-Za-z0-9_-]*\.)?A(\d+)"([^>]*)>/g)]
+    .map(m => [+m[1], { keep: / data-keep="next"/.test(m[2]), heads: / data-heads="on"/.test(m[2]) }]));
+  const anyHeads = [...marks.values()].some(x => x.heads), pageAt = r => pageOf.get(r) ?? 1;
+  const headsFor = k => {
+    const first = Math.min(...[...pageOf].filter(([, p]) => p === k).map(([r]) => r));
+    if (k === 1 || !Number.isFinite(first)) return null;
+    for (let r = first; pageAt(r) === k; r++) {
+      const x = marks.get(r) ?? {};
+      if (x.heads) return null;
+      if (!x.keep && rows.has(r)) break;
+    }
+    if (!anyHeads) return rows.has(1) ? 1 : null;
+    for (let r = first - 1; r >= 1; r--) if (marks.get(r)?.heads) return rows.has(r) ? r : null;
+    return null;
+  };
+  const value = { rows, on: k => [...rows.keys()].filter(r => pageAt(r) === k), headsFor };
   pageRowsCache.set(key, value);
   return value;
 }
@@ -343,10 +363,11 @@ export function embeds(docs, write, alt) {
     };
     // With --alt, the alt text of page k of t's sheet: the title, then what the page holds, row by row,
     // each row's values joined by commas and the rows by semicolons. On a page after the first, the
-    // sheet's first row comes first again, as its column heads.
+    // column heads come first again (pageRows). Row 1 is left out when it reads the same as the title.
     const altFor = (t, k, title) => {
-      const p = pageRows(t.file, t.name), what = [...(k > 1 && p.heads ? [p.heads] : []), ...p.on(k)].map(r => r.join(', ')).join('; ');
-      return `${title || t.name}${t.n > 1 ? `, page ${k} of ${t.n}` : ''}${what ? ': ' + what : ''}`;
+      const p = pageRows(t.file, t.name), name = title || t.name, h = p.headsFor(k);
+      const what = [...(h ? [h] : []), ...p.on(k)].filter(r => r !== 1 || p.rows.get(1).join(', ') !== name).map(r => p.rows.get(r).join(', ')).join('; ');
+      return `${name}${t.n > 1 ? `, page ${k} of ${t.n}` : ''}${what ? ': ' + what : ''}`;
     };
     // The title in an alt text: what comes before ", page k of n", or with --alt before the first colon.
     const titleOf = a => {

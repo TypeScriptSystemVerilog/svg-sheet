@@ -1,7 +1,7 @@
 # Builders
 
-Status: built in engine 0.12; page counts that the engine works out came in 0.13. The example is
-[pantry-stock.sheet.svg](../examples/pantry-stock.sheet.svg).
+Status: built in engine 0.12; page counts that the engine works out came in 0.13, and `heads` in
+0.14. The example is [pantry-stock.sheet.svg](../examples/pantry-stock.sheet.svg).
 
 ## Goal
 
@@ -32,7 +32,8 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
 - **What it returns** is what `recalc` reads from a file, and nothing more. A sheet has a name, and
   may give its column widths, its number of rows, its pages and its cells. A cell is
   its input, as typed, as a string or a number, with any of `cls`, `style`, `fmt`, `align`, `bg`,
-  `border` and `keep`, the cell attributes of [the file format](file-format.md). A number or a string
+  `border`, `keep` and `heads`, the cell attributes of [the file format](file-format.md). `heads` is
+  `true` on the cell in column A of a row of [column heads](column-heads.md). A number or a string
   on its own is a cell's input. A chart sheet gives `chart` in place of cells: its settings, as in its chart block
   ([chart sheets](chart-sheets.md)). The result may also give `page`, the size of every page.
 - **A sheet's pages** are a number, or `'fit'`, which is what leaving them out means. With `'fit'`

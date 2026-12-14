@@ -28,7 +28,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.12. It is young: the file format may still change between versions, but every
+This is version 0.14. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 
@@ -119,6 +119,7 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [stopping-distance.sheet.svg](examples/stopping-distance.sheet.svg) | Curves made by formulas from two inputs, a reaction time and a deceleration, and a scatter chart of them with lines, on a sheet of its own. Its chart block was written by hand without saying how the series run or which cells are labels; `recalc` worked those out and wrote them in. |
 | [savings-plan.sheet.svg](examples/savings-plan.sheet.svg) | A sheet that spans three pages: Plan lists 48 months of deposits, interest and balance, from inputs on a second sheet, Summary. A note on two lines makes one row taller, so the last row on page 2 grows to fill the page. [savings-plan.md](examples/savings-plan.md) is a markdown document that shows Summary as one image and Plan as a stack of its three pages. |
 | [grouped-expenses.sheet.svg](examples/grouped-expenses.sheet.svg) | Expenses under bold group labels, over three pages. Each label row is marked to keep with the row below it, so no page ends on a label: Food moves to page 2, and Leisure with its sub-label Travel to page 3. [Keep with next](docs/keep-with-next.md) shows it as a stack. |
+| [weekday-trains.sheet.svg](examples/weekday-trains.sheet.svg) | A timetable, then fares, over three pages of 8 rows, each table under a title and a row of column heads. Both rows of heads are marked as column heads, so the alt text of page 2 starts with the timetable's heads, and that of page 3, which starts the fares, repeats none. [Column heads](docs/column-heads.md) shows it as a stack. |
 | [pantry-stock.sheet.svg](examples/pantry-stock.sheet.svg) | A file with a builder: a script in the file makes a sheet for each shelf of a pantry, Baking, Tins and Spices, and a Summary whose formulas name each shelf's total, as `=Baking.D7`. A fifth sheet, Notes, is made by hand, and the builder leaves it alone. Edit a count by hand and the sheet is marked out of sync with its builder. |
 | [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 440. Download it to start a sheet of your own. |
 
@@ -172,7 +173,9 @@ Safari, views of different sizes come out at the wrong scale.
 `#Plan.3` and so on. Embed it as a stack: an `<img align="left">` for each page, each on its own
 line, after a blank line, then `<br clear="all">` and another blank line. The pages then read as one
 table, with no gap between them, on GitHub and in Safari too. Format > Keep with next row keeps a
-row, such as a group's label, on the same page as the row below it.
+row, such as a group's label, on the same page as the row below it. Format > Column heads row marks
+a table's column heads, which `embeds --alt` reads out again at the top of each later page's alt
+text.
 
 ```html
 <img align="left" src="examples/savings-plan.sheet.svg#Plan" alt="Plan, page 1 of 3">
@@ -273,7 +276,7 @@ explains what opening a sheet can do.
 [docs/](docs/README.md) holds the detail: [the file format](docs/file-format.md),
 [formulas](docs/formulas.md), [editing in a browser](docs/editing.md),
 [how formulas run](docs/security.md), [documents with several sheets](docs/multi-sheet-documents.md),
-[chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md), [keep with next](docs/keep-with-next.md), [builders](docs/builders.md),
+[chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md), [keep with next](docs/keep-with-next.md), [column heads](docs/column-heads.md), [builders](docs/builders.md),
 [what was verified](docs/verification.md) and [open items](docs/open-items.md).
 
 ## License

@@ -31,6 +31,9 @@ const PLAN = path.join(HERE, 'examples/savings-plan.sheet.svg'), PLAN_MD = path.
 const GROUPS = path.join(HERE, 'examples/grouped-expenses.sheet.svg');
 // The example of a builder: Summary, Baking, Tins and Spices are built, and Notes is made by hand.
 const PANTRY = path.join(HERE, 'examples/pantry-stock.sheet.svg');
+// The example of column heads: Trains, a timetable and then fares on three pages of 8 rows, whose
+// rows of heads are marked; and the document that embeds it, with alt texts that embeds --alt wrote.
+const TRAINS = path.join(HERE, 'examples/weekday-trains.sheet.svg'), HEADS_MD = path.join(HERE, 'docs/column-heads.md');
 const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.sheet.svg')).sort();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -370,13 +373,13 @@ console.log('# command line');
 {
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
   // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
-  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 to 0.12, whose base style 0.13 keeps.
+  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 to 0.13, whose base style 0.14 keeps.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12', '0.13']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
     const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
@@ -388,7 +391,7 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    const style = !['0.9', '0.10', '0.11', '0.12'].includes(v);
+    const style = !['0.9', '0.10', '0.11', '0.12', '0.13'].includes(v);
     ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
        r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 6 : 4), r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
@@ -1280,6 +1283,61 @@ console.log('# keep with next');
   ok('the mark counts only as data-keep="next" on a cell in column A; recalc drops any other', r.status === 0 && !sheetPart(u).includes('data-keep') && u.includes('>b</text>') && u.includes('>a</text>'), r.out);
 }
 
+console.log('# column heads');
+{
+  const t = read(TRAINS), md = read(HEADS_MD), altsOf = x => [...x.matchAll(/alt="([^"]*)"/g)].map(m => m[1]);
+  const alts = altsOf(md);
+  ok('the weekday trains: rows 3 and 18 are marked as column heads, and the alt texts that embeds --write --alt wrote in its document still say what each page holds',
+     (sheetPart(t).match(/ data-heads="on"/g) || []).length === 2 && /<text id="Trains\.A3"[^>]* data-keep="next" data-heads="on">Train</.test(t) &&
+     /<text id="Trains\.A18"[^>]* data-heads="on">Ticket</.test(t) && cli('embeds', '--alt', HEADS_MD).status === 0);
+  ok('page 1 leaves out row 1, which reads the same as the title; page 2 starts with row 3, the nearest heads above it; page 3 starts the fares, which have heads of their own, and repeats no row',
+     alts.length === 3 && alts[0].startsWith('Weekday trains to the city, page 1 of 3: Monday to Friday. Platforms can change.; Train, Arrives, Platform; 06:05 stopping, 06:52, 2; ') &&
+     alts[1].startsWith('Weekday trains to the city, page 2 of 3: Train, Arrives, Platform; 07:15 fast, 07:39, 1; ') &&
+     alts[2] === 'Weekday trains to the city, page 3 of 3: Fares; Ticket, Price; Single, 4.20; Return, 7.56; Off-peak return, 5.67; Weekly season, 30.24', alts.join('\n'));
+  const mds = ['README.md', ...fs.readdirSync(path.join(HERE, 'docs')).filter(n => n.endsWith('.md')).map(n => 'docs/' + n), ...fs.readdirSync(path.join(HERE, 'examples')).filter(n => n.endsWith('.md')).map(n => 'examples/' + n)];
+  let r = cli('embeds', ...mds.map(n => path.join(HERE, n)));
+  ok(`embeds passes every markdown document in the repository (${mds.length})`, r.status === 0, r.out);
+  // Copies of the example and its document, changed one way each, with the alt texts written again.
+  const alted = (name, change) => {
+    const dir = path.join(tmp, 'heads-' + name);
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'examples'));
+    const f = copy('weekday-trains.sheet.svg', path.join(dir, 'examples'), TRAINS), m = path.join(dir, 'docs', 'column-heads.md');
+    fs.copyFileSync(HEADS_MD, m);
+    fs.writeFileSync(f, change(read(f)));
+    const x = cli('recalc', f), y = cli('embeds', '--write', '--alt', m);
+    return [x.status === 0 && y.status === 0, altsOf(read(m)), x.out + y.out];
+  };
+  const none = alted('none', x => x.replace(/ data-heads="on"/g, ''));
+  const titled = alted('titled', x => x.replace(/ data-heads="on"/g, '').replace('>Weekday trains to the city</text>', '>Trains to the city</text>'));
+  ok('with the marks taken out, row 1 would be repeated, but it reads the same as the title, so no row is; with row 1 changed, each later page starts with it, as in 0.13',
+     none[0] && none[1][1].startsWith('Weekday trains to the city, page 2 of 3: 07:15 fast') && none[1][2].startsWith('Weekday trains to the city, page 3 of 3: Fares; Ticket') &&
+     titled[0] && titled[1][0].startsWith('Weekday trains to the city, page 1 of 3: Trains to the city; Monday') &&
+     titled[1][1].startsWith('Weekday trains to the city, page 2 of 3: Trains to the city; 07:15 fast') && titled[1][2].startsWith('Weekday trains to the city, page 3 of 3: Trains to the city; Fares;'),
+     [...none[1], ...titled[1], none[2], titled[2]].join('\n'));
+  const one = alted('one', x => x.replace(/(<text id="Trains\.A18"[^>]*) data-heads="on"/, '$1'));
+  ok('with only the timetable\'s heads marked, page 3 no longer starts a table of its own, so it starts with them too',
+     one[0] && one[1][2].startsWith('Weekday trains to the city, page 3 of 3: Train, Arrives, Platform; Fares; Ticket, Price; Single'), one[1].join('\n') + one[2]);
+  const g = path.join(tmp, 'heads-elsewhere.sheet.svg');
+  cli('new', g, '--cols', '4', '--rows', '5');
+  edit(g, '\n<script', '\n<text id="B2" data-heads="on">b</text>\n<text id="A3" data-heads="yes">a</text>\n<text id="A4" data-heads="on"></text>\n<script');
+  r = cli('recalc', g);
+  const u = read(g);
+  ok('the mark counts only as data-heads="on" on a cell in column A, and stays on an empty cell; recalc drops any other',
+     r.status === 0 && (sheetPart(u).match(/data-heads/g) || []).length === 1 && /<text id="A4"[^>]* data-heads="on"><\/text>/.test(u) && u.includes('>b</text>') && u.includes('>a</text>'), r.out);
+  const dir = path.join(tmp, 'heads-builder');
+  fs.mkdirSync(dir);
+  const js = path.join(dir, 'heads.js'), f = path.join(dir, 'heads.sheet.svg');
+  fs.writeFileSync(js, "return { sheets: [{ name: 'Costs', cells: { A1: { input: 'Item', heads: true }, B1: { input: 'Cost', heads: true }, A2: { input: 'Tea', heads: 'yes' }, B2: 3 } }] };\n");
+  r = cli('new', f, '--builder', js);
+  const built = read(f);
+  edit(f, /(<text id="Costs\.A2"[^>]*)>/, '$1 data-heads="on">');
+  const hand = cli('recalc', f);
+  ok('a builder\'s heads: true marks the row, on the cell in column A only, and any other value is dropped; a mark added by hand makes the sheet differ from its builder',
+     r.status === 0 && /<text id="Costs\.A1"[^>]* data-heads="on">Item</.test(built) && (sheetPart(built).match(/data-heads/g) || []).length === 1 && / data-built="in-sync"/.test(built) &&
+     hand.out.includes('warning: sheet Costs differs from its builder: A2: its formatting'), r.out + hand.out);
+}
+
 console.log('# builders');
 {
   const sheetLine = (x, name) => new RegExp(`\n<svg class="ss-sheet" data-name="${name}"[^>]*>\n`).exec(x)?.[0].trim() ?? '';
@@ -1693,6 +1751,59 @@ console.log('# keep with next in Chrome');
     await d.ctrl('z');
     await d.idle();
     ok('a row inserted above Food moves its mark with it, and Clear formatting clears the mark', same(moved, [null, 'next', 'Food']) && plain === null, JSON.stringify([moved, plain]));
+    ok('Ctrl+Z gives back the file byte for byte', await text() === original, changed(original, await text()).join('\n'));
+  } finally {
+    await browser.close();
+  }
+}
+
+console.log('# column heads in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 1000, height: 700 });
+    const f = copy('trains.sheet.svg', tmp, TRAINS), original = read(f);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page), text = () => page.eval('SvgSheet.text()');
+    const heads = id => page.eval(`SvgSheet.model.cells[${q(id)}]?.heads ?? null`);
+    const marks = async () => ((await page.eval(`document.querySelector('#ss-ui .hm').getAttribute('d')`)).match(/M25 /g) || []).length;
+    const ticked = async () => { await d.menu('Format'); const v = await page.eval(`[...document.querySelectorAll('.mi')].find(b => b.textContent === 'Column heads row').getAttribute('aria-checked')`); await d.key('Escape'); return v; };
+    ok('the editor opens the weekday trains byte for byte, with an H in the heading of rows 3 and 18', await text() === original && await marks() === 2);
+    await d.click('A3');
+    const onHeads = await ticked();
+    await d.click('A4');
+    const onTrain = await ticked();
+    await d.menu('Format', 'Column heads row');
+    const set = [await heads('A4'), /<text id="Trains\.A4"[^>]* data-heads="on">06:05 stopping<\/text>/.test(await text()), await marks()];
+    await d.ctrl('z');
+    await d.idle();
+    await d.click('A3');
+    await d.menu('Format', 'Column heads row');
+    const cleared = [await heads('A3'), await marks()];
+    await d.ctrl('z');
+    await d.idle();
+    ok('Format > Column heads row is ticked on row 3 and not on row 4; on row 4 it marks the row, in the editor and in the file, and on row 3 it clears the mark; Ctrl+Z puts it back',
+       onHeads === 'true' && onTrain === 'false' && same(set, ['on', true, 3]) && same(cleared, [null, 1]) && await heads('A3') === 'on', JSON.stringify([onHeads, onTrain, set, cleared]));
+    await d.pick('A3', 'A4');
+    await d.ctrl('d');
+    await d.idle();
+    const down = [await d.input('A4'), await heads('A4')];
+    await d.ctrl('z');
+    await d.idle();
+    await d.pick('A2', 'A3');
+    await d.ctrl('d');
+    await d.idle();
+    const onto = [await d.input('A3'), await heads('A3')];
+    await d.ctrl('z');
+    await d.idle();
+    await d.click('A3');
+    await d.menu('Format', 'Clear formatting');
+    const plain = await heads('A3');
+    await d.ctrl('z');
+    await d.idle();
+    ok('fill copies the heads but not the mark, filling onto row 3 leaves its mark, and Clear formatting clears it',
+       same(down, ['Train', null]) && same(onto, ['Monday to Friday. Platforms can change.', 'on']) && plain === null, JSON.stringify([down, onto, plain]));
     ok('Ctrl+Z gives back the file byte for byte', await text() === original, changed(original, await text()).join('\n'));
   } finally {
     await browser.close();

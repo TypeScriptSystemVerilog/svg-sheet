@@ -122,9 +122,11 @@ from the file itself, and runs no engine.
 - **With `--alt`,** each image's alt text should say what its page holds, so that a screen reader
   can read the table: the title, then ", page k of n" in a stack, then a colon and the page's rows,
   each row's values joined by commas and the rows by semicolons, empty cells and rows left out. On a
-  page after the first, the sheet's row 1 comes first again, as the column heads. The values come
-  from the sheet's table block, and the page each row starts on from where the engine drew its row
-  number, so the command still runs no engine. The title is what the alt text has before
+  page after the first, the column heads come first again: the nearest row above the page marked as
+  column heads, or row 1 in a sheet with no such mark, unless the page starts a table of its own
+  ([column heads](column-heads.md)). Row 1 is left out when it reads the same as the title. The
+  values come from the sheet's table block, and the page each row starts on and the marks from the
+  sheet's drawing, so the command still runs no engine. The title is what the alt text has before
   ", page k of n", or else before its first colon. `--alt` reports each alt text that doesn't say
   what its page holds, as it does once a value changes, and `--write --alt` rewrites it. Without
   `--alt`, alt texts written by hand are left alone.

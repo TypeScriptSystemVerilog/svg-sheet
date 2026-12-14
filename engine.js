@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.13 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.14 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.13';
+  const VERSION = '0.14';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, TABS = 26, LIMIT_MS = 3000;
@@ -65,7 +65,9 @@
   // a sheet its builder makes has built, in-sync or diverged (the builders section).
 
   // data-keep="next" on a row's cell in column A keeps the row on the same page as the row below it.
-  const ATTRS = [['class', 'cls'], ['style', 'style'], ['data-fmt', 'fmt'], ['data-align', 'align'], ['data-bg', 'bg'], ['data-border', 'border'], ['data-keep', 'keep']];
+  // data-heads="on" there marks the row as column heads, which sheet.mjs embeds --alt reads out again
+  // at the top of each later page; the engine only keeps the mark.
+  const ATTRS = [['class', 'cls'], ['style', 'style'], ['data-fmt', 'fmt'], ['data-align', 'align'], ['data-bg', 'bg'], ['data-border', 'border'], ['data-keep', 'keep'], ['data-heads', 'heads']];
   const SHEET1 = 'Sheet1', NAME = /^[A-Za-z][A-Za-z0-9_-]{0,30}$/;
   // A formula names another sheet's cells as Costs.B4 and Costs.B4_B8, so a sheet that formulas can
   // name has a name that is a JavaScript identifier and means nothing else in a formula: not a cell
@@ -167,6 +169,7 @@
       if (c.bg !== undefined) c.bg = COLOR.test(c.bg.toLowerCase()) ? c.bg.toLowerCase() : undefined;
       if (c.border !== undefined) c.border = sides(c.border);
       if (c.keep !== undefined) c.keep = c.keep === 'next' && where(id).c === 0 ? 'next' : undefined;
+      if (c.heads !== undefined) c.heads = c.heads === 'on' && where(id).c === 0 ? 'on' : undefined;
       s.cells[id] = c;
     }
     for (const [id, input] of Object.entries(inputs)) if (!s.cells[id] && input) s.cells[id] = { input };
@@ -909,6 +912,8 @@
         if (c.bg !== undefined) c.bg = COLOR.test(c.bg.toLowerCase()) ? c.bg.toLowerCase() : undefined;
         if (c.border !== undefined) c.border = sides(c.border);
         if (c.keep !== undefined) c.keep = c.keep === 'next' && where(id).c === 0 ? 'next' : undefined;
+        // A builder marks a row of column heads with heads: true, or 'on' as the file has it.
+        if (c.heads !== undefined) c.heads = (c.heads === 'true' || c.heads === 'on') && where(id).c === 0 ? 'on' : undefined;
         if (c.input || ATTRS.some(([, k]) => c[k] !== undefined)) sh.cells[id] = c;
       }
       sheets.push(sh);
@@ -1336,8 +1341,10 @@
   // between two of its pages.
   const pageRect = el('rect', { class: 'pg', visibility: 'hidden' }, ui);
   const pageBreaks = el('path', { class: 'pg', d: '' }, ui);
-  // A small mark in the heading of each row kept with the next, which only the editor draws.
+  // A small mark in the heading of each row kept with the next, and an H in that of each row of
+  // column heads, which only the editor draws.
   const keepMarks = el('path', { class: 'km', d: '' }, ui);
+  const headsMarks = el('path', { class: 'km hm', d: '' }, ui);
   const selRect = el('rect', { class: 'sel' }, ui);
   // The fill handle at the selection's corner, and the outline of a fill being dragged.
   const fillRect = el('rect', { class: 'ft', visibility: 'hidden' }, ui);
@@ -1424,6 +1431,7 @@
     for (const [k, v] of Object.entries(page ? { x: x0 + 0.5, y: y0 + 0.5, width: page.w - 1, height: n * page.h - 1, visibility: 'visible' } : { visibility: 'hidden' })) pageRect.setAttribute(k, v);
     pageBreaks.setAttribute('d', page ? Array.from({ length: n - 1 }, (_, k) => 'M' + x0 + ' ' + (y0 + (k + 1) * page.h + 0.5) + 'h' + page.w).join('') : '');
     keepMarks.setAttribute('d', chart ? '' : Array.from({ length: g.rows }, (_, i) => i + 1).filter(keptRow).map(r => 'M3 ' + (g.tops[r + 1] - 8) + 'l3 3l3-3').join(''));
+    headsMarks.setAttribute('d', chart ? '' : Array.from({ length: g.rows }, (_, i) => i + 1).filter(headsRow).map(r => 'M25 ' + (g.tops[r + 1] - 10) + 'v6m4-6v6m-4-3h4').join(''));
     bar.classList.toggle('x', expanded);
     formula.style.height = bh - 8 + 'px';
     expandBtn.textContent = expanded ? '▴' : '▾';
@@ -1744,9 +1752,11 @@
   // ---- fill -----------------------------------------------------------------------------------------
   // Copies the block src over the rest of dst, which contains it, repeating src as often as needed.
   // A copied formula's references move as shiftRefs says, styles are copied, and an empty source
-  // cell empties its copies, as in Excel; a row's mark to keep it with the next stays as it was.
+  // cell empties its copies, as in Excel; a row's marks, to keep it with the next and as column
+  // heads, stay as they were.
   // Blocks are {r0, r1, c0, c1}.
 
+  const ROW_MARKS = ['keep', 'heads'];
   const norm = s => ({ r0: Math.min(s.r, s.r2), r1: Math.max(s.r, s.r2), c0: Math.min(s.c, s.c2), c1: Math.max(s.c, s.c2) });
   const wrap = (x, n) => (x % n + n) % n;
   function fillCells(src, dst) {
@@ -1756,12 +1766,14 @@
         for (let c = dst.c0; c <= dst.c1; c++) {
           if (r >= src.r0 && r <= src.r1 && c >= src.c0 && c <= src.c1) continue;
           const sr = src.r0 + wrap(r - src.r0, h), sc = src.c0 + wrap(c - src.c0, w), from = model.cells[cellId(sr, sc)];
-          // The mark that keeps a row with the next belongs to the row, so fill neither copies it nor clears it.
-          const old = model.cells[cellId(r, c)], keep = old && old.keep;
-          if (!from) { if (keep) model.cells[cellId(r, c)] = { input: '', keep }; else delete model.cells[cellId(r, c)]; continue; }
+          // A row's marks, to keep it with the next and as column heads, belong to the row, so fill
+          // neither copies them nor clears them.
+          const old = model.cells[cellId(r, c)], marks = {};
+          for (const k of ROW_MARKS) if (old && old[k]) marks[k] = old[k];
+          if (!from) { if (Object.keys(marks).length) model.cells[cellId(r, c)] = { input: '', ...marks }; else delete model.cells[cellId(r, c)]; continue; }
           const copy = { ...from };
-          delete copy.keep;
-          if (keep) copy.keep = keep;
+          for (const k of ROW_MARKS) delete copy[k];
+          Object.assign(copy, marks);
           if (copy.input[0] === '=') copy.input = '=' + shiftRefs(copy.input.slice(1), r - sr, c - sc, names);
           model.cells[cellId(r, c)] = copy;
         }
@@ -1806,14 +1818,16 @@
   const declare = (prop, value) => styleCells(c => { c.style = setDecl(c.style, prop, value); });
   // Clear formatting leaves only the input, as Excel's Clear Formats does.
   const clearFormat = () => styleCells(c => { for (const [, k] of ATTRS) delete c[k]; });
-  // Keep with next row: the mark on each selected row's cell in column A, set on every row of the
-  // selection, or cleared from every row when they all have it.
-  const keptRow = r => !!(model.cells[cellId(r, 0)] && model.cells[cellId(r, 0)].keep);
-  const allKept = () => { const d = norm(sel); for (let r = d.r0; r <= d.r1; r++) if (!keptRow(r)) return false; return true; };
-  function toggleKeep() {
-    const d = norm(sel), on = !allKept();
-    return change(() => { for (let r = d.r0; r <= d.r1; r++) if (on) cell(cellId(r, 0)).keep = 'next'; else if (model.cells[cellId(r, 0)]) delete model.cells[cellId(r, 0)].keep; });
-  }
+  // Keep with next row and Column heads row: the mark on each selected row's cell in column A, set
+  // on every row of the selection, or cleared from every row when they all have it.
+  const marked = k => r => !!(model.cells[cellId(r, 0)] && model.cells[cellId(r, 0)][k]);
+  const allMarked = k => () => { const d = norm(sel); for (let r = d.r0; r <= d.r1; r++) if (!marked(k)(r)) return false; return true; };
+  const toggleMark = (k, v) => () => {
+    const d = norm(sel), on = !allMarked(k)();
+    return change(() => { for (let r = d.r0; r <= d.r1; r++) if (on) cell(cellId(r, 0))[k] = v; else if (model.cells[cellId(r, 0)]) delete model.cells[cellId(r, 0)][k]; });
+  };
+  const keptRow = marked('keep'), allKept = allMarked('keep'), toggleKeep = toggleMark('keep', 'next');
+  const headsRow = marked('heads'), allHeads = allMarked('heads'), toggleHeads = toggleMark('heads', 'on');
 
   // Borders. An edge of the selection is one line, whichever cell draws it: a cell's top border and
   // the bottom border of the cell above it are the same line. along(k) lists the line's pieces on
@@ -2167,6 +2181,7 @@
       rule(l);
       item(l, 'Fit column width', fitSelected);
       item(l, 'Keep with next row', toggleKeep, { ticked: allKept });
+      item(l, 'Column heads row', toggleHeads, { ticked: allHeads });
       item(l, 'Clear formatting', clearFormat, { key: MOD + '\\' });
     }],
     ['Sheet', l => {
