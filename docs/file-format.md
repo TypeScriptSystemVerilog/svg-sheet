@@ -1,6 +1,6 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.13"` and `data-rows`, the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.14"` and `data-rows`, the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a
 page size, `data-page`, when one is set ([Pages](#pages)). A file can also hold several sheets
 ([Several sheets](#several-sheets)). The file has three parts, in this order, after the title and
@@ -89,6 +89,10 @@ B6 =B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)
   below it ([Pages](#pages)). It is a mark on the row, so a row whose column A is empty gets an
   empty cell for it, as `<text id="A10" x="4" y="235" data-keep="next"></text>`. The engine drops
   `data-keep` with any other value, or on a cell in another column.
+- **`data-heads="on"`,** on a cell in column A, marks the cell's row as a table's column heads,
+  which `sheet.mjs embeds --alt` reads out again at the top of each later page's alt text
+  ([column heads](column-heads.md)). The engine only keeps the mark; no picture changes with it. It
+  drops `data-heads` with any other value, or on a cell in another column.
 
 A `<text>` can't draw a background or a border, so the engine writes them as a `<rect>` and
 `<line>` elements at the start of the cell's own line, before its `<text>`. The `data-` attributes
@@ -387,7 +391,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.13" data-sha256="d876…8331"><![CDATA[/*! svg-sheet engine 0.13 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.14" data-sha256="218f…f518"><![CDATA[/*! svg-sheet engine 0.14 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -401,7 +405,9 @@ column widths, the pages of each sheet, the inputs and the cells, and the builde
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.13 lets a builder leave a sheet's pages to the engine, which works
+**Older versions.** Version 0.14 adds `data-heads="on"`, which marks a row of column heads, and
+changes nothing else in a file, so `upgrade` changes a 0.13 sheet's root line and engine line. A
+0.13 engine drops `data-heads` when it rewrites a file. Version 0.13 lets a builder leave a sheet's pages to the engine, which works
 out as many as the rows need, and changes nothing else in a file, so `upgrade` changes a 0.12
 sheet's root line and engine line. Version 0.12 adds builders, and keeps 0.11's base style, so `upgrade` changes a
 0.11 sheet's root line and engine line. An engine before 0.12 drops the builder, `data-built` and
