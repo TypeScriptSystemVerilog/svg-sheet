@@ -15,6 +15,7 @@ detail:
 | [Keep with next](keep-with-next.md) | Marking a row, such as a group's label, to stay on the same page as the row below it. |
 | [Column heads](column-heads.md) | Marking a table's row of column heads, which a later page's alt text reads out again. |
 | [Builders](builders.md) | A script inside the file that makes some of its sheets, and how the engine keeps track of whether they still match it. |
+| [Builder tables](builder-tables.md) | Text widths, columns that fit their values, the grid under spilled text, and `lib.table`, which makes a table row by row. |
 | [What was verified](verification.md) | What the tests check, in which browsers, and what isn't verified. |
 | [Open items](open-items.md) | What is missing or could be better. |
 

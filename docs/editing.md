@@ -35,8 +35,12 @@ a character as it does elsewhere, so use the button there.
 
 **Column widths.** Drag the edge between two column letters to change the width of the column to
 its left. If whole columns are selected and the column is one of them, they all take the new
-width. Double-click the edge to fit the column to its widest line of text, as drawn, counting
-text that is cut off in full; Format > Fit column width does the same for the selected columns.
+width. Double-click the edge to fit the column to its widest line of text, counting text that is
+cut off in full; Format > Fit column width does the same for the selected columns. Both measure
+with the engine's text widths, from each cell's style and its class's rules in the file's styles,
+so they give the same width on every machine, the width a builder's `widths: 'fit'` gives
+([builder tables](builder-tables.md)). The widths leave out kerning, so a column can come out a
+pixel or two wider than its text needs.
 Row heights follow the values ([the file format](file-format.md)); they can't be set by hand.
 
 **Fill.** Fill copies cells, with their styles, and moves the references in their formulas

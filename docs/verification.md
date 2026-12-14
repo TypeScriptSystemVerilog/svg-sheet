@@ -42,7 +42,12 @@ root line and its engine line. Version 0.14, which marks a row of column heads f
 checked on 2026-12-13 with the same browsers and tools, where `test.mjs` passed every check below.
 Each earlier example's file under 0.14 differs from its file under 0.13 only in its root line and its
 engine line. The weekday trains example was also inspected by eye, in Chrome, through `<img>` and in
-the editor.
+the editor. Version 0.15, which adds what builders need for tables and leaves the grid out from
+under spilled text, was checked on 2026-12-14 with the same browsers and tools, where `test.mjs`
+passed every check below. Each earlier example's file under 0.15 differs from its file under 0.14
+only in its root line and its engine line, and, in the four whose text runs over a column's line,
+its grid path. The camping kit example, and those four before and after, were also inspected by
+eye, in Chrome, through `<img>`.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -114,7 +119,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 387 of its checks:
+**`test.mjs`** passes all 403 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -122,13 +127,14 @@ Safari, which is why a stack needs a blank line before it
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.14 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.15 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.14, changing only its root line, its base style line, its engine line and the lines of the cells
-  whose text it cuts off. A 0.4, a 0.5, a 0.6, a 0.7 and a 0.8 sheet each recalculate with their
-  own engine and pass `check`, and `upgrade` changes only their root line, base style line and
-  engine line; a 0.9 to 0.13 sheet's base style line stays too. The budget's 0.2 to 0.13 forms
+  moves each to 0.15, changing only its root line, its base style line, its engine line, its grid
+  path, which leaves the note's row out, and the lines of the cells whose text it cuts off. A 0.4, a
+  0.5, a 0.6, a 0.7 and a 0.8 sheet each recalculate with their own engine and pass `check`, and
+  `upgrade` changes only their root line, base style line, grid path and engine line; a 0.9 to 0.14
+  sheet's base style line stays too. The budget's 0.2 to 0.14 forms
   upgrade to today's budget, without its page, byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
@@ -321,6 +327,21 @@ Safari, which is why a stack needs a blank line before it
   asks first, Cancel saves nothing, and Save with the notice saves the file as it is. The pantry in
   sync opens with no dialog, moving a sheet leaves it in sync, a typed count marks it diverged, and
   Ctrl+Z gives back the file.
+- **Builder tables, on the command line.** `lib.textWidth` gives the font's widths, regular, bold
+  and monospace, of the widest line, and 1 em for a character the tables lack; `lib.wrap` breaks
+  at spaces, keeps line breaks and leaves a long word whole. `widths: 'fit'` fits each column to
+  its widest value, a formula's included; a column given in px keeps it; a spilled title widens
+  nothing while the empty cells beside it hold it, and else the last of them grows. In the camping
+  kit, `lib.table` gives the title, the note, the heads, the bands and the totals their looks and
+  marks, a note that ends a table is kept with the row above, and the formulas name the right rows.
+  The weekday trains' grid leaves column A's line out of the rows of the title and the note, and
+  draws column B's the whole height. A fitted column widened by hand, styles changed by hand and
+  the grid turned on by hand each make the built sheets differ; styles that could load a file and a
+  result's unknown key are refused. `upgrade` from 0.14 rebuilds the pantry's Baking, in sync, and
+  leaves Tins, diverged, as it was.
+- **Builder tables, in the editor in Chrome.** The camping kit opens byte for byte with no dialog
+  and both tabs built; Rebuild all leaves the file byte for byte, and Fit column width gives column
+  C the width that `'fit'` gave it.
 - **`sheet.mjs embeds --alt`.** On a copy of the savings plan's page it finds three alt texts that
   don't say what their pages hold: the stack of Plan, the image of Summary, and one of Plan's page 2
   alone. `--write --alt` writes each from its page's rows, with row 1 again at the head of a later
