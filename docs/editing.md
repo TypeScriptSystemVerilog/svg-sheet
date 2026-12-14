@@ -211,9 +211,29 @@ editor runs it once, when the file opens, and from then on knows which built she
   run `build` ([the command line](../README.md#commands)).
 - **File > Builder** has Rebuild sheet, Rebuild all and Show differences, which opens the dialog.
   They are off in a file with no builder. Ctrl+Z undoes a rebuild.
+- **A sheet whose values use a diverged sheet's changed cells**, through its formulas, a chart's data
+  or a figure's, has its tab marked ≠ in amber, and the dialog lists it under that diverged sheet,
+  with the first of its values that does and the steps between them
+  ([out of sync through data](figures.md#out-of-sync-through-data)). Each page of its picture then
+  carries a notice of its own. Rebuilding the diverged sheet clears them.
 - **The editor doesn't edit the builder.** It is code, and is changed in a text editor, where it
   sits in its block. If the builder fails, the status line says why, and the sheets keep the status
   they were saved with.
+
+## Figures
+
+A figure is a sheet that the builder draws ([figures](figures.md)). The editor shows it, and has no
+tools to draw one.
+
+- **A figure's tab** starts with the builder's screwdriver and wrench, as a built sheet's does, and
+  its tooltip says that the builder draws it. The tab shows the figure where a sheet shows its grid.
+- **A figure drawn from sheets is drawn again** each time a value in its ranges changes, as a chart
+  is. One drawn by the builder alone changes only when the builder does.
+- **The items for cells are off,** as on a chart sheet, and so are Export CSV and Rename sheet: a
+  figure's name is the builder's, and its ids start with it. Delete sheet removes a figure, and the
+  builder's next build puts it back. File > Builder rebuilds a figure as it rebuilds a sheet.
+- **A file of figures only** has no engine, so it opens as a picture, and there is no editor to
+  open ([files of figures only](figures.md#files-of-figures-only)).
 
 ## Copy and paste, undo, the image view and saving
 

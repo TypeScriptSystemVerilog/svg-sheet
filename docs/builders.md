@@ -1,7 +1,9 @@
 # Builders
 
 Status: built in engine 0.12; page counts that the engine works out came in 0.13, `heads` in 0.14,
-the helpers for tables in 0.15, and pages that fit in 0.16 ([builder tables](builder-tables.md)). The example is [pantry-stock.sheet.svg](../examples/pantry-stock.sheet.svg).
+the helpers for tables in 0.15, pages that fit in 0.16 ([builder tables](builder-tables.md)), and
+figures, the data block and the status that follows the data in 0.17 ([figures](figures.md)). The
+example is [pantry-stock.sheet.svg](../examples/pantry-stock.sheet.svg).
 
 ## Goal
 
@@ -37,7 +39,9 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
   on its own is a cell's input. A cell may also give `spill: true`, which the file doesn't keep: its
   text runs over the empty cells to its right rather than widen a fitted column. A chart sheet
   gives `chart` in place of cells: its settings, as in its chart block
-  ([chart sheets](chart-sheets.md)). The result may also give `page`, the size of every page, as
+  ([chart sheets](chart-sheets.md)). A figure gives `figure` in place of cells: its size, its alt
+  text and its drawing, or the ranges it is drawn from and a function that draws them
+  ([figures](figures.md)). The result may also give `page`, the size of every page, as
   `'801x440'`, or `'fit'`, or `{ width, rows, maxWidth }` with either part `'fit'`, for the engine
   to fit ([pages that fit](builder-tables.md#pages-that-fit)); `styles`, the text of the file's
   `<style class="ss-user">`; and `grid`, `true` or `false`. Left out, the file keeps its own page,
@@ -57,10 +61,14 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
 - **`lib`** holds the engine's version, `lib.version`, and helpers: `lib.colName(2)` gives `C`,
   `lib.colIndex('C')` gives 2, and `lib.cellId(4, 2)` gives `C4`. Since 0.15, `lib.textWidth` and
   `lib.wrap` measure and break text with the engine's text widths, and `lib.table` makes a table
-  row by row ([builder tables](builder-tables.md)). Helpers that many builders need are added
-  there, and versioned with the engine.
-- **It reads nothing but itself.** It sees no other file, no network, no clock and no random
-  numbers, so it makes the same sheets every time it runs. `build` and `check` run it twice and
+  row by row ([builder tables](builder-tables.md)). Since 0.17, `lib.el`, `lib.text`, `lib.esc`,
+  `lib.num` and `lib.stepLoop` write figures, and `lib.data` is the file's data block
+  ([figures](figures.md#in-lib)). Helpers that many builders need are added there, and versioned
+  with the engine.
+- **It reads nothing but itself and the file's data block,** which holds JSON, such as a model's
+  output, as `lib.data` ([data from outside the file](figures.md#data-from-outside-the-file)). It
+  sees no other file, no network, no clock and no random numbers, so it makes the same sheets every
+  time it runs. `build` and `check` run it twice and
   refuse a builder whose two results differ.
 - **It runs in the formula sandbox,** in the browser and on the command line alike, with the same
   3 s limit ([how formulas run](security.md)). It can do nothing that a formula can't.
@@ -73,7 +81,8 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
 
 - **A file has one builder at most,** and the builder may make any number of sheets. The sheets it
   returns are built sheets. A file may also hold hand-made sheets, which the builder doesn't return.
-  They are left alone, and have no status.
+  They are left alone, and have no status. A figure is always the builder's, and has no status
+  either, since nothing else changes it ([figures](figures.md)).
 - **In the editor, a built sheet's tab** starts with a small screwdriver and wrench, and its
   tooltip says that the builder makes it, so that built sheets and sheets made by hand can be told
   apart. The icon is the engine's own drawing.
@@ -100,16 +109,26 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
 - **Nothing is stored but the result.** The status and the notice below are part of the file's
   canonical form, so `check` catches a status that is no longer true, whether a sheet was edited or
   the builder was changed without a rebuild.
+- **A diverged sheet's changed cells mark the pages that use them** (0.17). A changed cell is one
+  whose input or number format differs from what the builder makes. A page whose values read one,
+  directly or through other values, on any sheet, chart or figure, built or made by hand, carries
+  `data-uses-diverged`, naming the diverged sheets, and a notice of its own. The worker records
+  which cells each formula reads as it calculates it, so a formula that computes a cell's name is
+  followed too. [Out of sync through data](figures.md#out-of-sync-through-data) has the rules. What
+  makes a sheet diverge stays as above.
 
 ## What a diverged sheet shows
 
 - **In its pictures,** each page of the sheet carries a notice in its top right corner: "Out of sync
   with its builder", in red on a white label. Every page carries it, since a markdown document
   embeds each page on its own. It is drawn over the cells, so it moves no row and no page break, and
-  it covers only that corner of the page.
+  it covers only that corner of the page. Each page that uses a diverged sheet's changed cells
+  carries "Uses data out of sync with its builder" in the same place.
 - **In the editor,** a dialog opens with the file when a sheet has diverged. It lists each such
-  sheet and the cells that differ, with what the builder makes and what the sheet holds. It offers
-  Keep editing, and Rebuild for each sheet. A diverged sheet's tab is marked while the file is open.
+  sheet and the cells that differ, with what the builder makes and what the sheet holds, and under
+  each sheet the pages that use its changed cells. It offers Keep editing, and Rebuild for each
+  sheet. A diverged sheet's tab is marked while the file is open, and so, in another colour, is the
+  tab of each page that uses its changed cells.
 - **On Save,** when a sheet has diverged, the same dialog asks first. Save keeps the edits, and the
   pictures then carry the notice. The dialog says that the builder should be changed to make what
   the sheet now holds.
@@ -123,22 +142,28 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
 - **`sheet.mjs build <file>`** runs the builder and rebuilds the sheets, then recalculates. It lists
   the sheets that changed, were added or were removed.
 - **`sheet.mjs new <file> --builder <script.js>`** makes a file from a builder, which it reads once.
-  From then on the builder lives in the file.
-- **`recalc`** writes the status and warns of each diverged sheet.
+  From then on the builder lives in the file. With `--data <data.json>`, the file also keeps that
+  JSON, which the builder reads as `lib.data`; `build --data` replaces it.
+- **`recalc`** writes the status and warns of each diverged sheet, and of each page that uses its
+  changed cells.
 - **`upgrade`** runs the builder and rebuilds each sheet that was in sync, so that a change in what
   the new engine's `lib` makes doesn't leave it out of sync, and takes the page, the styles and the
   grid from the builder when one was. A sheet that had diverged is left as it is.
 - **`check` fails a file with a diverged sheet,** naming the sheet and its first differing cells,
-  and saying to change the builder and run `build`. A diverged file can still be saved and
+  and saying to change the builder and run `build`. It also names each page that uses the sheet's
+  changed cells, with the first of its values that does and the steps between them, as
+  `Notes.B2 uses Kit.D8 through Summary.B7 and Summary.B3`. A diverged file can still be saved and
   committed, but `check` keeps flagging it until the builder and the sheets agree again.
 
 ## Older engines
 
 A file carries its own engine. An engine before 0.12 would drop the builder block, the status and
-the notices when it rewrote the file, so a file with a builder should never be given an older
-engine by hand. An engine before 0.15 refuses a builder's `styles`, `grid`, `spill` and widths of
-`'fit'`, and has no `lib.table`, `lib.textWidth` or `lib.wrap`. An engine before 0.16 refuses a page
-of `'fit'` or `{ width, rows }`.
+the notices when it rewrote the file, so a file with a builder should never be given an older engine
+by hand. An engine before 0.15 refuses a builder's `styles`, `grid`, `spill` and widths of `'fit'`,
+and has no `lib.table`, `lib.textWidth` or `lib.wrap`. An engine before 0.16 refuses a page of
+`'fit'` or `{ width, rows }`. An engine before 0.17 refuses a builder that returns a figure, has no
+`lib.data`, and drops the data block, a figure's drawing and `data-uses-diverged` when it rewrites a
+file.
 
 ## Tests
 

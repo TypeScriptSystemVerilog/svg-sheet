@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.17" data-page="560x210" width="560" height="210" viewBox="31 21 560 210">
+<title>A wash cycle</title>
+<desc>An animated figure. Opened on its own, as GitHub's Raw view opens it, its controls pause the loop and hold a step.</desc>
+<metadata class="ss-builder"><![CDATA[
+// A washing machine's cycle, as a loop of its four steps that plays on its own. Each step's box is
+// lit in turn, with a line on what the step does, while the drum turns all the time. Opened as a page
+// of its own, as GitHub's Raw view opens it, pause holds the step shown, play goes on from it, and a
+// step's name holds that step. Edit the steps here, then run build.
+const STEPS = [
+  ['Fill', 'Water runs into the drum.'],
+  ['Wash', 'The drum turns one way, then the other.'],
+  ['Rinse', 'Clean water takes the soap away.'],
+  ['Spin', 'The drum spins fast to throw the water out.'],
+];
+const W = 560, H = 210, BOX = 110, GAP = 30, X0 = 20;
+const loop = lib.stepLoop('Cycle', STEPS.map((s, k) => [k * 3, k * 3 + 3]));
+const parts = [
+  lib.el('defs', {}, lib.el('marker', { id: 'Cycle_head', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 8, markerHeight: 8, orient: 'auto' },
+    lib.el('path', { d: 'M0 0L8 4L0 8z', class: 'tip' }))),
+];
+STEPS.forEach(([name], k) => {
+  const x = X0 + k * (BOX + GAP);
+  parts.push(lib.el('rect', { x, y: 20, width: BOX, height: 44, rx: 6, class: 'box' }));
+  parts.push(loop.group([k], lib.el('rect', { x, y: 20, width: BOX, height: 44, rx: 6, class: 'lit' })));
+  parts.push(lib.text(x + BOX / 2, 47, name, { 'text-anchor': 'middle', 'font-weight': 'bold' }));
+  if (k < STEPS.length - 1) parts.push(lib.el('path', { d: `M${x + BOX + 3} 42h${GAP - 8}`, class: 'arrow', 'marker-end': 'url(#Cycle_head)' }));
+  parts.push(loop.group([k], lib.text(W / 2, 98, STEPS[k][1], { 'text-anchor': 'middle' })));
+});
+// The drum, which turns whatever step is shown or held.
+parts.push(lib.el('g', { transform: `translate(${W - 34} 98)` },
+  lib.el('circle', { r: 14, class: 'drum' }),
+  lib.el('path', { d: 'M-10 0H10M0 -10V10', class: 'spoke' }),
+  lib.el('animateTransform', { attributeName: 'transform', type: 'rotate', from: '0', to: '360', dur: '2s', repeatCount: 'indefinite', additive: 'sum' })));
+parts.push(loop.stepBar(STEPS.map(s => s[0]), X0, W - 2 * X0, 150));
+parts.push(loop.controls(X0 + 14, 186, X0 + 40, W - 2 * X0 - 40));
+return {
+  page: 'fit',
+  styles: '.box{fill:#f6f8fa;stroke:#d5d9de}.lit{fill:#ddebf7;stroke:#257de0}.arrow{fill:none;stroke:#8c959f;stroke-width:1.5}.tip{fill:#8c959f}' +
+    '.drum{fill:#fff;stroke:#57606a;stroke-width:2}.spoke{stroke:#57606a;stroke-width:2}' + loop.styles,
+  sheets: [{ name: 'Cycle', figure: {
+    width: W, height: H,
+    alt: 'A washing machine\'s cycle in four steps, each lit in turn: fill, wash, rinse and spin.',
+    svg: parts.join('\n'),
+  } }],
+};
+]]></metadata>
+<style class="ss-base">svg>text,.ss-drift text,.ss-fig{font-family:Arial,Helvetica,"Liberation Sans",sans-serif;font-size:13px;fill:#1f2328;font-variant-numeric:tabular-nums}svg svg{overflow:visible}svg.ss-fig{overflow:hidden}.ss-bg{fill:#fff}.ss-head{fill:#f0f2f5}.ss-line{stroke:#d5d9de;stroke-width:1;fill:none}.ss-hd{fill:#6e7781;font-size:11px;text-anchor:middle}.ss-bd{stroke:#1f2328;stroke-width:1}.ss-hv{stroke-width:2}svg.ss-sheet{overflow:hidden}.ss-ct{font-size:11px;fill:#666}.ss-cti{font-size:14px;font-weight:bold}.ss-cg{fill:none;stroke:#e7e7e7}.ss-ca{fill:none;stroke:#c2c2c2}.ss-s1{fill:#257de0;stroke:#257de0}.ss-s2{fill:#f47230;stroke:#f47230}.ss-s3{fill:#00b894;stroke:#00b894}.ss-s4{fill:#f2a600;stroke:#f2a600}.ss-s5{fill:#ee7fac;stroke:#ee7fac}.ss-s6{fill:#008a17;stroke:#008a17}.ss-s7{fill:#6a4ce2;stroke:#6a4ce2}.ss-s8{fill:#ec4647;stroke:#ec4647}.ss-bar{stroke:none}.ss-ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.ss-mk{stroke:#fff;stroke-width:4;paint-order:stroke}</style>
+<style class="ss-user">
+.box{fill:#f6f8fa;stroke:#d5d9de}.lit{fill:#ddebf7;stroke:#257de0}.arrow{fill:none;stroke:#8c959f;stroke-width:1.5}.tip{fill:#8c959f}.drum{fill:#fff;stroke:#57606a;stroke-width:2}.spoke{stroke:#57606a;stroke-width:2}.loop-btn:hover circle{fill:#e2e2e2}.loop-hit:hover{fill-opacity:.06}
+</style>
+<view id="Cycle" viewBox="31 21 560 210"/>
+<svg class="ss-sheet" data-name="Cycle" data-figure="560x210" width="591" height="231">
+<rect class="ss-bg" x="31" y="21" width="560" height="210"/>
+<svg class="ss-fig" x="31" y="21" width="560" height="210">
+<desc>A washing machine's cycle in four steps, each lit in turn: fill, wash, rinse and spin.</desc>
+<g>
+<defs>
+<marker id="Cycle_head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M0 0L8 4L0 8z" class="tip"/>
+</marker>
+</defs>
+<rect x="20" y="20" width="110" height="44" rx="6" class="box"/>
+<g opacity="1">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="1;1;0;0" keyTimes="0.0000;0.2125;0.2500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0.0000;0.7500;0.7500;0.9625;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.5000;0.5000;0.7125;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2500;0.4625;0.5000;1.0000"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold0.begin" end="Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_hold0.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<rect x="20" y="20" width="110" height="44" rx="6" class="lit"/>
+</g>
+<text x="75" y="47" text-anchor="middle" font-weight="bold">Fill</text>
+<path d="M133 42h22" class="arrow" marker-end="url(#Cycle_head)"/>
+<g opacity="1">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="1;1;0;0" keyTimes="0.0000;0.2125;0.2500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0.0000;0.7500;0.7500;0.9625;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.5000;0.5000;0.7125;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2500;0.4625;0.5000;1.0000"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold0.begin" end="Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_hold0.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<text x="280" y="98" text-anchor="middle">Water runs into the drum.</text>
+</g>
+<rect x="160" y="20" width="110" height="44" rx="6" class="box"/>
+<g opacity="0">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2875;0.4625;0.5000;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;1;1;0;0;0;0" keyTimes="0.0000;0.0375;0.2125;0.2500;0.7500;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;0;0;0;1;1;0" keyTimes="0.0000;0.5000;0.5000;0.7500;0.7875;0.9625;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;0;0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2500;0.5000;0.5375;0.7125;0.7500;1.0000"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold0.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_hold1.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold1.begin" end="Cycle_hold0.begin; Cycle_hold2.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<rect x="160" y="20" width="110" height="44" rx="6" class="lit"/>
+</g>
+<text x="215" y="47" text-anchor="middle" font-weight="bold">Wash</text>
+<path d="M273 42h22" class="arrow" marker-end="url(#Cycle_head)"/>
+<g opacity="0">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2875;0.4625;0.5000;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;1;1;0;0;0;0" keyTimes="0.0000;0.0375;0.2125;0.2500;0.7500;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;0;0;0;1;1;0" keyTimes="0.0000;0.5000;0.5000;0.7500;0.7875;0.9625;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;0;0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2500;0.5000;0.5375;0.7125;0.7500;1.0000"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold0.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_hold1.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold1.begin" end="Cycle_hold0.begin; Cycle_hold2.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<text x="280" y="98" text-anchor="middle">The drum turns one way, then the other.</text>
+</g>
+<rect x="300" y="20" width="110" height="44" rx="6" class="box"/>
+<g opacity="0">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.5000;0.5375;0.7125;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0;0;0" keyTimes="0.0000;0.2500;0.2875;0.4625;0.5000;0.7500;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;1;1;0;0;0;0" keyTimes="0.0000;0.0375;0.2125;0.2500;0.5000;0.5000;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;0;0;0;1;1;0" keyTimes="0.0000;0.2500;0.2500;0.7500;0.7875;0.9625;1.0000"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold3.begin" end="Cycle_hold2.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold2.begin" end="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<rect x="300" y="20" width="110" height="44" rx="6" class="lit"/>
+</g>
+<text x="355" y="47" text-anchor="middle" font-weight="bold">Rinse</text>
+<path d="M413 42h22" class="arrow" marker-end="url(#Cycle_head)"/>
+<g opacity="0">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.5000;0.5375;0.7125;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0;0;0" keyTimes="0.0000;0.2500;0.2875;0.4625;0.5000;0.7500;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;1;1;0;0;0;0" keyTimes="0.0000;0.0375;0.2125;0.2500;0.5000;0.5000;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;0;0;0;1;1;0" keyTimes="0.0000;0.2500;0.2500;0.7500;0.7875;0.9625;1.0000"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold3.begin" end="Cycle_hold2.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold2.begin" end="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<text x="280" y="98" text-anchor="middle">Clean water takes the soap away.</text>
+</g>
+<rect x="440" y="20" width="110" height="44" rx="6" class="box"/>
+<g opacity="0">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1" keyTimes="0.0000;0.7500;0.7875;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.5000;0.5375;0.7500;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2875;0.5000;0.5000;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0.0000;0.0375;0.2500;0.2500;1.0000"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin" end="Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold3.begin" end="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<rect x="440" y="20" width="110" height="44" rx="6" class="lit"/>
+</g>
+<text x="495" y="47" text-anchor="middle" font-weight="bold">Spin</text>
+<g opacity="0">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1" keyTimes="0.0000;0.7500;0.7875;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.5000;0.5375;0.7500;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2875;0.5000;0.5000;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0.0000;0.0375;0.2500;0.2500;1.0000"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin" end="Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold3.begin" end="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<text x="280" y="98" text-anchor="middle">The drum spins fast to throw the water out.</text>
+</g>
+<g transform="translate(526 98)">
+<circle r="14" class="drum"/>
+<path d="M-10 0H10M0 -10V10" class="spoke"/>
+<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="2s" repeatCount="indefinite" additive="sum"/>
+</g>
+<text x="85" y="150" font-size="12" fill="#8c959f" text-anchor="middle">Fill</text>
+<g opacity="1">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="1;1;0;0" keyTimes="0.0000;0.2125;0.2500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0.0000;0.7500;0.7500;0.9625;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.5000;0.5000;0.7125;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2500;0.4625;0.5000;1.0000"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold0.begin" end="Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_hold0.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<rect x="22" y="135" width="126" height="21" fill="#fff"/>
+<text x="85" y="150" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="bold">Fill</text>
+<rect x="26" y="159" width="118" height="4" rx="2" fill="#257de0"/>
+</g>
+<text x="215" y="150" font-size="12" fill="#8c959f" text-anchor="middle">Wash</text>
+<g opacity="0">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2875;0.4625;0.5000;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;1;1;0;0;0;0" keyTimes="0.0000;0.0375;0.2125;0.2500;0.7500;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;0;0;0;1;1;0" keyTimes="0.0000;0.5000;0.5000;0.7500;0.7875;0.9625;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;0;0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2500;0.5000;0.5375;0.7125;0.7500;1.0000"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold0.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_hold1.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold1.begin" end="Cycle_hold0.begin; Cycle_hold2.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<rect x="152" y="135" width="126" height="21" fill="#fff"/>
+<text x="215" y="150" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="bold">Wash</text>
+<rect x="156" y="159" width="118" height="4" rx="2" fill="#257de0"/>
+</g>
+<text x="345" y="150" font-size="12" fill="#8c959f" text-anchor="middle">Rinse</text>
+<g opacity="0">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.5000;0.5375;0.7125;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0;0;0" keyTimes="0.0000;0.2500;0.2875;0.4625;0.5000;0.7500;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;1;1;0;0;0;0" keyTimes="0.0000;0.0375;0.2125;0.2500;0.5000;0.5000;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;0;0;0;1;1;0" keyTimes="0.0000;0.2500;0.2500;0.7500;0.7875;0.9625;1.0000"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold3.begin" end="Cycle_hold2.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold2.begin" end="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<rect x="282" y="135" width="126" height="21" fill="#fff"/>
+<text x="345" y="150" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="bold">Rinse</text>
+<rect x="286" y="159" width="118" height="4" rx="2" fill="#257de0"/>
+</g>
+<text x="475" y="150" font-size="12" fill="#8c959f" text-anchor="middle">Spin</text>
+<g opacity="0">
+<animate attributeName="opacity" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1" keyTimes="0.0000;0.7500;0.7875;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.5000;0.5375;0.7500;0.7500;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0.0000;0.2500;0.2875;0.5000;0.5000;1.0000"/>
+<animate attributeName="opacity" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0.0000;0.0375;0.2500;0.2500;1.0000"/>
+<set attributeName="opacity" to="0" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin" end="Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="opacity" to="1" begin="Cycle_hold3.begin" end="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<rect x="412" y="135" width="126" height="21" fill="#fff"/>
+<text x="475" y="150" font-size="12" fill="#1f2328" text-anchor="middle" font-weight="bold">Spin</text>
+<rect x="416" y="159" width="118" height="4" rx="2" fill="#257de0"/>
+</g>
+<a href="#Cycle_hold0">
+<rect class="loop-hit" x="22" y="133.2" width="126" height="33.6" rx="4" fill="#000" fill-opacity="0"/>
+</a>
+<a href="#Cycle_hold1">
+<rect class="loop-hit" x="152" y="133.2" width="126" height="33.6" rx="4" fill="#000" fill-opacity="0"/>
+</a>
+<a href="#Cycle_hold2">
+<rect class="loop-hit" x="282" y="133.2" width="126" height="33.6" rx="4" fill="#000" fill-opacity="0"/>
+</a>
+<a href="#Cycle_hold3">
+<rect class="loop-hit" x="412" y="133.2" width="126" height="33.6" rx="4" fill="#000" fill-opacity="0"/>
+</a>
+<rect width="0" height="0">
+<set id="Cycle_hold0" attributeName="x" to="0" dur="0.01s" begin="indefinite"/>
+<set id="Cycle_hold1" attributeName="x" to="0" dur="0.01s" begin="indefinite"/>
+<set id="Cycle_hold2" attributeName="x" to="0" dur="0.01s" begin="indefinite"/>
+<set id="Cycle_hold3" attributeName="x" to="0" dur="0.01s" begin="indefinite"/>
+<set id="Cycle_play0" attributeName="x" to="0" dur="0.01s" begin="indefinite"/>
+<set id="Cycle_play1" attributeName="x" to="0" dur="0.01s" begin="indefinite"/>
+<set id="Cycle_play2" attributeName="x" to="0" dur="0.01s" begin="indefinite"/>
+<set id="Cycle_play3" attributeName="x" to="0" dur="0.01s" begin="indefinite"/>
+</rect>
+<rect x="60" y="184.5" width="480" height="3" rx="1.5" fill="#eee"/>
+<rect x="60" y="184.5" width="0" height="3" rx="1.5" fill="#bbb">
+<animate attributeName="width" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" values="0;480" keyTimes="0.0000;1.0000"/>
+<animate attributeName="width" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" values="120;480;0;120" keyTimes="0.0000;0.7500;0.7500;1.0000"/>
+<animate attributeName="width" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" values="240;480;0;240" keyTimes="0.0000;0.5000;0.5000;1.0000"/>
+<animate attributeName="width" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" values="360;480;0;360" keyTimes="0.0000;0.2500;0.2500;1.0000"/>
+<set attributeName="width" to="0" begin="Cycle_hold0.begin" end="Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="width" to="120" begin="Cycle_hold1.begin" end="Cycle_hold0.begin; Cycle_hold2.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="width" to="240" begin="Cycle_hold2.begin" end="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="width" to="360" begin="Cycle_hold3.begin" end="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+</rect>
+<a href="#Cycle_hold0">
+<g class="loop-btn" visibility="hidden">
+<circle cx="34" cy="186" r="13" fill="#f2f2f2" stroke="#c8c8c8"/>
+<path d="M29 180h3.5v12h-3.5zM35.5 180h3.5v12h-3.5z" fill="#555555"/>
+<animate attributeName="visibility" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="visible;hidden" keyTimes="0.0000;0.2500"/>
+<animate attributeName="visibility" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;visible;visible" keyTimes="0.0000;0.7500;1.0000"/>
+<animate attributeName="visibility" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;visible;hidden;hidden" keyTimes="0.0000;0.5000;0.7500;1.0000"/>
+<animate attributeName="visibility" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;visible;hidden;hidden" keyTimes="0.0000;0.2500;0.5000;1.0000"/>
+<set attributeName="visibility" to="hidden" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+</g>
+</a>
+<a href="#Cycle_hold1">
+<g class="loop-btn" visibility="hidden">
+<circle cx="34" cy="186" r="13" fill="#f2f2f2" stroke="#c8c8c8"/>
+<path d="M29 180h3.5v12h-3.5zM35.5 180h3.5v12h-3.5z" fill="#555555"/>
+<animate attributeName="visibility" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;visible;hidden" keyTimes="0.0000;0.2500;0.5000"/>
+<animate attributeName="visibility" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="visible;hidden;hidden;hidden" keyTimes="0.0000;0.2500;0.7500;1.0000"/>
+<animate attributeName="visibility" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;hidden;visible;visible" keyTimes="0.0000;0.5000;0.7500;1.0000"/>
+<animate attributeName="visibility" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;hidden;visible;hidden;hidden" keyTimes="0.0000;0.2500;0.5000;0.7500;1.0000"/>
+<set attributeName="visibility" to="hidden" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+</g>
+</a>
+<a href="#Cycle_hold2">
+<g class="loop-btn" visibility="hidden">
+<circle cx="34" cy="186" r="13" fill="#f2f2f2" stroke="#c8c8c8"/>
+<path d="M29 180h3.5v12h-3.5zM35.5 180h3.5v12h-3.5z" fill="#555555"/>
+<animate attributeName="visibility" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;visible;hidden" keyTimes="0.0000;0.5000;0.7500"/>
+<animate attributeName="visibility" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;visible;hidden;hidden;hidden" keyTimes="0.0000;0.2500;0.5000;0.7500;1.0000"/>
+<animate attributeName="visibility" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="visible;hidden;hidden;hidden" keyTimes="0.0000;0.2500;0.5000;1.0000"/>
+<animate attributeName="visibility" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;hidden;visible;visible" keyTimes="0.0000;0.2500;0.7500;1.0000"/>
+<set attributeName="visibility" to="hidden" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+</g>
+</a>
+<a href="#Cycle_hold3">
+<g class="loop-btn" visibility="hidden">
+<circle cx="34" cy="186" r="13" fill="#f2f2f2" stroke="#c8c8c8"/>
+<path d="M29 180h3.5v12h-3.5zM35.5 180h3.5v12h-3.5z" fill="#555555"/>
+<animate attributeName="visibility" begin="0s; Cycle_play0.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;visible" keyTimes="0.0000;0.7500"/>
+<animate attributeName="visibility" begin="Cycle_play1.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;visible;hidden;hidden" keyTimes="0.0000;0.5000;0.7500;1.0000"/>
+<animate attributeName="visibility" begin="Cycle_play2.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="hidden;visible;hidden;hidden" keyTimes="0.0000;0.2500;0.5000;1.0000"/>
+<animate attributeName="visibility" begin="Cycle_play3.begin" dur="12s" repeatCount="indefinite" calcMode="discrete" values="visible;hidden;hidden" keyTimes="0.0000;0.2500;1.0000"/>
+<set attributeName="visibility" to="hidden" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+</g>
+</a>
+<a href="#Cycle_play0">
+<g class="loop-btn" visibility="hidden">
+<circle cx="34" cy="186" r="13" fill="#f2f2f2" stroke="#c8c8c8"/>
+<path d="M30.5 179L41 186L30.5 193z" fill="#555555"/>
+<set attributeName="visibility" to="visible" begin="Cycle_hold0.begin" end="Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="visibility" to="hidden" begin="Cycle_hold1.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_hold0.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+</g>
+</a>
+<a href="#Cycle_play1">
+<g class="loop-btn" visibility="hidden">
+<circle cx="34" cy="186" r="13" fill="#f2f2f2" stroke="#c8c8c8"/>
+<path d="M30.5 179L41 186L30.5 193z" fill="#555555"/>
+<set attributeName="visibility" to="hidden" begin="Cycle_hold0.begin; Cycle_hold2.begin; Cycle_hold3.begin" end="Cycle_hold1.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="visibility" to="visible" begin="Cycle_hold1.begin" end="Cycle_hold0.begin; Cycle_hold2.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+</g>
+</a>
+<a href="#Cycle_play2">
+<g class="loop-btn" visibility="hidden">
+<circle cx="34" cy="186" r="13" fill="#f2f2f2" stroke="#c8c8c8"/>
+<path d="M30.5 179L41 186L30.5 193z" fill="#555555"/>
+<set attributeName="visibility" to="hidden" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold3.begin" end="Cycle_hold2.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="visibility" to="visible" begin="Cycle_hold2.begin" end="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+</g>
+</a>
+<a href="#Cycle_play3">
+<g class="loop-btn" visibility="hidden">
+<circle cx="34" cy="186" r="13" fill="#f2f2f2" stroke="#c8c8c8"/>
+<path d="M30.5 179L41 186L30.5 193z" fill="#555555"/>
+<set attributeName="visibility" to="hidden" begin="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin" end="Cycle_hold3.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+<set attributeName="visibility" to="visible" begin="Cycle_hold3.begin" end="Cycle_hold0.begin; Cycle_hold1.begin; Cycle_hold2.begin; Cycle_play0.begin; Cycle_play1.begin; Cycle_play2.begin; Cycle_play3.begin; indefinite"/>
+</g>
+</a>
+</g>
+</svg>
+</svg>
+</svg>

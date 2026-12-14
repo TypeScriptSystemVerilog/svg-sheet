@@ -1,6 +1,6 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.16"` and `data-rows`, the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.17"` and `data-rows`, the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a
 page size, `data-page`, when one is set ([Pages](#pages)). A file can also hold several sheets
 ([Several sheets](#several-sheets)). The file has three parts, in this order, after the title and
@@ -334,6 +334,59 @@ legend right
   page holds, and a chart block with no page adds a chart sheet after the others. The drawing is
   always written again from the settings and the data.
 
+## Figures
+
+A figure is a sheet that the builder draws ([figures](figures.md)). These are the lines of the wash
+cycle example's figure, shortened:
+
+```xml
+<view id="Cycle" viewBox="31 21 560 210"/>
+<svg class="ss-sheet" data-name="Cycle" data-figure="560x210" width="591" height="231">
+<rect class="ss-bg" x="31" y="21" width="560" height="210"/>
+<svg class="ss-fig" x="31" y="21" width="560" height="210">
+<desc>A washing machine's cycle in four steps, each lit in turn: fill, wash, rinse and spin.</desc>
+<g>
+<defs>
+<marker id="Cycle_head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M0 0L8 4L0 8z" class="tip"/>
+</marker>
+</defs>
+<rect x="20" y="20" width="110" height="44" rx="6" class="box"/>
+…
+<text x="75" y="47" text-anchor="middle" font-weight="bold">Fill</text>
+<path d="M133 42h22" class="arrow" marker-end="url(#Cycle_head)"/>
+…
+</g>
+</svg>
+</svg>
+```
+
+- **A figure's page** is an `<svg class="ss-sheet">` with `data-figure`, its width and height, in
+  place of `data-rows`, and a view, as any sheet's page is. It holds a white background of the
+  figure's size, then the figure's frame, `<svg class="ss-fig">`, at the page's top left. The frame
+  cuts off whatever lies outside it, and holds the figure's alt text as its `<desc>`, then a `<g>`
+  with no attributes that holds the drawing.
+- **A figure has no table, no inputs block and no other block.** The reader takes a sheet as a
+  figure by its `data-figure`, and its drawing is its only record.
+- **The drawing is written in one form,** whatever form the builder gave it: each element on a line
+  of its own, with its attributes in the builder's order; a `<text>`, `<title>` or `<desc>` and
+  everything in it on one line; any other element that holds elements on an opening line, a line
+  for each, and a closing line. Comments, whitespace between elements outside text and CDATA markup
+  are dropped, `xlink:href` is written `href`, and the numbers that place and size shapes have at
+  most 2 decimals ([in the file](figures.md#in-the-file)).
+- **What a drawing may hold** is a list of elements and attributes, with links only to the same
+  figure's elements and ids that start with the figure's name and `_`, as `Cycle_head`
+  ([what a figure may hold](figures.md#what-a-figure-may-hold)). The engine checks the drawing as it
+  reads the file, and leaves out one that breaks a rule, so `check` fails it.
+- **The base style** gives the frame, `.ss-fig`, the font, size and colour that a cell's text has.
+  Its rule for text, `svg>text`, matches the text the engine writes, which is always a child of an
+  `<svg>`, and never a figure's, which is inside the `<g>`, so that a figure's own attributes, such
+  as `fill="#c00"`, win. The rule has only type selectors, so a cell's class still beats it, as it
+  beat 0.16's `text`.
+- **A file whose sheets are all figures has no engine line.** Its root's `data-sheet` names the
+  release, 0.17 or later, that the command line runs ([files of figures
+  only](figures.md#files-of-figures-only)).
+
 ## Builders
 
 A file may hold a builder, the script that makes some of its sheets ([builders](builders.md)). These
@@ -359,6 +412,14 @@ const shelves = {
 - **Each page of a diverged sheet** ends with a `<g class="ss-drift">`, a white label with a red
   border and the words "Out of sync with its builder", at the page's top right corner. It is drawn
   after the cells, so it moves nothing, and the engine doesn't read it back.
+- **`data-uses-diverged`** on a page's `<svg class="ss-sheet">` names, in the order of the tabs, the
+  diverged sheets whose changed cells its values use, and each of its pages ends with the same
+  label, saying "Uses data out of sync with its builder"
+  ([out of sync through data](figures.md#out-of-sync-through-data)). A diverged sheet's pages carry
+  only their own notice. The engine works both out each time it writes the file.
+- **The data block,** `<metadata class="ss-data">`, holds JSON as text in CDATA, after the builder.
+  The builder reads it as `lib.data`. The engine keeps it as it was written, once it has checked
+  that it parses ([data from outside the file](figures.md#data-from-outside-the-file)).
 
 ## Diffs
 
@@ -385,6 +446,10 @@ A diff then reads like this:
 | A row grows or shrinks above a page break | Also the rows that the breaks after it move, which a row at each break grows or shrinks for. |
 | A built sheet is edited by hand | Its lines as for any edit, its first line, whose `data-built` becomes `diverged`, and a notice line for each of its pages. |
 | The builder changes and `build` runs | The builder's lines, and the lines of each sheet whose content changes. |
+| A figure's drawing changes | The lines of the elements that change, and its first line and view if its size changes. |
+| A value that a figure drawn from sheets uses changes | Also the lines of the figure that its drawing changes. |
+| A built sheet is edited by hand in a cell that other values use | Also the first line of each page whose values use it, which gains `data-uses-diverged`, and a notice line for each of its pages. |
+| `build --data` gives new data | The data block's lines that change, and the lines of the sheets and figures drawn from them. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
 ## The engine, the canonical form and older versions
@@ -399,15 +464,24 @@ the sha256 of its code. The code starts with the engine's licence notice:
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
 disclaimer of warranty too. The notice covers the engine only: the sheet's own content is its
 author's. The sha256 covers the notice, so `check` fails a sheet whose notice was changed or
-removed.
+removed. A file of figures only carries no engine, and so no notice: everything in it is its
+author's.
 
-**Canonical form.** The engine writes the whole file from what it read: the title, the
-description, the user styles, the image view settings, the page, the sheets and their names, the
-column widths, the pages of each sheet, the inputs and the cells, and the builder. It writes the table from the values. Anything else is dropped. The reader is lenient. A tool can add a line such as
-`D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
-`recalc` makes the cell and puts the file in canonical form.
+**Canonical form.** The engine writes the whole file from what it read: the title, the description,
+the user styles, the image view settings, the page, the sheets and their names, the column widths,
+the pages of each sheet, the inputs and the cells, the figures' drawings, the builder and the data
+block. It writes the table from the values. Anything else is dropped. The reader is lenient. A tool
+can add a line such as `D7 =B7 * C7` to the inputs block, with or without the space, or change a
+column's `width`, and `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.16 lets a builder leave the page to fit
+**Older versions.** Version 0.17 adds figures, files of figures only with no engine line, the data
+block and `data-uses-diverged` ([figures](figures.md)), and changes the base style's rule for text
+from `text` to `svg>text`, to leave out a figure's text, so `upgrade` changes a 0.16 sheet's root
+line, base style line and engine line. In a file with a diverged sheet, it also adds
+`data-uses-diverged` and its notices to each page that uses the sheet's changed cells. A 0.16 engine
+reads a figure as an empty sheet, drops its drawing, the data block and `data-uses-diverged` when it
+rewrites a file, and refuses a builder that returns a figure.
+Version 0.16 lets a builder leave the page to fit
 ([builder tables](builder-tables.md#pages-that-fit)), and changes nothing else in a file, so
 `upgrade` changes a 0.15 sheet's root line and engine line. Version 0.15 leaves a column's grid line out of the rows whose text runs over
 it, and adds what builders need for tables ([builder tables](builder-tables.md)). It keeps 0.14's

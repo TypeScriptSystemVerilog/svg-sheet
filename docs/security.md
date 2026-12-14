@@ -28,6 +28,21 @@ formulas, in a browser when the file is opened and in headless Chrome on the com
 same 3 s limit, and it can do nothing that a formula can't. `sheet.mjs` never runs it in Node: it
 only parses it, with acorn when that is installed, to point at a syntax error's line.
 
+**A figure's drawing** ([figures](figures.md)) is markup that the builder writes, or that a `draw`
+function writes from a sheet's values, so it is checked before it reaches the file or the page. The
+engine parses it as XML in an inert document, with `DOMParser`, and accepts only a list of drawing
+elements and attributes: no script, `foreignObject`, `image`, `style` element or event attribute; no
+link, `href` or `url(…)`, to anything outside the figure; no style that could load a file; and no
+animation of a link, a style or a handler. It refuses anything else, naming the figure and what
+broke the rule, and writes what it checked, element by element, so the file holds exactly that. It
+checks a drawing it reads from a file the same way, and leaves out one that breaks a rule, so the
+editor never draws it and `check` fails it.
+
+**A file of figures only** carries no engine ([files of figures
+only](figures.md#files-of-figures-only)). Opened in a browser, it is a picture, and runs no script.
+Its builder still runs only in the command line's sandbox, which runs the pinned release that the
+file's root names.
+
 **What opening a sheet can do.** Opening a sheet runs its script. From `file://`, Chrome and
 Firefox give the page an opaque origin, so it can't read other files. A tampered engine could still:
 

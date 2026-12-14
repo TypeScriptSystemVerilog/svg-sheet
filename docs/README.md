@@ -16,6 +16,7 @@ detail:
 | [Column heads](column-heads.md) | Marking a table's row of column heads, which a later page's alt text reads out again. |
 | [Builders](builders.md) | A script inside the file that makes some of its sheets, and how the engine keeps track of whether they still match it. |
 | [Builder tables](builder-tables.md) | Text widths, columns that fit their values, the grid under spilled text, and `lib.table`, which makes a table row by row. |
+| [Figures](figures.md) | Figures that the builder draws, each a sheet: what a drawing may hold, figures drawn from sheets, files of figures only, the data block, animated figures, and the status that follows a sheet's data to every page that uses it. |
 | [What was verified](verification.md) | What the tests check, in which browsers, and what isn't verified. |
 | [Open items](open-items.md) | What is missing or could be better. |
 
@@ -26,7 +27,7 @@ detail:
 | `engine.js` | The engine's source: the parser, the sandboxed evaluator, the canonical writer and the editing layer with its menu. |
 | `build.mjs` | The build step. It minifies `engine.js` to one line in `releases/<version>.min.js`, keeping the licence notice, and pins its sha256 in `releases.json`. Given sheets, it also puts the new engine into them. |
 | `releases.json`, `releases/` | The pinned engine releases. `check` accepts only these. |
-| `sheet.mjs` | The command line: `recalc`, `check`, `new`, `upgrade`, `show` and `csv` ([commands](../README.md#commands)). |
+| `sheet.mjs` | The command line: `recalc`, `check`, `new`, `build`, `upgrade`, `show`, `csv` and `embeds` ([commands](../README.md#commands)). |
 | `chrome.mjs` | A small driver for headless Chrome over the DevTools protocol, with no dependencies. The command line and the tests use it. |
 | `firefox.mjs` | A small driver for headless Firefox over WebDriver BiDi, with no dependencies. The tests use it. |
 | `test.mjs` | The tests ([verification](verification.md)). They use Chrome, and Firefox, librsvg and Playwright's WebKit where they are installed. |
@@ -43,4 +44,5 @@ installed. Nothing needs `npm install`. The two development dependencies are opt
 **Changing the engine.** `build.mjs` refuses to pin a version that is already pinned to other
 bytes. Raise `VERSION` in `engine.js` for every engine change once a version has been published.
 `--repin` overwrites a pin, and is only for a version nobody else has yet. Every sheet then needs
-`upgrade`, which changes one line in each.
+`upgrade`, which changes its engine line, and its root line and base style line when the new
+version changes them. A file of figures only has no engine line: `upgrade` changes its root line.

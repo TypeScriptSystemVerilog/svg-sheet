@@ -17,9 +17,12 @@ const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
   new <name.sheet.svg> [--title T] [--cols N] [--rows N]
                                make an empty sheet with the latest engine, 10 columns and 20 rows
                                unless told otherwise
-  new <name.sheet.svg> --builder <script.js> [--title T]
-                               make a file from a builder, which it reads once and keeps in the file
-  build <name.sheet.svg>...    run each file's builder and rebuild the sheets it makes
+  new <name.sheet.svg> --builder <script.js> [--data <data.json>] [--title T]
+                               make a file from a builder, which it reads once and keeps in the file,
+                               with the JSON its builder reads as lib.data
+  build <name.sheet.svg>... [--data <data.json>]
+                               run each file's builder and rebuild the sheets and figures it makes;
+                               with --data, keep that JSON in the file first
   upgrade <name.sheet.svg>...  replace the engine with the latest release, then recalc; in a
                                file with a builder, rebuild the sheets that were in sync
   show <name.sheet.svg> [--inputs] [--sheet NAME]
@@ -35,7 +38,9 @@ const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
 show and csv print the first sheet of a document with several, or the one --sheet names.
 
 recalc and check refuse a sheet whose engine is not a pinned release: run upgrade, after reading
-its formulas. check fails a file whose built sheets differ from what its builder makes.
+its formulas. check fails a file whose built sheets differ from what its builder makes, and a page
+that uses their changed cells. A file of figures only has no engine line: its root names the
+release, 0.17 or later, that these commands run.
 Exit status: 0 good, 1 check failed, 2 usage or setup error.`;
 
 const ENGINE_LINE = /^<script data-engine="([^"]*)" data-sha256="([0-9a-f]{64})"><!\[CDATA\[(.*)\]\]><\/script>$/;
@@ -67,17 +72,29 @@ function release(version) {
 // stays in, and the comparison with the canonical form catches what the scans miss. A document with
 // several sheets has a table and an inputs block for each, marked with the sheet's data-name.
 function withoutBlocks(text) {
-  const block = /\n<metadata class="ss-(table|inputs|chart|builder)"(?: data-name="[A-Za-z][A-Za-z0-9_-]*")?><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>(?=\n)/g;
+  const block = /\n<metadata class="ss-(table|inputs|chart|builder|data)"(?: data-name="[A-Za-z][A-Za-z0-9_-]*")?><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>(?=\n)/g;
   return text.replace(block, (m, kind, body) => body.split(']]]]><![CDATA[>').join('').includes(']]>') ? m : '');
 }
 
-// The sheet's engine line, and what is wrong with it.
+const older = (a, b) => { const x = vnum(a), y = vnum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0); return false; };
+// Whether every sheet of the file is a figure, which needs no engine.
+const figuresOnly = text => { const sheets = [...withoutBlocks(text).matchAll(/^<svg class="ss-sheet" data-name="[^"]*"([^>]*)>$/gm)]; return sheets.length > 0 && sheets.every(x => / data-figure="/.test(x[1])); };
+
+// The sheet's engine line, and what is wrong with it. A file of figures only has none: its root's
+// data-sheet names the release that runs it, 0.17 or later, whose line this gives, with none: true.
 export function engineOf(text) {
   const problems = [];
   const lines = text.split('\n').filter(l => l.startsWith('<script'));
   const m = lines.length === 1 ? ENGINE_LINE.exec(lines[0]) : null;
   const others = (withoutBlocks(text).replace(m ? m[0] : '\0', '').match(/<script\b/gi) ?? []).length;
   if (others) problems.push(`it has ${others} script element${others > 1 ? 's' : ''} besides the engine line`);
+  if (!lines.length && figuresOnly(text)) {
+    const version = /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" data-sheet="(svg-sheet\/[0-9.]+)"/m.exec(text)?.[1];
+    if (!version) return { problems: [...problems, 'it has no engine line, and its root names no version'] };
+    if (!pins()[version]) return { problems: [...problems, `${version} is not a pinned release`] };
+    if (older(version, 'svg-sheet/0.17')) return { problems: [...problems, `it has no engine line, which ${version} needs; a file of figures only names 0.17 or later`] };
+    return { line: release(version).line, version, problems, none: true };
+  }
   if (!m) return { problems: [...problems, 'it has no engine line'] };
   const [line, version, attr, code] = m;
   if (sha256(code) !== attr) problems.push(`its engine's sha256 is not the one its data-sha256 states`);
@@ -171,7 +188,7 @@ export async function recalc(files) {
       if (syntax) throw new Error(`${f}:${syntax.line}: ${syntax.message}`);
       const r = await e.recalc(text, eng.version, eng.line).catch(x => { throw named(f, x); });
       if (r.text !== text) fs.writeFileSync(f, r.text);
-      console.log(`${f}: ${r.text === text ? 'unchanged' : 'rewritten'}${errorsLine(r.errors)}${warningsLine([...(r.drift ?? []), ...(r.warnings ?? [])])}`);
+      console.log(`${f}: ${r.text === text ? 'unchanged' : 'rewritten'}${errorsLine(r.errors)}${warningsLine([...(r.drift ?? []), ...(r.uses ?? []), ...(r.warnings ?? [])])}`);
     }
   });
 }
@@ -191,6 +208,9 @@ export async function check(files) {
           errors = r.errors;
           warnings = r.warnings;
           for (const d of r.drift ?? []) problems.push(`${d}; change the builder to make what the sheet holds, or run build`);
+          problems.push(...(r.uses ?? []));
+          for (const name of r.stale ?? []) problems.push(`figure ${name} isn't what its builder draws; run build`);
+          if (!eng.none && !/\n<script data-engine=/.test(r.text)) problems.push('it carries the engine, which a file of figures only doesn\'t; run recalc');
           const diff = changedLines(text, r.text);
           if (diff.length) problems.push(`its static view is stale or not in canonical form; run recalc:\n${diff.join('\n')}`);
         }
@@ -212,7 +232,8 @@ export async function upgrade(files) {
     lines.splice(end, 0, r.line);
     const next = lines.join('\n');
     if (next !== text) fs.writeFileSync(f, next);
-    console.log(`${f}: ${next !== text ? 'engine replaced by' : 'already has'} the pinned ${latest()}`);
+    // A file of figures only gets the engine just long enough to be rebuilt, which drops it again.
+    console.log(figuresOnly(text) ? `${f}: a file of figures only, rebuilt by the pinned ${latest()}` : `${f}: ${next !== text ? 'engine replaced by' : 'already has'} the pinned ${latest()}`);
   }
   // A file with a builder is rebuilt, but only its sheets that were in sync, so that a change in what
   // the new engine's lib makes doesn't leave them out of sync; a sheet that had diverged stays as it is.
@@ -222,7 +243,15 @@ export async function upgrade(files) {
   if (built.length) await build(built, { inSync: true });
 }
 
+// A JSON file's text, as a data block keeps it: its line ends as \n, without the last.
+function readJson(file) {
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+  try { JSON.parse(text); } catch (x) { throw new Error(`${file} is not JSON: ${x.message}`); }
+  return text;
+}
+
 export async function build(files, opts = {}) {
+  if (opts.data) opts = { ...opts, data: readJson(opts.data) };
   return withEngine(async e => {
     for (const f of files) {
       const text = fs.readFileSync(f, 'utf8'), eng = engineOf(text);
@@ -233,18 +262,20 @@ export async function build(files, opts = {}) {
       if (!r) throw new Error(`${f}: its engine, ${eng.version}, has no builders; run upgrade`);
       if (r.text !== text) fs.writeFileSync(f, r.text);
       const what = [...r.changed, ...r.removed.map(n => 'removed ' + n)];
-      console.log(`${f}: ${what.length ? what.join(', ') : r.text === text ? 'unchanged' : 'rewritten'}${errorsLine(r.errors)}${warningsLine([...r.drift, ...r.warnings])}`);
+      console.log(`${f}: ${what.length ? what.join(', ') : r.text === text ? 'unchanged' : 'rewritten'}${errorsLine(r.errors)}${warningsLine([...r.drift, ...(r.uses ?? []), ...r.warnings])}`);
     }
   });
 }
 
-export async function create(file, { title = '', cols = 10, rows = 20, builder = null } = {}) {
+export async function create(file, { title = '', cols = 10, rows = 20, builder = null, data = null } = {}) {
   if (fs.existsSync(file)) throw new Error(`${file} exists`);
   if (builder) {
-    // A file of only a builder: build then makes its sheets.
+    // A file of only a builder, and its data: build then makes its sheets.
     const r = release(latest()), esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'), code = fs.readFileSync(builder, 'utf8').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+    const cdata = s => s.split(']]>').join(']]]]><![CDATA[>'), json = data ? readJson(data) : null;
     fs.writeFileSync(file, ['<svg xmlns="http://www.w3.org/2000/svg">', title ? `<title>${esc(title)}</title>` : '',
-      '<metadata class="ss-builder"><![CDATA[', code.split(']]>').join(']]]]><![CDATA[>'), ']]></metadata>', r.line, '</svg>', ''].filter(l => l !== '').join('\n'));
+      '<metadata class="ss-builder"><![CDATA[', cdata(code), ']]></metadata>', ...(json === null ? [] : ['<metadata class="ss-data"><![CDATA[', cdata(json), ']]></metadata>']),
+      r.line, '</svg>', ''].filter(l => l !== '').join('\n'));
     return build([file]);
   }
   const r = release(latest()), esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -258,6 +289,7 @@ async function show(file, inputs, sheet) {
   const text = fs.readFileSync(file, 'utf8'), eng = engineOf(text);
   if (eng.problems.length) throw new Error(`${file}: ${eng.problems.join('; ')}`);
   const grid = await withEngine(e => e.table(text, eng.version, inputs, sheet));
+  if (grid.figure) { console.log(`${grid.figure.name}: a figure, ${grid.figure.w} x ${grid.figure.h} px\n${grid.figure.alt}`); return; }
   const cols = grid[0]?.length ?? 0, head = ['', ...Array.from({ length: cols }, (_, c) => c < 26 ? String.fromCharCode(65 + c) : String.fromCharCode(64 + Math.floor(c / 26), 65 + c % 26))];
   // A cell with line breaks takes as many lines as it has, as its row does in the sheet.
   const rows = [head, ...grid.map((r, i) => [String(i + 1), ...r])].map(r => r.map(s => s.split('\n')));
@@ -340,6 +372,14 @@ function pageRows(file, name) {
   return value;
 }
 
+// A figure's alt text, from the <desc> its frame starts with, or null when the sheet isn't a figure.
+function figureAlt(file, name) {
+  if (!name) return null;
+  const text = fs.readFileSync(file, 'utf8'), at = text.indexOf(`\n<svg class="ss-sheet" data-name="${name}" data-figure="`);
+  const m = at < 0 ? null : /\n<svg class="ss-fig"[^>]*>\n<desc>([^<]*)<\/desc>/.exec(text.slice(at));
+  return m ? unAttr(m[1].replace(/&#(\d+);/g, (x, n) => String.fromCharCode(+n))) : at < 0 ? null : '';
+}
+
 // The sheets of a file, in order, as [name, pages]; a file of one sheet drawn at its root is [[null, 1]].
 function sheetsIn(file) {
   const text = fs.readFileSync(file, 'utf8'), head = text.split('\n').filter(l => !l.startsWith('<script')).join('\n');
@@ -371,6 +411,8 @@ export function embeds(docs, write, alt) {
     // each row's values joined by commas and the rows by semicolons. On a page after the first, the
     // column heads come first again (pageRows). Row 1 is left out when it reads the same as the title.
     const altFor = (t, k, title) => {
+      const fig = figureAlt(t.file, t.name);
+      if (fig !== null) return fig;
       const p = pageRows(t.file, t.name), name = title || t.name, h = p.headsFor(k);
       const what = [...(h ? [h] : []), ...p.on(k)].filter(r => r !== 1 || p.rows.get(1).join(', ') !== name).map(r => p.rows.get(r).join(', ')).join('; ');
       return `${name}${t.n > 1 ? `, page ${k} of ${t.n}` : ''}${what ? ': ' + what : ''}`;
@@ -462,12 +504,12 @@ async function main() {
     else files.push(rest[i]);
   }
   if (!files.length || !['recalc', 'check', 'new', 'build', 'upgrade', 'show', 'csv', 'embeds'].includes(cmd)) { console.error(USAGE); process.exit(2); }
-  if (cmd === 'build') await build(files);
+  if (cmd === 'build') await build(files, { data: opts.data });
   if (cmd === 'embeds') process.exitCode = embeds(files, !!opts.write, !!opts.alt) ? 1 : 0;
   if (cmd === 'recalc') await recalc(files);
   if (cmd === 'check') process.exitCode = (await check(files)) ? 1 : 0;
   if (cmd === 'upgrade') await upgrade(files);
-  if (cmd === 'new') await create(files[0], { title: opts.title, cols: +(opts.cols ?? 10), rows: +(opts.rows ?? 20), builder: opts.builder });
+  if (cmd === 'new') await create(files[0], { title: opts.title, cols: +(opts.cols ?? 10), rows: +(opts.rows ?? 20), builder: opts.builder, data: opts.data });
   if (cmd === 'show') await show(files[0], !!opts.inputs, opts.sheet);
   if (cmd === 'csv') await csv(files[0], opts.sheet);
 }

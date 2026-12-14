@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.17" data-page="640x120" width="640" height="120" viewBox="31 21 640 120">
+<title>A rail line</title>
+<desc>The stations and running times are a timetable model's output, which the data block holds as the model wrote it. build --data redraws the figure from the model's next output.</desc>
+<metadata class="ss-builder"><![CDATA[
+// A rail line's stations, each placed by its distance along the line, with the running time between
+// each two. The data block holds them as a timetable model writes them: run build --data with the
+// model's next output to redraw the figure.
+const { line, stations, minutes } = lib.data;
+const W = 640, H = 120, X0 = 40, X1 = W - 40, km = stations[stations.length - 1].km;
+const at = s => X0 + s.km / km * (X1 - X0);
+const total = minutes.reduce((a, b) => a + b, 0);
+const parts = [
+  lib.text(X0 - 30, 18, `${line}: ${km} km in ${total} minutes`, { 'font-weight': 'bold' }),
+  lib.el('path', { d: `M${X0} 62H${X1}`, class: 'track' }),
+];
+stations.forEach((s, i) => {
+  parts.push(lib.el('circle', { cx: at(s), cy: 62, r: 5, class: i === 0 || i === stations.length - 1 ? 'end' : 'stop' }));
+  parts.push(lib.text(at(s), 48, s.name, { 'text-anchor': 'middle' }));
+  parts.push(lib.text(at(s), 84, s.km + ' km', { 'text-anchor': 'middle', class: 'km' }));
+  if (i) parts.push(lib.text((at(stations[i - 1]) + at(s)) / 2, 106, minutes[i - 1] + ' min', { 'text-anchor': 'middle', class: 'time' }));
+});
+return {
+  page: 'fit',
+  styles: '.track{stroke:#57606a;stroke-width:4;stroke-linecap:round}.stop{fill:#fff;stroke:#57606a;stroke-width:2}.end{fill:#57606a}' +
+    '.km{font-size:11px;fill:#6e7781}.time{font-size:11px;fill:#257de0}',
+  sheets: [{ name: 'Line', figure: {
+    width: W, height: H,
+    alt: `The ${line}'s ${stations.length} stations, from ${stations[0].name} to ${stations[stations.length - 1].name}, ${km} km, placed by distance, with the minutes between each two.`,
+    svg: parts.join('\n'),
+  } }],
+};
+]]></metadata>
+<metadata class="ss-data"><![CDATA[
+{
+  "line": "Coast line",
+  "stations": [
+    { "name": "Harbour", "km": 0 },
+    { "name": "Old Town", "km": 2.4 },
+    { "name": "Market", "km": 5.1 },
+    { "name": "University", "km": 9.8 },
+    { "name": "Riverside", "km": 13.0 },
+    { "name": "Airport", "km": 21.6 }
+  ],
+  "minutes": [4, 4, 7, 5, 9]
+}
+]]></metadata>
+<style class="ss-base">svg>text,.ss-drift text,.ss-fig{font-family:Arial,Helvetica,"Liberation Sans",sans-serif;font-size:13px;fill:#1f2328;font-variant-numeric:tabular-nums}svg svg{overflow:visible}svg.ss-fig{overflow:hidden}.ss-bg{fill:#fff}.ss-head{fill:#f0f2f5}.ss-line{stroke:#d5d9de;stroke-width:1;fill:none}.ss-hd{fill:#6e7781;font-size:11px;text-anchor:middle}.ss-bd{stroke:#1f2328;stroke-width:1}.ss-hv{stroke-width:2}svg.ss-sheet{overflow:hidden}.ss-ct{font-size:11px;fill:#666}.ss-cti{font-size:14px;font-weight:bold}.ss-cg{fill:none;stroke:#e7e7e7}.ss-ca{fill:none;stroke:#c2c2c2}.ss-s1{fill:#257de0;stroke:#257de0}.ss-s2{fill:#f47230;stroke:#f47230}.ss-s3{fill:#00b894;stroke:#00b894}.ss-s4{fill:#f2a600;stroke:#f2a600}.ss-s5{fill:#ee7fac;stroke:#ee7fac}.ss-s6{fill:#008a17;stroke:#008a17}.ss-s7{fill:#6a4ce2;stroke:#6a4ce2}.ss-s8{fill:#ec4647;stroke:#ec4647}.ss-bar{stroke:none}.ss-ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.ss-mk{stroke:#fff;stroke-width:4;paint-order:stroke}</style>
+<style class="ss-user">
+.track{stroke:#57606a;stroke-width:4;stroke-linecap:round}.stop{fill:#fff;stroke:#57606a;stroke-width:2}.end{fill:#57606a}.km{font-size:11px;fill:#6e7781}.time{font-size:11px;fill:#257de0}
+</style>
+<view id="Line" viewBox="31 21 640 120"/>
+<svg class="ss-sheet" data-name="Line" data-figure="640x120" width="671" height="141">
+<rect class="ss-bg" x="31" y="21" width="640" height="120"/>
+<svg class="ss-fig" x="31" y="21" width="640" height="120">
+<desc>The Coast line's 6 stations, from Harbour to Airport, 21.6 km, placed by distance, with the minutes between each two.</desc>
+<g>
+<text x="10" y="18" font-weight="bold">Coast line: 21.6 km in 29 minutes</text>
+<path d="M40 62H600" class="track"/>
+<circle cx="40" cy="62" r="5" class="end"/>
+<text x="40" y="48" text-anchor="middle">Harbour</text>
+<text x="40" y="84" text-anchor="middle" class="km">0 km</text>
+<circle cx="102.2" cy="62" r="5" class="stop"/>
+<text x="102.2" y="48" text-anchor="middle">Old Town</text>
+<text x="102.2" y="84" text-anchor="middle" class="km">2.4 km</text>
+<text x="71.1" y="106" text-anchor="middle" class="time">4 min</text>
+<circle cx="172.2" cy="62" r="5" class="stop"/>
+<text x="172.2" y="48" text-anchor="middle">Market</text>
+<text x="172.2" y="84" text-anchor="middle" class="km">5.1 km</text>
+<text x="137.2" y="106" text-anchor="middle" class="time">4 min</text>
+<circle cx="294.1" cy="62" r="5" class="stop"/>
+<text x="294.1" y="48" text-anchor="middle">University</text>
+<text x="294.1" y="84" text-anchor="middle" class="km">9.8 km</text>
+<text x="233.1" y="106" text-anchor="middle" class="time">7 min</text>
+<circle cx="377" cy="62" r="5" class="stop"/>
+<text x="377" y="48" text-anchor="middle">Riverside</text>
+<text x="377" y="84" text-anchor="middle" class="km">13 km</text>
+<text x="335.6" y="106" text-anchor="middle" class="time">5 min</text>
+<circle cx="600" cy="62" r="5" class="end"/>
+<text x="600" y="48" text-anchor="middle">Airport</text>
+<text x="600" y="84" text-anchor="middle" class="km">21.6 km</text>
+<text x="488.5" y="106" text-anchor="middle" class="time">9 min</text>
+</g>
+</svg>
+</svg>
+</svg>
