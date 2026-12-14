@@ -1,7 +1,7 @@
 # Builders
 
-Status: built in engine 0.12; page counts that the engine works out came in 0.13, and `heads` in
-0.14. The example is [pantry-stock.sheet.svg](../examples/pantry-stock.sheet.svg).
+Status: built in engine 0.12; page counts that the engine works out came in 0.13, `heads` in 0.14,
+and the helpers for tables in 0.15 ([builder tables](builder-tables.md)). The example is [pantry-stock.sheet.svg](../examples/pantry-stock.sheet.svg).
 
 ## Goal
 
@@ -34,19 +34,29 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
   its input, as typed, as a string or a number, with any of `cls`, `style`, `fmt`, `align`, `bg`,
   `border`, `keep` and `heads`, the cell attributes of [the file format](file-format.md). `heads` is
   `true` on the cell in column A of a row of [column heads](column-heads.md). A number or a string
-  on its own is a cell's input. A chart sheet gives `chart` in place of cells: its settings, as in its chart block
-  ([chart sheets](chart-sheets.md)). The result may also give `page`, the size of every page.
+  on its own is a cell's input. A cell may also give `spill: true`, which the file doesn't keep: its
+  text runs over the empty cells to its right rather than widen a fitted column. A chart sheet
+  gives `chart` in place of cells: its settings, as in its chart block
+  ([chart sheets](chart-sheets.md)). The result may also give `page`, the size of every page;
+  `styles`, the text of the file's `<style class="ss-user">`; and `grid`, `true` or `false`. Left
+  out, the file keeps its own styles and grid, and they aren't compared.
 - **A sheet's pages** are a number, or `'fit'`, which is what leaving them out means. With `'fit'`
   the sheet gets as many pages as its rows need, as Fit pages to sheet gives them
   ([pages per sheet](pages-per-sheet.md)): the engine works the count out from the sheet's values,
   their line breaks and font sizes, and its keep marks, so that a builder needs no copy of the
   engine's rules for page breaks (engine 0.13). A chart sheet left to fit has one page.
+- **A sheet's widths** are px for each column, as `{ A: 200 }`, or `'fit'` for the whole sheet or
+  for some columns, as `{ A: 'fit', B: 120 }`. A fitted column is as wide as its widest value needs,
+  as Format > Fit column width makes it, once the engine has the values, so a formula cell needs no
+  value from the builder (engine 0.15). A column the builder doesn't name has the default width.
 - **The engine does the rest as always.** It calculates the values and draws the pictures from what
   the builder returned. A builder can make nothing that the editor can't, and the file's tables and
   inputs blocks still read without running anything.
-- **`lib`** holds the engine's version, `lib.version`, and three helpers: `lib.colName(2)` gives
-  `C`, `lib.colIndex('C')` gives 2, and `lib.cellId(4, 2)` gives `C4`. Helpers that many builders
-  need are added there, and versioned with the engine.
+- **`lib`** holds the engine's version, `lib.version`, and helpers: `lib.colName(2)` gives `C`,
+  `lib.colIndex('C')` gives 2, and `lib.cellId(4, 2)` gives `C4`. Since 0.15, `lib.textWidth` and
+  `lib.wrap` measure and break text with the engine's text widths, and `lib.table` makes a table
+  row by row ([builder tables](builder-tables.md)). Helpers that many builders need are added
+  there, and versioned with the engine.
 - **It reads nothing but itself.** It sees no other file, no network, no clock and no random
   numbers, so it makes the same sheets every time it runs. `build` and `check` run it twice and
   refuse a builder whose two results differ.
@@ -113,6 +123,9 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
 - **`sheet.mjs new <file> --builder <script.js>`** makes a file from a builder, which it reads once.
   From then on the builder lives in the file.
 - **`recalc`** writes the status and warns of each diverged sheet.
+- **`upgrade`** runs the builder and rebuilds each sheet that was in sync, so that a change in what
+  the new engine's `lib` makes doesn't leave it out of sync. A sheet that had diverged is left as it
+  is.
 - **`check` fails a file with a diverged sheet,** naming the sheet and its first differing cells,
   and saying to change the builder and run `build`. A diverged file can still be saved and
   committed, but `check` keeps flagging it until the builder and the sheets agree again.
@@ -121,7 +134,8 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
 
 A file carries its own engine. An engine before 0.12 would drop the builder block, the status and
 the notices when it rewrote the file, so a file with a builder should never be given an older
-engine by hand.
+engine by hand. An engine before 0.15 refuses a builder's `styles`, `grid`, `spill` and widths of
+`'fit'`, and has no `lib.table`, `lib.textWidth` or `lib.wrap`.
 
 ## Tests
 

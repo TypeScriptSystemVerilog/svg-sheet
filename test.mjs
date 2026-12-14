@@ -34,6 +34,8 @@ const PANTRY = path.join(HERE, 'examples/pantry-stock.sheet.svg');
 // The example of column heads: Trains, a timetable and then fares on three pages of 8 rows, whose
 // rows of heads are marked; and the document that embeds it, with alt texts that embeds --alt wrote.
 const TRAINS = path.join(HERE, 'examples/weekday-trains.sheet.svg'), HEADS_MD = path.join(HERE, 'docs/column-heads.md');
+// The example of builder tables: a builder whose lib.table makes Kit, over two pages, and Summary.
+const KIT = path.join(HERE, 'examples/camping-kit.sheet.svg');
 const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.sheet.svg')).sort();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -373,13 +375,15 @@ console.log('# command line');
 {
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
   // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
-  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 to 0.13, whose base style 0.14 keeps.
+  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 to 0.14, whose base style 0.15 keeps.
+  // Since 0.15 the grid leaves out the rows whose text runs over a column's line, which the budget's
+  // note does, so its grid path changes too.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12', '0.13']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12', '0.13', '0.14']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
     const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
@@ -391,9 +395,9 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    const style = !['0.9', '0.10', '0.11', '0.12', '0.13'].includes(v);
-    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
-       r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 6 : 4), r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+    const style = !['0.9', '0.10', '0.11', '0.12', '0.13', '0.14'].includes(v);
+    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}, the grid path${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
+       r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 8 : 6) && diff.some(l => l.startsWith('<path class="ss-line"')), r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
 }
 
@@ -1432,6 +1436,86 @@ console.log('# builders');
   ok('a page count changed by hand makes the sheet differ from its builder, which works out 3', r.out.includes('warning: sheet Rows differs from its builder: pages: the builder makes 3, the sheet has 4'), r.out);
 }
 
+console.log('# builder tables');
+{
+  const dir = path.join(tmp, 'tables');
+  fs.mkdirSync(dir);
+  const made = (name, code) => {
+    const js = path.join(dir, name + '.js'), f = path.join(dir, name + '.sheet.svg');
+    fs.writeFileSync(js, code);
+    return [cli('new', f, '--builder', js), f];
+  };
+  const sheetLine = (x, name) => new RegExp(`\n<svg class="ss-sheet" data-name="${name}"[^>]*>\n`).exec(x)?.[0].trim() ?? '';
+  const unxml = x => x === undefined ? null : x.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  const textOf = (x, id) => unxml(new RegExp(`<text id="${id.replace('.', '\\.')}"[^>]*>([^<]*)<`).exec(x)?.[1]);
+  const colW = (x, id) => +(new RegExp(`<svg class="ss-col" id="${id.replace('.', '\\.')}"[^>]* width="(\\d+)"`).exec(x)?.[1] ?? 0);
+  let [r, f] = made('lib', "const w = [lib.textWidth('Hello'), lib.textWidth('Hello', { bold: true }), lib.textWidth('abc', { mono: true, size: 16 }), lib.textWidth('a\\nWWW'), lib.textWidth('✓'), lib.textWidth('Ωμ')];\n" +
+    "const t = [lib.wrap('one two three four', 46), lib.wrap('a b\\nc', 1000), lib.wrap('supercalifragilistic word', 20)];\n" +
+    "return { sheets: [{ name: 'Lib', cells: { A1: \"'\" + JSON.stringify([w.map(x => Math.round(x * 1000) / 1000), t]) } }] };\n");
+  const got = JSON.parse(textOf(read(f), 'Lib.A1') || 'null');
+  ok('lib.textWidth gives the widths of the font\'s tables: regular, bold, monospace at 16 px, the widest line, and 1 em for a character they lack',
+     r.status === 0 && got && same(got[0], [29.614, 31.785, 28.8, 36.816, 13, 17.212]), JSON.stringify(got) + r.out);
+  ok('lib.wrap breaks text at spaces into lines no wider than it is given, keeps its line breaks, and leaves a long word whole',
+     got && same(got[1], ['one two\nthree\nfour', 'a b\nc', 'supercalifragilistic\nword']), JSON.stringify(got));
+  [r, f] = made('fit', "return { sheets: [\n" +
+    "  { name: 'Fit', widths: { A: 'fit', B: 'fit', C: 'fit', D: 60 }, cells: { A1: { input: 'A title that runs on over the columns', spill: true, style: 'font-weight:bold' },\n" +
+    "    A2: 'Item', B2: '=\"x\".repeat(30)', C2: { input: 1234.5, fmt: '#,##0.00' }, D2: 'd', A3: 'A longer item' } },\n" +
+    "  { name: 'Grow', widths: 'fit', cells: { A1: { input: 'A title that runs on over the columns', spill: true, style: 'font-weight:bold' }, A2: 'a', B2: 'b' } },\n" +
+    "] };\n");
+  let u = read(f);
+  const fit = ['Fit.col-A', 'Fit.col-B', 'Fit.col-C', 'Fit.col-D', 'Grow.col-A', 'Grow.col-B'].map(id => colW(u, id));
+  ok('widths \'fit\' fits each column to its widest value as shown, a formula\'s included, plus the padding; a column given in px keeps it; a spilled title widens nothing while the empty cells beside it hold it, and else the last of them grows',
+     r.status === 0 && same(fit, [87, 205, 61, 60, 18, 219]) && !/<text [^>]*spill/.test(u) && / data-built="in-sync"/.test(u) && cli('check', f).status === 0, JSON.stringify(fit) + r.out);
+  // The camping kit: what lib.table makes.
+  const t = read(KIT), attrs = id => new RegExp(`<text id="${id.replace('.', '\\.')}"([^>]*)>`).exec(t)?.[1] ?? '';
+  const has = (id, ...parts) => parts.every(p => attrs(id).includes(p));
+  ok('lib.table: a title and a note, in their looks, each kept with the next row; a row of column heads, bold on a blue fill over a line, kept with the next and marked as heads; a column\'s alignment on its heads and values',
+     has('Kit.A1', 'style="font-size:16px;font-weight:bold"', 'data-keep="next"') && has('Kit.A2', 'style="font-size:12px;font-style:italic;fill:#6e7781"', 'data-keep="next"') &&
+     has('Kit.A3', 'style="font-weight:bold"', 'data-bg="#ddebf7"', 'data-border="b"', 'data-keep="next"', 'data-heads="on"') && has('Kit.D3', 'data-align="r"', 'data-bg="#ddebf7"') &&
+     has('Kit.B5', 'data-align="c"', 'class="in"') && has('Kit.D5', 'data-fmt="#,##0"', 'data-align="r"'), ['Kit.A1', 'Kit.A2', 'Kit.A3', 'Kit.D3', 'Kit.B5', 'Kit.D5'].map(attrs).join('\n'));
+  ok('a band is bold with a line above, across the table, and kept with the next row; a total has a line above; one below another total has none; a strong total is bold on a yellow fill',
+     has('Kit.A4', 'style="font-weight:bold"', 'data-border="t"', 'data-keep="next"') && has('Kit.D4', 'data-border="t"') && has('Kit.A8', 'data-border="t"') && !attrs('Kit.A8').includes('keep') &&
+     has('Kit.A28', 'style="font-weight:bold"', 'data-bg="#fff2cc"') && !attrs('Kit.A28').includes('data-border') && textOf(t, 'Kit.D28') === '4,824',
+     ['Kit.A4', 'Kit.D4', 'Kit.A8', 'Kit.A28'].map(attrs).join('\n'));
+  ok('a note that ends a table is kept with the row above it instead, and the numbers the methods return name the right rows: Summary\'s shares add up to 100%',
+     has('Summary.A7', 'data-keep="next"') && !attrs('Summary.A8').includes('keep') && textOf(t, 'Summary.B7') === '4,824' && textOf(t, 'Summary.C7') === '100%' &&
+     / data-pages="2"/.test(sheetLine(t, 'Kit')) && t.includes('<style class="ss-user">\n.in{fill:#0550ae}\n</style>'), [attrs('Summary.A7'), attrs('Summary.A8'), textOf(t, 'Summary.C7')].join('\n'));
+  // The grid under spilled text, in the weekday trains: the title and the note run over column A's
+  // line, which leaves out rows 1 and 2; column B's line runs the whole height.
+  const grid = /<path class="ss-line" d="([^"]*)"/.exec(read(TRAINS))[1];
+  ok('the grid leaves column A\'s line out of rows 1 and 2, whose title and note run over it, and draws column B\'s, which the text stops short of, the whole height',
+     grid.includes('M191.5 0V22M191.5 65V506') && grid.includes('M291.5 0V506') && !grid.includes('M191.5 0V506'), grid.slice(-120));
+  // Edits by hand of what the builder gives.
+  const kitCopy = (name, from, to) => { const g = copy(name, dir, KIT); edit(g, from, to); return cli('recalc', g).out.split('\n').filter(l => l.includes('warning:')).map(l => l.trim()); };
+  const wider = kitCopy('wider.sheet.svg', /(<svg class="ss-col" id="Kit\.col-C"[^>]*) width="\d+"/, '$1 width="200"');
+  const styled = kitCopy('styled.sheet.svg', '.in{fill:#0550ae}', '.in{fill:#cf222e}');
+  ok('a fitted column widened by hand makes its sheet differ from its builder, and so do styles changed by hand, every built sheet, naming the styles',
+     wider.includes('warning: sheet Kit differs from its builder: the column widths') && styled.includes('warning: sheet Kit differs from its builder: the styles') &&
+     styled.includes('warning: sheet Summary differs from its builder: the styles'), [...wider, ...styled].join('\n'));
+  [r, f] = made('grid', "return { grid: false, sheets: [{ name: 'Plain', cells: { A1: 'a' } }] };\n");
+  u = read(f);
+  const off = [r.status, / data-grid="off"/.test(u.split('\n')[1]), sheetPart(u).includes('class="ss-line"')];
+  edit(f, ' data-grid="off"', '');
+  const on = cli('recalc', f).out;
+  ok('grid: false turns the grid off, and turning it on by hand makes the sheet differ from its builder', same(off, [0, true, false]) && on.includes('warning: sheet Plain differs from its builder: the grid: the builder turns it off'), JSON.stringify(off) + on);
+  [r] = made('loads', "return { styles: '.x{background:url(https://example.com/a.png)}', sheets: [{ name: 'S', cells: { A1: 'a' } }] };\n");
+  const bad = [r.status !== 0, r.out.includes('its styles could load a file')];
+  [r] = made('extra', "return { theme: 'dark', sheets: [] };\n");
+  ok('styles that could load a file, and a key the result has no use for, are refused, saying why', same(bad, [true, true]) && r.status !== 0 && r.out.includes("a builder's result has sheets, page, styles and grid, and no theme"), JSON.stringify(bad) + r.out);
+  // upgrade from 0.14: the pantry with Tins changed by hand, and Baking changed too, by a tool that
+  // didn't recalculate, so that its status still says in sync.
+  const old = path.join(dir, 'old.sheet.svg');
+  fs.copyFileSync(DRIFT, old);
+  edit(old, /(<text id="Baking\.B2"[^>]*>)3</, '$17<');
+  const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/0.14'];
+  fs.writeFileSync(old, read(old).split('\n').map(l => l.startsWith('<script') ? `<script data-engine="svg-sheet/0.14" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', '0.14.min.js'))}]]></script>` : l).join('\n'));
+  r = cli('upgrade', old);
+  u = read(old);
+  ok('upgrade rebuilds each built sheet that was in sync, Baking, back to what its builder makes, and leaves Tins, which had diverged, as it was',
+     r.status === 0 && r.out.includes('rebuilt Baking') && /<text id="Baking\.B2"[^>]*>3</.test(u) && /<text id="Tins\.B2"[^>]*>9</.test(u) &&
+     / data-built="diverged"/.test(sheetLine(u, 'Tins')) && / data-built="in-sync"/.test(sheetLine(u, 'Baking')), r.out);
+}
+
 console.log('# several sheets in Chrome');
 {
   const browser = await launch();
@@ -1876,6 +1960,31 @@ console.log('# builders in Chrome');
   }
 }
 
+console.log('# builder tables in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 1000, height: 700 });
+    const f = copy('kit.sheet.svg', tmp, KIT), original = read(f);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page), text = () => page.eval('SvgSheet.text()');
+    const dialog = () => page.eval(`document.querySelector('.dlg').parentNode.getAttribute('visibility') === 'visible'`);
+    const tabs = () => page.eval(`[...document.querySelectorAll('.tab.built')].map(b => b.textContent).join()`);
+    ok('the editor opens the camping kit byte for byte, its builder\'s lib.table giving the same sheets in the browser as on the command line: no dialog, and both tabs built',
+       await text() === original && !await dialog() && await tabs() === 'Kit,Summary', await tabs());
+    await d.menu('File', 'Builder', 'Rebuild all');
+    await d.idle();
+    const rebuilt = await text() === original;
+    await d.click('C5');
+    await d.menu('Format', 'Fit column width');
+    await d.idle();
+    ok('Rebuild all leaves the file byte for byte, and Format > Fit column width gives column C the width that widths \'fit\' gave it', rebuilt && await text() === original, changed(original, await text()).join('\n'));
+  } finally {
+    await browser.close();
+  }
+}
+
 console.log('# charts in Chrome');
 {
   const browser = await launch();
@@ -2270,7 +2379,10 @@ const cutMisses = (px, dx, dy) => CUT_BOXES.filter(([, row, x0, x1, want]) => in
     const full = await page.eval(`document.getElementById('A1').getComputedTextLength()`);
     await d.dblclick('edge:A');
     await d.idle();
-    ok('fitting a column measures text that is cut off by its whole length', await page.eval('SvgSheet.model.widths[0]') === Math.ceil(full) + 10,
+    // Fit column width measures with the engine's text widths, which leave out kerning, so they can be
+    // up to 2% wider than the browser draws the text.
+    const fitted = await page.eval('SvgSheet.model.widths[0]');
+    ok('fitting a column measures text that is cut off by its whole length', fitted >= Math.ceil(full) + 10 && fitted <= Math.ceil(full * 1.02) + 10,
        `${await page.eval('SvgSheet.model.widths[0]')} for text ${full} long`);
     await page.close();
   } finally {
@@ -2339,7 +2451,7 @@ console.log('# column widths and fill in Chrome');
     await d.ctrl('z');
     await d.idle();
     const fits = async c => page.eval(`(() => { const w = SvgSheet.model.widths[${c}], m = Math.max(...[...document.querySelectorAll('#col-' + 'ABCDE'[${c}] + ' text[id]')].map(t => t.getComputedTextLength()));
-      return w >= m + 8 && w <= m + 11 ? 'fits' : 'width ' + w + ' for text ' + m; })()`);
+      return w >= m + 8 && w <= m * 1.02 + 11 ? 'fits' : 'width ' + w + ' for text ' + m; })()`);
     await d.dblclick('edge:A');
     await d.idle();
     ok('double-clicking the edge after A fits A to its widest text, the note in A2', await fits(0) === 'fits', await fits(0));

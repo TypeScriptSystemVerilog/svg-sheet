@@ -1,6 +1,6 @@
 # Builder tables
 
-Status: a design for engine 0.15, for review. It builds on [builders](builders.md),
+Status: built in engine 0.15. It builds on [builders](builders.md),
 [keep with next](keep-with-next.md) and [column heads](column-heads.md).
 
 ## Goal
@@ -31,16 +31,22 @@ styles and grid.
 
 - **The engine carries the advance widths of its font.** Its font is
   `Arial, Helvetica, "Liberation Sans", sans-serif`, and the three have the same advance widths. The
-  engine holds them for regular and bold text, for U+0020 to U+00FF and the characters listed under
-  [open points](#open-points). Italic text has the same widths as upright text. Monospace text is
-  0.6 em a character. Any other character counts as 1 em.
+  engine holds them for regular and bold text, for U+0020 to U+007E, U+00A0 to U+00FF, the dashes,
+  quotes, ellipsis and bullet – — ‘ ’ “ ” … •, the signs − → ← ↑ ↓ ≤ ≥ ≠, and the Greek letters:
+  256 characters. Italic text has the same widths as upright text. Monospace text is 0.6 em a
+  character. Any other character counts as 1 em, which is wide for most; ⌈ ⌉ ⌊ ⌋ and ✓, which the
+  font lacks, are among them.
 - **A text's width** is the sum of its characters' advances, times the font size, of its widest
-  line. It comes out the same on every machine, whatever fonts the machine has. A browser that
-  draws with another font can differ by a pixel or two.
-- **A cell's font comes from its style attribute:** its `font-size` in px, `font-weight:bold` or a
-  weight of 600 or more, and a `font-family` that names `monospace`. A class's look isn't read,
-  as for row heights today ([the file format](file-format.md)).
-- **The widths take about 1.5 KB of the engine.**
+  line. It comes out the same on every machine, whatever fonts the machine has. The widths leave out
+  kerning, so text that a browser kerns is drawn up to about 2% narrower; a browser that draws with
+  another font can differ more.
+- **A cell's font comes from its style attribute and its classes:** its `font-size` in px,
+  `font-weight:bold` or a weight of 600 or more, and a `font-family` that names `monospace`. A
+  class's rule in the file's styles counts, when its selector is the class alone, as `.note`, and
+  the style attribute wins over it. Row heights still read only the style attribute
+  ([the file format](file-format.md)).
+- **The widths take 1.1 KB of the engine.** `lib` as a whole, the widths, `lib.textWidth`,
+  `lib.wrap` and `lib.table`, takes 5.5 KB, since the build doesn't shorten names.
 
 ## In `lib`
 
@@ -103,13 +109,13 @@ return { styles: '.in{fill:#0550ae}', sheets: [t.sheet()] };
 | `heads(cells)` | Column heads | Bold, a blue fill, a line below | Kept with the next row; column heads |
 | `band(text)` | A label over the rows below it, whose text runs to the right | Bold, a line above | Kept with the next row |
 | `row(cells, options)` | Values | As given | Kept with the next row when `options.keep` is true |
-| `total(cells, { strong })` | A total | A line above; `strong`: bold, a yellow fill | None |
+| `total(cells, { strong })` | A total | A line above, unless the row above is a total; `strong`: bold, a yellow fill | None |
 | `gap()` | An empty row | None | None |
 
 - **A table's options** are a `title` and a `note`, which make its first rows, and `columns`: for
   each column, an `align`, a `fmt` and a `wrap`. They apply to every cell of the column, in every
-  row but a title, a note or a band. A cell's own value wins. `wrap` is a width in px: text wider
-  than that breaks onto more lines, by `lib.wrap`.
+  row but a title, a note or a band. A cell's own value wins. `wrap` is the column's greatest width
+  in px: text that would need more breaks onto more lines, by `lib.wrap`.
 - **A cell** is what a builder's cell is: its input, or an object of its input and its attributes.
   `null` leaves a cell empty. A row's options `style`, `bg`, `border` and `align` apply to each of
   its cells.
@@ -151,10 +157,22 @@ styles of its own classes.
 
 ## An example
 
-`examples/camping-kit.sheet.svg` will be added: a builder whose `lib.table` lists a kit's items
-under the bands Shelter, Kitchen and Clothes, with their weights, a total for each band and a strong
-total. A second sheet sums the weights by band with formulas that name the first. Its rows span two
-pages, so page 2's alt text starts with the column heads.
+[camping-kit.sheet.svg](../examples/camping-kit.sheet.svg) is made by a builder that uses
+`lib.table`. Kit lists a camping kit's items under the bands Shelter, Sleeping, Kitchen and
+Clothes, with their counts and weights, a total for each band and a strong total for the whole kit.
+Summary sums the weight by band, with formulas that name Kit, and ends with a note. The builder
+gives the styles of its class `in`, which makes the inputs blue, and leaves the widths and the
+pages to fit. The note under Kit's title runs over columns B to D, so no grid line crosses it, and
+column D grows to hold it.
+
+Kit spans two pages, so the alt text of page 2, which `embeds --write --alt` wrote, starts with
+the column heads:
+
+<img align="left" src="../examples/camping-kit.sheet.svg#Kit" alt="Camping kit, page 1 of 2: Counts and weights are blue inputs; the totals are formulas.; Item, Count, Weight (g), Total (g); Shelter; Tent, 1, 1,450, 1,450; Footprint, 1, 210, 210; Pegs, 12, 9, 108; Shelter in all, 1,768; Sleeping; Sleeping bag, 1, 980, 980; Mat, 1, 460, 460; Pillow, 1, 85, 85; Sleeping in all, 1,525; Kitchen; Stove, 1, 88, 88; Gas canister, 1, 365, 365; Pot, 1, 160, 160; Mug, 1, 60, 60; Spork, 1, 12, 12">
+<img align="left" src="../examples/camping-kit.sheet.svg#Kit.2" alt="Camping kit, page 2 of 2: Item, Count, Weight (g), Total (g); Lighter, 1, 21, 21; Kitchen in all, 706; Clothes; Rain jacket, 1, 310, 310; Fleece, 1, 330, 330; Socks, 2, 70, 140; Hat, 1, 45, 45; Clothes in all, 825; The whole kit, 4,824">
+<br clear="all">
+
+<img src="../examples/camping-kit.sheet.svg#Summary" alt="Weight by group: Group, Weight (g), Share; Shelter, 1,768, 37%; Sleeping, 1,525, 32%; Kitchen, 706, 15%; Clothes, 825, 17%; The whole kit, 4,824, 100%; A share is of the whole kit, by weight.">
 
 ## Tests
 
@@ -190,10 +208,15 @@ pages, so page 2's alt text starts with the column heads.
 
 ## Decisions
 
-None yet: this design is for review.
+- The engine carries Arial's advance widths, regular and bold, for 256 characters; widths read a
+  cell's style and its classes' rules, and leave out kerning.
+- `lib` gains `textWidth`, `wrap` and `table`, versioned with the engine.
+- A builder's sheet can give `widths: 'fit'`, or `'fit'` for a column, and a cell `spill: true`;
+  Format > Fit column width measures the same way.
+- A column's grid line leaves out the rows whose text runs over it, on every sheet.
+- A builder's result can give `styles` and `grid`, compared like the page.
+- `upgrade` rebuilds the built sheets that were in sync.
 
 ## Open points
 
-- **Open:** which characters the widths cover beyond U+0020 to U+00FF. Proposed: – — ‘ ’ “ ” … •
-  − × ÷ ± ≤ ≥ ≠ → ← ↑ ↓ ⌈ ⌉ ⌊ ⌋ ✓ and the Greek letters. Any other counts as 1 em, which is wide
-  for most.
+- None yet.

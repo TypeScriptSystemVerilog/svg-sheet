@@ -20,7 +20,8 @@ const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
   new <name.sheet.svg> --builder <script.js> [--title T]
                                make a file from a builder, which it reads once and keeps in the file
   build <name.sheet.svg>...    run each file's builder and rebuild the sheets it makes
-  upgrade <name.sheet.svg>...  replace the engine with the latest release, then recalc
+  upgrade <name.sheet.svg>...  replace the engine with the latest release, then recalc; in a
+                               file with a builder, rebuild the sheets that were in sync
   show <name.sheet.svg> [--inputs] [--sheet NAME]
                                print the values (or the inputs) as a grid
   csv <name.sheet.svg> [--sheet NAME]
@@ -116,7 +117,7 @@ async function withEngine(fn) {
     return pages.get(version);
   };
   const recalc = async (text, version, line) => (await page(version)).eval(`SvgSheet.recalcText(${JSON.stringify(text)}, ${JSON.stringify(line)})`);
-  const build = async (text, version, line) => (await page(version)).eval(`SvgSheet.buildText ? SvgSheet.buildText(${JSON.stringify(text)}, ${JSON.stringify(line)}) : null`);
+  const build = async (text, version, line, opts = {}) => (await page(version)).eval(`SvgSheet.buildText ? SvgSheet.buildText(${JSON.stringify(text)}, ${JSON.stringify(line)}, ${JSON.stringify(opts)}) : null`);
   const table = async (text, version, inputs, sheet) => (await page(version)).eval(`SvgSheet.tableText(${JSON.stringify(text)}, ${inputs}, ${JSON.stringify(sheet ?? '')})`);
   const csv = async (text, version, sheet) => (await page(version)).eval(`SvgSheet.csvText(${JSON.stringify(text)}, ${JSON.stringify(sheet ?? '')})`);
   try { return await fn({ recalc, build, table, csv }); } finally { await browser.close(); }
@@ -213,17 +214,22 @@ export async function upgrade(files) {
     if (next !== text) fs.writeFileSync(f, next);
     console.log(`${f}: ${next !== text ? 'engine replaced by' : 'already has'} the pinned ${latest()}`);
   }
-  await recalc(files);
+  // A file with a builder is rebuilt, but only its sheets that were in sync, so that a change in what
+  // the new engine's lib makes doesn't leave them out of sync; a sheet that had diverged stays as it is.
+  const built = files.filter(f => /\n<metadata class="ss-builder">/.test(fs.readFileSync(f, 'utf8')));
+  const rest = files.filter(f => !built.includes(f));
+  if (rest.length) await recalc(rest);
+  if (built.length) await build(built, { inSync: true });
 }
 
-export async function build(files) {
+export async function build(files, opts = {}) {
   return withEngine(async e => {
     for (const f of files) {
       const text = fs.readFileSync(f, 'utf8'), eng = engineOf(text);
       if (eng.problems.length) throw new Error(`${f}: ${eng.problems.join('; ')}. Read its formulas, then run upgrade.`);
       const syntax = builderSyntax(text);
       if (syntax) throw new Error(`${f}:${syntax.line}: ${syntax.message}`);
-      const r = await e.build(text, eng.version, eng.line).catch(x => { throw named(f, x); });
+      const r = await e.build(text, eng.version, eng.line, opts).catch(x => { throw named(f, x); });
       if (!r) throw new Error(`${f}: its engine, ${eng.version}, has no builders; run upgrade`);
       if (r.text !== text) fs.writeFileSync(f, r.text);
       const what = [...r.changed, ...r.removed.map(n => 'removed ' + n)];

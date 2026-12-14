@@ -21,8 +21,8 @@ engine version that closed it, and a new item goes at the end.
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([editing](editing.md)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 101.4 KB to every file; each example is 105 to 127 KB in all, and the
-    savings plan, with 50 rows of formulas, 145 KB. A
+10. **Open:** The engine adds 110.6 KB to every file; each example is 115 to 139 KB in all, and the
+    savings plan, with 50 rows of formulas, 154 KB. A
     minifier that renames identifiers would roughly halve that. A file with several sheets carries
     the engine once for all of them.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
@@ -79,3 +79,8 @@ engine version that closed it, and a new item goes at the end.
     ([column heads](column-heads.md)).
 31. **Open:** The pictures of a sheet's later pages don't show its column heads
     ([column heads](column-heads.md#open-points)).
+32. **Closed (2026-12-14, engine 0.15):** Builders that made tables each carried their own copy of
+    the same helpers: text widths, columns fitted to their text, and rows of titles, notes, heads,
+    bands and totals with their marks. `lib` now has them, a builder can leave its columns to fit
+    and set the file's styles and grid, and the grid no longer runs through text that runs over a
+    column's line ([builder tables](builder-tables.md)).

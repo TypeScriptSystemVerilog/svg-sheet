@@ -28,7 +28,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.14. It is young: the file format may still change between versions, but every
+This is version 0.15. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 
@@ -121,6 +121,7 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [grouped-expenses.sheet.svg](examples/grouped-expenses.sheet.svg) | Expenses under bold group labels, over three pages. Each label row is marked to keep with the row below it, so no page ends on a label: Food moves to page 2, and Leisure with its sub-label Travel to page 3. [Keep with next](docs/keep-with-next.md) shows it as a stack. |
 | [weekday-trains.sheet.svg](examples/weekday-trains.sheet.svg) | A timetable, then fares, over three pages of 8 rows, each table under a title and a row of column heads. Both rows of heads are marked as column heads, so the alt text of page 2 starts with the timetable's heads, and that of page 3, which starts the fares, repeats none. [Column heads](docs/column-heads.md) shows it as a stack. |
 | [pantry-stock.sheet.svg](examples/pantry-stock.sheet.svg) | A file with a builder: a script in the file makes a sheet for each shelf of a pantry, Baking, Tins and Spices, and a Summary whose formulas name each shelf's total, as `=Baking.D7`. A fifth sheet, Notes, is made by hand, and the builder leaves it alone. Edit a count by hand and the sheet is marked out of sync with its builder. |
+| [camping-kit.sheet.svg](examples/camping-kit.sheet.svg) | A file whose builder makes its sheets with `lib.table`: Kit lists a camping kit's items under four groups, with a total for each and one for the whole kit, over two pages; Summary sums the weight by group. The builder leaves the column widths and the pages to fit, and gives the file's styles. [Builder tables](docs/builder-tables.md) shows Kit as a stack. |
 | [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 440. Download it to start a sheet of your own. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
@@ -232,7 +233,7 @@ node sheet.mjs check budget.sheet.svg        # exit 1 if anything is stale or no
 node sheet.mjs new budget.sheet.svg --title "Title" --cols 10 --rows 20
 node sheet.mjs new stock.sheet.svg --builder stock.js   # a file from a builder, which it keeps
 node sheet.mjs build stock.sheet.svg         # run the file's builder and rebuild its sheets
-node sheet.mjs upgrade budget.sheet.svg      # replace the engine with the latest pinned release
+node sheet.mjs upgrade budget.sheet.svg      # replace the engine with the latest pinned release, rebuilding built sheets that were in sync
 node sheet.mjs show budget.sheet.svg [--inputs] [--sheet NAME]   # print the values, or the inputs, as a grid
 node sheet.mjs csv budget.sheet.svg [--sheet NAME]          # print the values as shown, as CSV
 node sheet.mjs embeds report.md [--write] [--alt]   # check the stacks of pages in a markdown document
@@ -276,7 +277,7 @@ explains what opening a sheet can do.
 [docs/](docs/README.md) holds the detail: [the file format](docs/file-format.md),
 [formulas](docs/formulas.md), [editing in a browser](docs/editing.md),
 [how formulas run](docs/security.md), [documents with several sheets](docs/multi-sheet-documents.md),
-[chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md), [keep with next](docs/keep-with-next.md), [column heads](docs/column-heads.md), [builders](docs/builders.md),
+[chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md), [keep with next](docs/keep-with-next.md), [column heads](docs/column-heads.md), [builders](docs/builders.md), [builder tables](docs/builder-tables.md),
 [what was verified](docs/verification.md) and [open items](docs/open-items.md).
 
 ## License

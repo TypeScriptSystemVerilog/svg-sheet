@@ -1,6 +1,6 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.14"` and `data-rows`, the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.15"` and `data-rows`, the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a
 page size, `data-page`, when one is set ([Pages](#pages)). A file can also hold several sheets
 ([Several sheets](#several-sheets)). The file has three parts, in this order, after the title and
@@ -184,7 +184,9 @@ time it writes the file, from the values it shows and their font sizes.
   the numbers frame the table. The letters and numbers stay in the file, outside the picture, and
   the two grey heading bands are left out.
 - **The grid** is on unless the root has `data-grid="off"`. Without it, the grid path is left out.
-  Borders still show.
+  Borders still show. A column's line leaves out each row whose text runs over it into an empty
+  cell, as in Excel. How far text runs comes from the engine's text widths
+  ([builder tables](builder-tables.md#text-widths)), so it is the same on every machine.
 
 The editor always shows the headings and the grid ([editing](editing.md)).
 
@@ -391,7 +393,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.14" data-sha256="218f…f518"><![CDATA[/*! svg-sheet engine 0.14 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.14" data-sha256="a7a8…e6a5"><![CDATA[/*! svg-sheet engine 0.15 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -405,7 +407,11 @@ column widths, the pages of each sheet, the inputs and the cells, and the builde
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.14 adds `data-heads="on"`, which marks a row of column heads, and
+**Older versions.** Version 0.15 leaves a column's grid line out of the rows whose text runs over
+it, and adds what builders need for tables ([builder tables](builder-tables.md)). It keeps 0.14's
+base style, so `upgrade` changes a 0.14 sheet's root line and engine line, and the grid path of a
+sheet whose text runs over a column's line. A 0.14 engine draws such lines again, and can't run a
+builder that uses `lib.table`, `lib.textWidth` or `lib.wrap`. Version 0.14 adds `data-heads="on"`, which marks a row of column heads, and
 changes nothing else in a file, so `upgrade` changes a 0.13 sheet's root line and engine line. A
 0.13 engine drops `data-heads` when it rewrites a file. Version 0.13 lets a builder leave a sheet's pages to the engine, which works
 out as many as the rows need, and changes nothing else in a file, so `upgrade` changes a 0.12

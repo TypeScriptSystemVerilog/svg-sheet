@@ -5,13 +5,14 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.14 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.15 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.14';
+  const VERSION = '0.15';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, TABS = 26, LIMIT_MS = 3000;
+  const MIN_W = 16, MAX_W = 2000, clampW = w => Math.max(MIN_W, Math.min(MAX_W, Math.round(w)));
   const CELL = /^([A-Z]{1,2})([1-9][0-9]{0,4})$/;
   const REF_WORD = /^(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,4})$/;
   const NUM = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
@@ -493,8 +494,16 @@
     }
     if (grid) {
       // One path: the line under each row, then the line right of the row numbers and of each column.
-      const across = g.tops.slice(1).map(y => 'M0 ' + (y - 0.5) + 'H' + g.W);
-      const down = [GUTTER, ...g.lefts.map((x, c) => x + g.widths[c])].map(x => 'M' + (x - 0.5) + ' 0V' + g.H);
+      // A column's line leaves out each row whose text runs over it (spills).
+      const across = g.tops.slice(1).map(y => 'M0 ' + (y - 0.5) + 'H' + g.W), over = spills(sh, g, v, d.css);
+      const down = [GUTTER, ...g.lefts.map((x, c) => x + g.widths[c])].map((x, j) => {
+        let s = '', y = 0;
+        for (const r of j ? over.get(j - 1) || [] : []) {
+          if (g.tops[r] - y > 1) s += 'M' + (x - 0.5) + ' ' + y + 'V' + g.tops[r];
+          y = g.tops[r + 1] - 1;
+        }
+        return s + 'M' + (x - 0.5) + ' ' + y + 'V' + g.H;
+      });
       out.push(`<path class="ss-line" d="${across.join('') + down.join('')}"/>`);
     }
     out.push(`<svg class="ss-gutter" width="${GUTTER}">`);
@@ -558,6 +567,28 @@
       }
       return null;
     });
+  }
+
+  // For each column's line, the rows, in order, whose text runs over it into an empty cell, as far as
+  // the text's width and its clip (cutOff) let it: Map from the column to the rows. The line at the
+  // right of the last column is the sheet's edge, and stays.
+  function spills(sh, g, v, css) {
+    const out = new Map();
+    for (const id of sortedIds(sh)) {
+      const val = v[id], c = sh.cells[id], { r, c: col } = where(id);
+      if (typeof val !== 'string' || !val || r > g.rows || col >= g.cols) continue;
+      const align = c.align || 'l', w = LIB.textWidth(display(val, c.fmt), fontFor(css, c)), [left, right] = room(sh, g, r, col);
+      const x0 = g.lefts[col], x1 = x0 + g.widths[col];
+      const d = align === 'r' ? left : align === 'c' ? (left === null ? right : right === null ? left : Math.min(left, right)) : right;
+      const a = Math.max(align === 'r' ? x1 - PAD - w : align === 'c' ? (x0 + x1 - w) / 2 : x0 + PAD, align === 'l' || d === null ? -Infinity : x0 - d);
+      const b = Math.min(align === 'r' ? x1 : align === 'c' ? (x0 + x1 + w) / 2 : x0 + PAD + w, align === 'r' || d === null ? Infinity : x1 + d);
+      for (let k = 0; k < g.cols - 1; k++) {
+        const x = g.lefts[k] + g.widths[k];
+        if (x > a && x < b) out.set(k, [...(out.get(k) || []), r]);
+      }
+    }
+    for (const [k, rows] of out) out.set(k, [...new Set(rows)].sort((p, q) => p - q));
+    return out;
   }
 
   // The clip that cuts a cell's text off where it would run into a cell that isn't empty, or ''.
@@ -872,14 +903,20 @@
   // write them both, values aside, and marks it in-sync or diverged. Each page of a diverged sheet
   // carries a notice, drawn over the cells so that it moves nothing.
 
-  const BUILT_SHEET = ['name', 'widths', 'rows', 'pages', 'cells', 'chart'], BUILT_CELL = ['input', ...ATTRS.map(([, k]) => k)];
-  // The builder's result as the engine's model, {page, sheets}, or {why} when it isn't one.
+  const BUILT_SHEET = ['name', 'widths', 'rows', 'pages', 'cells', 'chart'], BUILT_CELL = ['input', 'spill', ...ATTRS.map(([, k]) => k)];
+  // Styles that could load a file, which check refuses too.
+  const LOADS = /url\s*\(|@import|image-set|image\s*\(|\\|&#|@font-face/i;
+  // The builder's result as the engine's model, {page, css, grid, sheets}, or {why} when it isn't
+  // one. css and grid are undefined when the builder leaves them to the file.
   function builtModel(out) {
     if (!out || typeof out !== 'object' || !Array.isArray(out.sheets)) return { why: 'a builder returns { sheets: [...] }' };
-    const extra = Object.keys(out).find(k => k !== 'page' && k !== 'sheets');
-    if (extra) return { why: `a builder's result has sheets and page, and no ${extra}` };
+    const extra = Object.keys(out).find(k => !['page', 'styles', 'grid', 'sheets'].includes(k));
+    if (extra) return { why: `a builder's result has sheets, page, styles and grid, and no ${extra}` };
     const page = out.page === undefined ? null : pageOf(String(out.page));
     if (out.page !== undefined && (!page || page.w + 'x' + page.h !== String(out.page))) return { why: `${out.page} is not a page: a page is written as 801x440, from 100 to 4000 px each way` };
+    const css = out.styles === undefined ? undefined : String(out.styles).trim();
+    if (css !== undefined && LOADS.test(css)) return { why: 'its styles could load a file, with url(), @import, image-set(), @font-face, an escape or a character reference' };
+    if (out.grid !== undefined && typeof out.grid !== 'boolean') return { why: `grid is true or false, not ${out.grid}` };
     const sheets = [];
     for (const s of out.sheets) {
       if (!s || typeof s !== 'object' || !NAME.test(String(s.name))) return { why: `a sheet's name is a letter, then up to 30 letters, digits, - or _, not ${s && s.name}` };
@@ -892,12 +929,16 @@
       if (s.pages === undefined || s.pages === 'fit') sh.fit = true;
       else if (!(Math.floor(+s.pages) >= 1)) return { why: `sheet ${s.name}: pages is a number of pages, or 'fit', not ${s.pages}` };
       else if (pagesOf(s) > 1) sh.pages = pagesOf(s);
-      for (const [col, w] of Object.entries(s.widths || {})) {
-        if (!/^[A-Z]{1,2}$/.test(col) || !(+w > 0)) return { why: `sheet ${s.name}: column ${col} can't be ${w} px wide` };
-        sh.widths[colIndex(col)] = Math.round(+w);
+      // widths 'fit', or 'fit' for a column, is fitted to the values once they are known (fitBuilt).
+      if (s.widths === 'fit') sh.fitW = true;
+      else for (const [col, w] of Object.entries(s.widths || {})) {
+        if (!/^[A-Z]{1,2}$/.test(col) || !(w === 'fit' || +w > 0)) return { why: `sheet ${s.name}: column ${col} can't be ${w} px wide` };
+        if (w === 'fit') (sh.fitW = sh.fitW || []).push(colIndex(col));
+        else sh.widths[colIndex(col)] = Math.round(+w);
       }
       if (s.chart !== undefined) {
         delete sh.fit;
+        delete sh.fitW;
         sh.chart = readChart(Object.entries(s.chart || {}).map(([k, v]) => k + ' ' + v).join('\n'));
         sh.rows = 0;
         sh.widths = [];
@@ -914,11 +955,14 @@
         if (c.keep !== undefined) c.keep = c.keep === 'next' && where(id).c === 0 ? 'next' : undefined;
         // A builder marks a row of column heads with heads: true, or 'on' as the file has it.
         if (c.heads !== undefined) c.heads = (c.heads === 'true' || c.heads === 'on') && where(id).c === 0 ? 'on' : undefined;
+        // spill, which only a builder gives, lets the cell's text run over the empty cells to its
+        // right rather than widen its column; the file doesn't keep it.
+        if (v.spill && c.input) c.spill = true;
         if (c.input || ATTRS.some(([, k]) => c[k] !== undefined)) sh.cells[id] = c;
       }
       sheets.push(sh);
     }
-    return { page, sheets };
+    return { page, css, grid: out.grid, sheets };
   }
   // A sheet as it is compared with what its builder makes: what recalc reads from it, values aside.
   const held = c => c.input || ATTRS.some(([, k]) => c[k] !== undefined);
@@ -935,10 +979,39 @@
     while (n < MAX_PAGES && extent(sh, v, { y0, h: page.h, n }).H - 1 - y0 > n * page.h) n++;
     return n;
   }
-  // A sheet the builder makes with its pages left out, or 'fit', gets as many as its rows need, once
-  // the values are known: after a build, and after a rebuild in the editor.
+  // The width a column needs for a cell's text, with values v and the file's styles css, as Format >
+  // Fit column width gives it.
+  const needs = (css, sh, v, id) => LIB.textWidth(display(v[id], sh.cells[id].fmt), fontFor(css, sh.cells[id])) + 2 * PAD + 2;
+  // Fits the columns a builder left to 'fit' to the values v: each is as wide as its widest text
+  // needs, and keeps the default width if it has none. A cell marked spill doesn't widen its column:
+  // its text runs over the empty cells to its right, and when they are too narrow, the last of them
+  // grows, if it is fitted.
+  function fitWidths(sh, v, css) {
+    const ids = Object.keys(sh.cells).filter(id => sh.cells[id].input), last = Math.max(-1, ...ids.map(id => where(id).c));
+    const fitted = new Set(sh.fitW === true ? Array.from({ length: last + 1 }, (x, c) => c) : sh.fitW);
+    const most = new Map();
+    for (const id of ids) {
+      const c = where(id).c;
+      if (fitted.has(c) && !sh.cells[id].spill) most.set(c, Math.max(most.get(c) || 0, needs(css, sh, v, id)));
+    }
+    for (const c of fitted) if (most.has(c)) sh.widths[c] = clampW(Math.ceil(most.get(c))); else delete sh.widths[c];
+    const width = c => sh.widths[c] || WIDTH;
+    for (const id of ids) {
+      if (!sh.cells[id].spill) continue;
+      const p = where(id), need = needs(css, sh, v, id);
+      let k = p.c, have = width(k);
+      while (have < need && k < last && !(sh.cells[cellId(p.r, k + 1)] || {}).input) have += width(++k);
+      if (have < need && fitted.has(k)) sh.widths[k] = clampW(width(k) + Math.ceil(need - have));
+    }
+  }
+  // A sheet the builder makes with its widths 'fit' gets them fitted, and with its pages left out,
+  // or 'fit', gets as many as its rows need, once the values are known: after a build, and after a
+  // rebuild in the editor.
   function fitBuilt(d, vals) {
     d.sheets.forEach((sh, i) => {
+      if (sh.fitW) fitWidths(sh, vals[i] || {}, d.css);
+      delete sh.fitW;
+      for (const c of Object.values(sh.cells || {})) delete c.spill;
       if (!sh.fit) return;
       delete sh.fit;
       const n = fitCount(d, sh, vals[i] || {});
@@ -952,6 +1025,9 @@
     const m = made.sheets.find(x => x.name === name);
     if (!m) return null;
     const w = JSON.parse(JSON.stringify(m));
+    if (w.fitW) fitWidths(w, vals[d.sheets.findIndex(x => x.name === name)] || {}, made.css !== undefined ? made.css : d.css);
+    delete w.fitW;
+    for (const c of Object.values(w.cells || {})) delete c.spill;
     if (w.fit) {
       const n = fitCount(d, w, vals[d.sheets.findIndex(x => x.name === name)] || {});
       delete w.fit;
@@ -964,9 +1040,8 @@
     return w;
   }
   // What differs between a built sheet and what its builder makes, as lines for people.
-  function differences(sh, w, pageOff, max = 8) {
-    const out = [], q = s => JSON.stringify(s);
-    if (pageOff) out.push(`the page: the builder makes ${pageOff}`);
+  function differences(sh, w, off, max = 8) {
+    const out = [...off], q = s => JSON.stringify(s);
     if (!w) return [...out, 'the builder no longer makes it'];
     if (!!sh.chart !== !!w.chart) return [...out, w.chart ? 'the builder makes a chart' : 'the builder makes a sheet of cells'];
     if (pagesOf(sh) !== pagesOf(w)) out.push(`pages: the builder makes ${pagesOf(w)}, the sheet has ${pagesOf(sh)}`);
@@ -986,14 +1061,19 @@
     return out.length > max ? [...out.slice(0, max), `and ${out.length - max} more`] : out;
   }
   // Marks each built sheet in-sync or diverged against what the builder made, and returns what
-  // differs: {sheets: {name: lines}, missing: [names of sheets the builder makes that d lacks]}.
+  // differs: {sheets: {name: lines}, missing: [names of sheets the builder makes that d lacks]}. The
+  // page, the styles and the grid that a builder gives belong to the whole file, so when one of them
+  // differs, every built sheet does.
   function markBuilt(d, vals, made) {
-    const pageOff = made.page && !(d.page && d.page.w === made.page.w && d.page.h === made.page.h) ? made.page.w + ' x ' + made.page.h : '', drift = { sheets: {}, missing: [] };
+    const off = [], drift = { sheets: {}, missing: [] };
+    if (made.page && !(d.page && d.page.w === made.page.w && d.page.h === made.page.h)) off.push(`the page: the builder makes ${made.page.w} x ${made.page.h}`);
+    if (made.css !== undefined && (d.css || '') !== made.css) off.push('the styles');
+    if (made.grid !== undefined && (d.grid !== false) !== made.grid) off.push(`the grid: the builder turns it ${made.grid ? 'on' : 'off'}`);
     d.sheets.forEach(sh => {
       const w = wanted(d, vals, made, sh.name);
       if (!w && !sh.built) return;
-      sh.built = !pageOff && w && shape(sh) === shape(w) ? 'in-sync' : 'diverged';
-      if (sh.built === 'diverged') drift.sheets[sh.name] = differences(sh, w, pageOff);
+      sh.built = !off.length && w && shape(sh) === shape(w) ? 'in-sync' : 'diverged';
+      if (sh.built === 'diverged') drift.sheets[sh.name] = differences(sh, w, off);
     });
     drift.missing = made.sheets.map(m => m.name).filter(name => !d.sheets.some(sh => sh.name === name));
     return drift;
@@ -1001,18 +1081,21 @@
   // Puts what the builder made into the document: each sheet it makes replaces the sheet of that name,
   // in its place, or goes after the others. Rebuilding them all also takes the builder's page, and
   // removes a built sheet it no longer makes, and the empty Sheet1 a file of only a builder starts
-  // with. only names the one sheet to rebuild. Returns the names of the sheets removed.
+  // with, and takes the styles and the grid the builder gives. only names the sheet to rebuild, or
+  // lists the sheets. Returns the names of the sheets removed.
   function applyBuild(d, made, only) {
-    const removed = [], first = !d.sheets.some(sh => sh.built);
-    if (!only) {
+    const removed = [], first = !d.sheets.some(sh => sh.built), pick = only === null || only === undefined ? null : [].concat(only);
+    if (!pick) {
       if (made.page) d.page = { ...made.page };
+      if (made.css !== undefined) d.css = made.css;
+      if (made.grid !== undefined) d.grid = made.grid;
       for (let i = d.sheets.length - 1; i >= 0; i--) {
         const sh = d.sheets[i], mine = made.sheets.some(m => m.name === sh.name);
         if (!mine && (sh.built || first && sh.name === SHEET1 && !sh.chart && !Object.keys(sh.cells).length)) removed.unshift(...d.sheets.splice(i, 1).map(x => x.name));
       }
     }
     for (const m of made.sheets) {
-      if (only && m.name !== only) continue;
+      if (pick && !pick.includes(m.name)) continue;
       const sh = { ...JSON.parse(JSON.stringify(m)), built: 'in-sync' }, i = d.sheets.findIndex(x => x.name === m.name);
       if (i < 0) d.sheets.push(sh); else d.sheets[i] = sh;
     }
@@ -1026,6 +1109,150 @@
     return `<g class="ss-drift"><rect x="${x - w - 4.5}" y="${y + 4.5}" width="${w}" height="18" rx="3" fill="#fff" fill-opacity="0.92" stroke="#cf222e"/>` +
       `<text x="${x - w + 1.5}" y="${y + 17.5}" style="fill:#cf222e;font-size:11px;font-weight:bold">${DRIFT}</text></g>`;
   }
+
+  // ---- text widths, and the builder's lib -------------------------------------------------------
+  // The text widths the engine fits columns with and leaves the grid out from under spilled text by,
+  // and the helpers a builder's lib holds besides the cell names. It is one function that uses
+  // nothing outside it, so that the sandbox's worker gets the same code, as its argument.
+  function builderLib() {
+    // The advance widths of Arial, which Liberation Sans and Helvetica share, in thousandths of an
+    // em, two base-36 digits a character: of U+0020 to U+007E, U+00A0 to U+00FF and then EXTRA, as
+    // regular text and as bold. Italic text has the widths of upright text, monospace text is 0.6 em
+    // a character, and any other character counts as 1 em.
+    const EXTRA = '–—‘’“”…•−→←↑↓≤≥≠ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρςστυφχψω';
+    const REGULAR = '7q7q9vfgfgopij5b9999atg87q997q7qfgfgfgfgfgfgfgfgfgfg7q7qg8g8g8fgs7ijijk2k2ijgzlmk27qdwijfgn5k2lmijlmk2ijgzk2ijq8ijijgz7q7q7qd1fg99fgfgdwfgfg7qfgfg6666dw66n5fgfgfgfg99dw7qfgdwk2dwdwdw9a789ag87q99fgfgfgfg78fg99khaafgg899khfcb4f9999999g0ex999999a5fgn6n6n6gzijijijijijijrsk2ijijijij7q7q7q7qk2k2lmlmlmlmlmg8lmk2k2k2k2ijijgzfgfgfgfgfgfgopdwfgfgfgfg7q7q7q7qfgfgfgfgfgfgfgf9gzfgfgfgfgdwfgdwfgrs66669999rs9qg8rsrsdwdwf9f9f9ijijfbikijgzk2lm7qijikn5k2i2lmk2ijh6gzijm6ijn7ksg2fzdwfhcec9fgfg66dwdwg0dwcgfgj6ftdeh5azf7i0eljtlp';
+    const BOLD = '7q99d6fgfgopk26m9999atg87q997q7qfgfgfgfgfgfgfgfgfgfg9999g8g8g8gzr3k2k2k2k2ijgzlmk27qfgk2gzn5k2lmijlmk2ijgzk2ijq8ijijgz997q99g8fg99fggzfggzfg99gzgz7q7qfg7qopgzgzgzgzatfg99gzfglmfgfgdwat7satg87q99fgfgfgfg7sfg99khaafgg899khfcb4f9999999g0fg999999a5fgn6n6n6gzk2k2k2k2k2k2rsk2ijijijij7q7q7q7qk2k2lmlmlmlmlmg8lmk2k2k2k2ijijgzfgfgfgfgfgfgopfgfgfgfgfg7q7q7q7qgzgzgzgzgzgzgzf9gzgzgzgzgzfggzfgfgrs7q7qdwdwrs9qg8rsrsdwdwf9f9f9k2k2gpjzijgzk2lm7qk2ijn5k2hwlmk2ijgogzijmtijmhmah3gyfggud7csgzf17qfifgh0fgcdgzlah7egj0ceg6jvg0kxnh';
+    const FONT = 13, chars = [];
+    for (let i = 32; i < 256; i++) if (i < 127 || i >= 160) chars.push(String.fromCharCode(i));
+    chars.push(...EXTRA);
+    const advances = s => new Map(chars.map((ch, i) => [ch, parseInt(s.slice(2 * i, 2 * i + 2), 36)]));
+    const ADV = [advances(REGULAR), advances(BOLD)];
+    // A cell's font, from its style: its size in px, bold or not, and monospace or not. A class's
+    // look isn't read, as for row heights.
+    const decl = (s, prop) => new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]*?)\\s*(?:;|$)`, 'i').exec(s || '');
+    const fontOf = style => {
+      const size = /^([0-9.]+)px$/i.exec((decl(style, 'font-size') || [])[1] || ''), weight = (decl(style, 'font-weight') || [])[1] || '';
+      return { size: size && +size[1] > 0 ? Math.min(+size[1], 400) : FONT, bold: /^(bold|bolder|[6-9]00)$/i.test(weight), mono: /monospace/i.test((decl(style, 'font-family') || [])[1] || '') };
+    };
+    // The width in px of the widest line of text, in the font o gives: {size, bold, mono}.
+    function textWidth(text, o) {
+      const f = o || {}, size = +f.size > 0 ? +f.size : FONT, adv = ADV[f.bold ? 1 : 0];
+      let most = 0;
+      for (const line of String(text).split('\n')) {
+        let units = 0;
+        for (const ch of line) units += f.mono ? 600 : adv.has(ch) ? adv.get(ch) : 1000;
+        most = Math.max(most, units);
+      }
+      return most * size / 1000;
+    }
+    // text broken at spaces into lines no wider than width px. Its own line breaks stay, and a word
+    // wider than width stays whole, on a line of its own.
+    function wrap(text, width, o) {
+      return String(text).split('\n').map(para => {
+        const out = [];
+        let line = '';
+        for (const word of para.split(' ')) {
+          const next = line ? line + ' ' + word : word;
+          if (line && textWidth(next, o) > width) { out.push(line); line = word; } else line = next;
+        }
+        out.push(line);
+        return out.join('\n');
+      }).join('\n');
+    }
+
+    // lib.table: a sheet made row by row. Each kind of row has its look, in inline styles, and its
+    // marks: a title, a note, a row of column heads and a band are each kept with the row below; a
+    // note that ends the table is kept with the row above instead; a row of heads is marked as
+    // column heads. A total has a line above it, unless the row above is a total too.
+    const colName = i => i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(64 + Math.floor(i / 26), 65 + i % 26);
+    const colIndex = s => s.length === 1 ? s.charCodeAt(0) - 65 : (s.charCodeAt(0) - 64) * 26 + s.charCodeAt(1) - 65;
+    // Styles merged declaration by declaration, the later winning.
+    const merged = (...styles) => {
+      const m = new Map();
+      for (const s of styles) for (const d of String(s || '').split(';')) { const i = d.indexOf(':'); if (i > 0) m.set(d.slice(0, i).trim().toLowerCase(), d.slice(i + 1).trim()); }
+      return [...m].map(([k, v]) => k + ':' + v).join(';');
+    };
+    const LOOK = {
+      title: { style: 'font-size:16px;font-weight:bold' },
+      note: { style: 'font-size:12px;font-style:italic;fill:#6e7781' },
+      heads: { style: 'font-weight:bold', bg: '#ddebf7', border: 'b' },
+      band: { style: 'font-weight:bold', border: 't' },
+      total: { border: 't' },
+      strong: { style: 'font-weight:bold', bg: '#fff2cc', border: 't' },
+    };
+    const ONE = ['title', 'note'], TOTAL = ['total', 'strong'];
+    function table(name, options) {
+      const opts = options || {}, rows = [], cols = {};
+      for (const [k, v] of Object.entries(opts.columns || {})) cols[colIndex(k)] = v || {};
+      const add = (kind, cells, o) => { rows.push({ kind, cells: Array.isArray(cells) ? cells : [cells], o: o || {} }); return rows.length; };
+      const t = {
+        get next() { return rows.length + 1; },
+        get rows() { return rows.length; },
+        title: text => add('title', [text]),
+        note: text => add('note', [text]),
+        heads: (cells, o) => add('heads', cells, o),
+        band: (text, o) => add('band', [text], o),
+        row: (cells, o) => add('row', cells, o),
+        total: (cells, o) => add(o && o.strong ? 'strong' : 'total', cells, o),
+        gap: () => add('gap', []),
+        // The sheet, as a builder returns it, with its columns and pages left to fit.
+        sheet() {
+          const n = Math.max(1, ...rows.map(x => x.cells.length)), cells = {};
+          rows.forEach((x, i) => {
+            const r = i + 1, one = ONE.includes(x.kind), look = LOOK[x.kind] || {}, under = TOTAL.includes(x.kind) && i > 0 && TOTAL.includes(rows[i - 1].kind);
+            const span = x.kind === 'gap' ? 0 : one ? 1 : n;
+            for (let c = 0; c < span; c++) {
+              const v = x.cells[c], given = v !== null && v !== undefined && v !== '';
+              const own = v !== null && typeof v === 'object' ? v : { input: given ? v : '' }, col = one || x.kind === 'band' ? {} : cols[c] || {};
+              const cell = { input: own.input === undefined || own.input === null ? '' : own.input };
+              const style = merged(look.style, x.o.style, own.style);
+              if (style) cell.style = style;
+              const bg = own.bg !== undefined ? own.bg : x.o.bg !== undefined ? x.o.bg : look.bg;
+              const border = own.border !== undefined ? own.border : x.o.border !== undefined ? x.o.border : under ? '' : look.border;
+              if (bg) cell.bg = bg;
+              if (border) cell.border = border;
+              const align = own.align || x.o.align || col.align, fmt = own.fmt || col.fmt;
+              if (align && cell.input !== '') cell.align = align;
+              if (fmt && cell.input !== '') cell.fmt = fmt;
+              if (own.cls) cell.cls = own.cls;
+              if ((one || x.kind === 'band') && c === 0) cell.spill = true;
+              if (col.wrap && typeof cell.input === 'string' && cell.input[0] !== '=') cell.input = wrap(cell.input, col.wrap - 10, fontOf(cell.style));
+              if (cell.input !== '' || Object.keys(cell).length > 1) cells[colName(c) + r] = cell;
+            }
+          });
+          rows.forEach((x, i) => {
+            const r = i + 1, last = i === rows.length - 1;
+            const kept = !last && (['title', 'heads', 'band'].includes(x.kind) || x.kind === 'note' || x.o.keep || rows[i + 1].kind === 'note' && i + 1 === rows.length - 1);
+            if (!kept && x.kind !== 'heads') return;
+            const a = cells['A' + r] || (cells['A' + r] = { input: '' });
+            if (kept) a.keep = 'next';
+            if (x.kind === 'heads') a.heads = true;
+          });
+          return { name, rows: rows.length, widths: 'fit', cells };
+        },
+      };
+      if (opts.title) t.title(opts.title);
+      if (opts.note) t.note(opts.note);
+      return t;
+    }
+    return { textWidth, wrap, fontOf, merged, table };
+  }
+  const LIB = builderLib();
+  // The declarations of the file's styles for each class, from its rules whose selector is a class,
+  // as .note or text.note, the later winning; and a cell's font for its width: its classes'
+  // declarations, then its style's. Row heights read only the style (fontSize).
+  const classRules = new Map();
+  function classesOf(css) {
+    if (!classRules.has(css)) {
+      const m = new Map();
+      for (const [, sel, body] of String(css || '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        for (const one of sel.split(',')) { const k = /^\s*(?:text)?\.([A-Za-z_][A-Za-z0-9_-]*)\s*$/.exec(one); if (k) m.set(k[1], LIB.merged(m.get(k[1]), body)); }
+      }
+      classRules.set(css, m);
+    }
+    return classRules.get(css);
+  }
+  const fontFor = (css, c) => { const m = classesOf(css); return LIB.fontOf(LIB.merged(...String(c.cls || '').split(/\s+/).map(n => m.get(n)), c.style)); };
 
   // ---- the sandbox ------------------------------------------------------------------------------
   // Formulas run in a worker, started by a sandboxed iframe (opaque origin) whose policy forbids
@@ -1052,7 +1279,7 @@
     };
   }
 
-  function workerMain() {
+  function workerMain(builderLib) {
     const REF = /^\$?([A-Z]{1,2})\$?([1-9][0-9]{0,4})$/;
     const RANGE = /^\$?([A-Z]{1,2})\$?([1-9][0-9]{0,4})_\$?([A-Z]{1,2})\$?([1-9][0-9]{0,4})$/;
     const NUM = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
@@ -1088,7 +1315,8 @@
     // whose first two lines are its own.
     onmessage = e => {
       if (!Array.isArray(e.data)) {
-        const lib = Object.freeze({ version: e.data.version, colName, colIndex, cellId: (r, c) => colName(c) + r });
+        const { textWidth, wrap, table } = builderLib();
+        const lib = Object.freeze({ version: e.data.version, colName, colIndex, cellId: (r, c) => colName(c) + r, textWidth, wrap, table });
         let r;
         try { r = { out: new Function('lib', e.data.builder)(lib) }; } catch (x) {
           const m = /<anonymous>:(\d+):\d+/.exec(x && x.stack || '');
@@ -1180,7 +1408,7 @@
       if (w) { waiting.delete(e.data.id); w(e.data); }
     });
     container.appendChild(frame);
-    const src = `(${workerMain})()`;
+    const src = `(${workerMain})(${builderLib})`;
     const post = (payload) => new Promise(ok => {
       waiting.set(++n, ok);
       frame.contentWindow.postMessage({ id: n, src, sheets: payload, limit: LIMIT_MS }, '*');
@@ -1263,16 +1491,18 @@
       return { text: serialize(d, vals, engineLine), errors, warnings: [...overflows(d, vals), ...unnamable(d), ...chartWarnings(d, vals)], drift };
     };
     // Rebuild every built sheet from the builder; changed says which sheets were rebuilt or added.
-    api.buildText = async (text, engineLine) => {
+    // With inSync, only the sheets that were in sync are rebuilt, as upgrade does.
+    api.buildText = async (text, engineLine, opts) => {
       calc = calc || sandbox(document.body);
       const d = parse(text);
       if (!d.builder) throw new Error('the file has no builder');
       const made = await build(d, text), before = new Map(d.sheets.map(sh => [sh.name, shape(sh)]));
-      const removed = applyBuild(d, made, null), vals = await calc(d.sheets);
+      const only = opts && opts.inSync ? d.sheets.filter(sh => sh.built === 'in-sync').map(sh => sh.name) : null;
+      const removed = applyBuild(d, made, only), vals = await calc(d.sheets);
       settle(d, vals);
       fitBuilt(d, vals);
       const drift = driftLines(markBuilt(d, vals, made));
-      const changed = made.sheets.map(m => m.name).filter(name => before.get(name) !== shape(d.sheets.find(x => x.name === name))).map(name => (before.has(name) ? 'rebuilt ' : 'added ') + name);
+      const changed = made.sheets.map(m => m.name).filter(name => d.sheets.some(x => x.name === name) && before.get(name) !== shape(d.sheets.find(x => x.name === name))).map(name => (before.has(name) ? 'rebuilt ' : 'added ') + name);
       return { text: serialize(d, vals, engineLine), changed, removed, errors: errorsOf(d, vals), warnings: [...overflows(d, vals), ...unnamable(d), ...chartWarnings(d, vals)], drift };
     };
     // A chart sheet shows what it plots, or with inputs its settings.
@@ -1718,8 +1948,6 @@
 
   // ---- column widths --------------------------------------------------------------------------------
 
-  const MIN_W = 16, MAX_W = 2000;
-  const clampW = w => Math.max(MIN_W, Math.min(MAX_W, Math.round(w)));
   // A width change applies to every selected column when whole columns are selected and c is one
   // of them, as in Excel; otherwise to column c alone.
   function widthCols(c) {
@@ -1735,17 +1963,13 @@
   function fitColumns(cols) {
     return change(() => {
       model.widths = geom().widths;
+      // Measured with the engine's text widths, so that every machine gives the same width.
       for (const c of cols) {
         let w = 0;
-        for (const t of document.querySelectorAll(`#col-${colName(c)} text[id]`)) if (t.textContent) w = Math.max(w, ...lineLengths(t));
-        if (w) model.widths[c] = clampW(Math.ceil(w) + 2 * PAD + 2);
+        for (const id of Object.keys(model.cells)) if (where(id).c === c && model.cells[id].input) w = Math.max(w, needs(doc.css, model, vals, id));
+        if (w) model.widths[c] = clampW(Math.ceil(w));
       }
     });
-  }
-  // The length of each line of a cell, as drawn: the first line is what the other lines leave.
-  function lineLengths(t) {
-    const rest = [...t.querySelectorAll('tspan[dy]')].map(s => s.getComputedTextLength());
-    return [t.getComputedTextLength() - rest.reduce((a, b) => a + b, 0), ...rest];
   }
   const fitSelected = () => { const [c0, c1] = span('c'); return fitColumns(Array.from({ length: c1 - c0 + 1 }, (x, i) => c0 + i)); };
 
