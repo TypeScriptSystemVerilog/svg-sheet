@@ -50,7 +50,14 @@ its grid path. The camping kit example, and those four before and after, were al
 eye, in Chrome, through `<img>`. Version 0.16, which lets a builder leave the page to fit, was
 checked on 2026-12-14 with the same browsers and tools, where `test.mjs` passed every check below.
 Each earlier example's file under 0.16 differs from its file under 0.15 only in its root line and
-its engine line, and the camping kit's also in its page, now as wide as Kit.
+its engine line, and the camping kit's also in its page, now as wide as Kit. Version 0.17, which
+adds figures, the data block and the status that follows the data, was checked on 2026-12-14 with
+the same browsers and tools, where `test.mjs` passed every check below. Each earlier example's file
+under 0.17 differs from its file under 0.16 only in its root line, its base style line, whose rule
+for text is now `svg>text`, and its engine line; the camping kit also gains its Packing figure. In
+librsvg, the budget's picture under 0.17 is identical, pixel for pixel, to its picture under 0.16.
+The two figure examples and the camping kit's Packing were also inspected by eye, in Chrome and in
+librsvg.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -84,6 +91,14 @@ plot. WebKit shows `#Channels` on each of its three loads, with the same points.
 **A builder's notice through `<img>`.** In Chrome, Firefox and WebKit, `test.mjs` shows the pantry
 with a count on Tins changed by hand: Tins's page carries the notice's white label over its header,
 and Baking's, in sync, shows the header's fill there.
+
+**Figures through `<img>`.** In Chrome, Firefox and WebKit, `test.mjs` shows the wash cycle and the
+camping kit's Packing and Kit through `<img>`, each by its view: each comes out at its file's page
+size, and the wash cycle's loop plays, lighting step 1's box 1.5 s in and step 2's 4.5 s in.
+
+**An animated figure's controls.** In Chrome and Firefox, `test.mjs` opens the wash cycle as GitHub's
+Raw view opens it, under its content security policy: pause in step 2 holds it a step later, the
+name of step 4 holds that step, and play goes on from it and wraps round to step 1.
 
 **Pages of a sheet through `<img>`.** In Chrome, Firefox and WebKit, `test.mjs` shows each page of
 the savings plan's Plan, and of the grouped expenses, through `<img>`, by its view, `#Plan`, `#Plan.2` and `#Plan.3`, on a magenta
@@ -122,7 +137,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 413 of its checks:
+**`test.mjs`** passes all 452 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -130,14 +145,15 @@ Safari, which is why a stack needs a blank line before it
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.16 at the same column widths, with its `data-f` inputs in the block. Every
-  example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
+  moves it to 0.17 at the same column widths, with its `data-f` inputs in the block. Every
+  example's engine starts with the licence notice, and the two examples of figures only have no
+  engine. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.16, changing only its root line, its base style line, its engine line, its grid
+  moves each to 0.17, changing only its root line, its base style line, its engine line, its grid
   path, which leaves the note's row out, and the lines of the cells whose text it cuts off. A 0.4, a
   0.5, a 0.6, a 0.7 and a 0.8 sheet each recalculate with their own engine and pass `check`, and
-  `upgrade` changes only their root line, base style line, grid path and engine line; a 0.9 to 0.15
-  sheet's base style line stays too, and a 0.15 sheet's grid path. The budget's 0.2 to 0.15 forms
+  `upgrade` changes only their root line, base style line, grid path and engine line, as it does for
+  a 0.9 to 0.16 sheet, whose grid path stays for 0.15 and 0.16. The budget's 0.2 to 0.16 forms
   upgrade to today's budget, without its page, byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
@@ -312,8 +328,9 @@ Safari, which is why a stack needs a blank line before it
 - **Builders, on the command line.** The pantry keeps its builder in its file, with its four built
   sheets in sync and Notes, made by hand, with no status. `new --builder` makes a file from a builder
   that passes `check`, and a value that changes with a sheet made by hand leaves a built sheet in
-  sync. A count changed by hand makes Tins diverged, with the notice on its page, and `check` fails,
-  naming the cell; a column widened, a keep mark and a changed page each make their sheets diverged.
+  sync. A count changed by hand makes Tins diverged, with the notice on its page, and Summary,
+  whose formula reads its total, carries the notice that it uses data out of sync; `check` fails,
+  naming the cell, and Summary with the steps from Tins.B2; a column widened, a keep mark and a changed page each make their sheets diverged.
   A builder changed without a rebuild fails `check`, and `build` then adds, rebuilds and removes
   sheets and leaves Notes alone. Builders with a syntax error, or that throw, are refused with their
   line of the file; ones that give two results, run longer than 3 s or return what isn't a sheet are
@@ -324,7 +341,8 @@ Safari, which is why a stack needs a blank line before it
   and pages that are neither are refused. A page count changed by hand makes the sheet differ from
   its builder.
 - **Builders, in the editor in Chrome.** The pantry with Tins changed opens byte for byte with a
-  dialog listing Tins's cell and its tab marked; each built sheet's tab starts with the builder's
+  dialog listing Tins's cell and, under it, Summary, which uses that cell; Tins's tab is marked, and
+  Summary's as using it; each built sheet's tab starts with the builder's
   icon and says so in its tooltip, and Notes's has neither; Keep editing, Show differences and Escape open and
   close the dialog; Rebuild Tins makes it in sync and Ctrl+Z gives the edit back; Download a copy
   asks first, Cancel saves nothing, and Save with the notice saves the file as it is. The pantry in
@@ -350,8 +368,49 @@ Safari, which is why a stack needs a blank line before it
   from 0.15 takes the builder's page when a built sheet was in sync. The camping kit's page is as
   wide as Kit and 20 rows tall.
 - **Builder tables, in the editor in Chrome.** The camping kit opens byte for byte with no dialog
-  and both tabs built; Rebuild all leaves the file byte for byte, and Fit column width gives column
-  C the width that `'fit'` gave it.
+  and every tab built, Packing's too; Rebuild all leaves the file byte for byte, and Fit column
+  width gives column C the width that `'fit'` gave it. A weight typed into Kit redraws Packing
+  through Summary's formulas and marks Summary and Packing, in the file too, and Rebuild sheet
+  clears them. Packing's tab shows the figure, with no formula bar.
+- **Figures, on the command line.** The wash cycle is a file of one figure with no engine line,
+  its root naming 0.17, its page the white background and the frame with the alt text, and it
+  passes `check`. A figure is refused, naming it and what broke the rule, for a script, a
+  `foreignObject`, an image, a style element, an `onload`, a link and a `url()` that leave the
+  figure, an animation of `href`, an id without the figure's name, a duplicate id, a drawing that
+  doesn't parse, a style with `url()`, an element of another namespace, an attribute not on the
+  list, and a hyphen in an id that a timing value names. The writer puts each element on a line,
+  a `<text>` and its `<tspan>`s on one, drops comments, whitespace and CDATA markup, writes
+  `xlink:href` as `href`, and numbers at 2 decimals, path data and an arc's flags included.
+  `check` fails a drawing edited by hand and one whose builder changed without a build, and `build`
+  makes both pass; a builder that throws leaves the drawing as it was. A build that adds a sheet of
+  cells adds the engine, and one that removes the last removes it; `check` fails a file of figures
+  only with the engine, a file of cells without it, and a file without one that names 0.16. A page
+  of `'fit'` takes the largest figure's size in a file of figures only, and whole rows in one with
+  cells; `maxWidth` refuses a figure, naming it; a figure larger than its page warns, and one given
+  2 pages is refused. `show` prints a figure's size and alt text, and `csv` refuses one. `embeds`
+  takes a figure as a stack of one page, and `--write --alt` writes its alt text. `new --data`
+  keeps the JSON as written, the builder reads it as `lib.data` and can't change it, `build --data`
+  replaces it, and JSON that doesn't parse is refused. The rail line, drawn from its data block,
+  passes `check`. `lib.num`, `lib.esc`, `lib.el` and `lib.text` write what they should.
+- **Figures drawn from sheets.** The camping kit's Packing shows each value of `Summary.A3_C6` as
+  Summary shows it. A range that names no sheet draws the reason, and `recalc` and `check` name
+  the figure among the errors. A figure that gives both `svg` and `data`, data on a chart, no alt
+  text, or a `draw` that gives two drawings is refused.
+- **Out of sync through data,** on a copy of the camping kit with a hand-made sheet, Notes, and a
+  hand-made chart of Summary, Weights. A value typed over `Kit.D8` marks Summary, Packing, Notes
+  and Weights with `data-uses-diverged="Kit"` and the notice on each page, and Kit with only its
+  own; `recalc` warns of each and `check` fails each, as `Notes.B2 uses Kit.D8 through Summary.B7
+  and Summary.B3`; `build` clears them all. A changed cell that no value reads, a column widened,
+  and a style and a keep mark on cells that values read mark no other page. A changed number
+  format on a cell in a chart's range marks the chart. A formula that names `Kit['D' + 13]` marks
+  its page when `Kit.D13` changes. `check` fails `data-uses-diverged` added or removed by hand, and
+  a value typed into a hand-made sheet leaves the built sheet that reads it unmarked.
+- **Figures in browsers.** In Chrome, a figure's text with its own `fill` and `font-size` shows
+  them, text without them the engine's font, size and colour, and a cell's class still beats the
+  base style. In librsvg, a figure's text without attributes draws as text with the engine's font,
+  size and colour as attributes, pixel for pixel, and the budget's picture is the same under 0.16
+  and 0.17. The paragraphs on figures through `<img>` and on an animated figure's controls, above,
+  say what was checked there.
 - **`sheet.mjs embeds --alt`.** On a copy of the savings plan's page it finds three alt texts that
   don't say what their pages hold: the stack of Plan, the image of Summary, and one of Plan's page 2
   alone. `--write --alt` writes each from its page's rows, with row 1 again at the head of a later
@@ -478,3 +537,6 @@ Safari, which is why a stack needs a blank line before it
 7. A real desktop clipboard. The tests used each headless browser's own.
 8. Ctrl+Shift+U through a Linux input method in Chrome and Edge. It was checked by hand in
    Firefox only; the tests can't run an input method.
+9. A figure saved from the editor in Firefox and checked in Chrome ([open items](open-items.md), 36).
+10. An animated figure's controls in Safari or WebKit. Only its loop through `<img>` is tested
+    there.

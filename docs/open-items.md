@@ -21,10 +21,11 @@ engine version that closed it, and a new item goes at the end.
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([editing](editing.md)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 113.0 KB to every file; each example is 117 to 142 KB in all, and the
-    savings plan, with 50 rows of formulas, 157 KB. A
-    minifier that renames identifiers would roughly halve that. A file with several sheets carries
-    the engine once for all of them.
+10. **Open:** The engine adds 138.2 KB to every file with sheets of cells or charts, 25.1 KB more in
+    0.17 than in 0.16, for figures and the status that follows the data; each such example is 142 to
+    169 KB in all, and the savings plan, with 50 rows of formulas, 182 KB. A minifier that renames
+    identifiers would roughly halve that. A file with several sheets carries the engine once for all
+    of them, and a file of figures only carries none.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
 12. **Open:** A formula that uses `Date.now()` or `Math.random()` makes `check` fail every time.
@@ -87,3 +88,13 @@ engine version that closed it, and a new item goes at the end.
 33. **Closed (2026-12-14, engine 0.16):** A builder that fitted its columns sized its page with
     copies of the engine's rules for column widths and row heights. A builder can now leave the
     page to fit, with a widest width it allows ([builder tables](builder-tables.md#pages-that-fit)).
+34. **Closed (2026-12-14, engine 0.17):** A figure that a program drew lived in a file of its own
+    beside its program, often in another language, kept in step by hand. A figure is now a sheet
+    that the file's builder draws, checked and written by the engine, and a file of figures only
+    carries no engine ([figures](figures.md)).
+35. **Closed (2026-12-14, engine 0.17):** A sheet, chart or figure that used a diverged sheet's
+    values showed them with no notice. The status now follows the data to every page whose values
+    use a changed cell ([out of sync through data](figures.md#out-of-sync-through-data)).
+36. **Open:** A figure's numbers are written with 2 decimals so that browsers agree, as item 11
+    needs, but no test saves a figure from the editor in Firefox and checks it in Chrome; the
+    command line draws every figure in Chrome.

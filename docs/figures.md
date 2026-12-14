@@ -1,6 +1,9 @@
 # Figures
 
-Status: a design for engine 0.17, not built yet. It builds on [builders](builders.md),
+Status: built in engine 0.17. The examples are
+[wash-cycle.sheet.svg](../examples/wash-cycle.sheet.svg),
+[rail-line.sheet.svg](../examples/rail-line.sheet.svg) and the Packing figure of
+[camping-kit.sheet.svg](../examples/camping-kit.sheet.svg). It builds on [builders](builders.md),
 [builder tables](builder-tables.md) and [chart sheets](chart-sheets.md).
 
 ## Goal
@@ -85,25 +88,23 @@ that a program draws.
 
 A figure often shows what a sheet of the file holds, such as a table's totals. Such a figure is
 drawn from the sheet's values, after the formulas, so that it shows what the sheet shows, and an
-edit to the sheet reaches it. In the camping kit, this figure would draw the kit's weight by group
+edit to the sheet reaches it. In the camping kit, this figure draws the kit's weight by group
 from the Summary sheet, whose formulas read the Kit sheet:
 
 ```js
-sheets.push({ name: 'Packing', figure: {
-  width: 600, height: 90,
-  alt: 'The weight of the kit by group, as one strip divided by share.',
+const packing = { name: 'Packing', figure: {
+  width: 320, height: 110,
+  alt: 'The weight of the kit by group: a bar for each group, as long as its share of the whole kit.',
   data: 'Summary.A3_C6',
   draw: ([groups]) => {
-    let x = 10;
+    const most = Math.max(...groups.values.map(row => row[2]));
     return groups.values.map(([name, grams, share], i) => {
-      const w = share * 580;
-      const part = lib.el('rect', { x, y: 10, width: w - 2, height: 40, class: 'ss-s' + (i + 1) }) +
-        lib.text(x, 70, [name, groups.shown[i][1] + ' g']);
-      x += w;
-      return part;
+      const y = 12 + i * 24, w = Math.max(1, share / most * 140);
+      return lib.text(4, y + 14, name) + lib.el('rect', { x: 84, y: y + 2, width: w, height: 16, rx: 2, class: 'ss-s' + (i + 1) }) +
+        lib.text(90 + w, y + 14, groups.shown[i][1] + ' g, ' + groups.shown[i][2], { class: 'grams' });
     }).join('\n');
   },
-} });
+} };
 ```
 
 - **`data`** is a range on a sheet of the file, or a list of them, written as in a formula, such as
@@ -205,17 +206,21 @@ result that breaks a rule, naming the figure and what broke it, as
   `script`, `foreignObject`, `image`, `style`, `iframe`, `audio` and `video`, and any element
   outside the SVG namespace.
 - **Links stay inside the figure.** An `href` or `xlink:href` names an element of the same figure,
-  as `#Cycle-arrow`, and so does every `url(…)` in an attribute, as
-  `marker-end="url(#Cycle-arrow)"`. A link to anything else is refused.
+  as `#Cycle_arrow`, and so does every `url(…)` in an attribute, as
+  `marker-end="url(#Cycle_arrow)"`. A link to anything else is refused.
 - **Nothing reacts to events with code.** An attribute whose name starts with `on` is refused, and
   so is an animation of `href`, `xlink:href`, `style` or such an attribute.
 - **A `style` attribute** follows the rule for every style in the file: nothing that could load a
   file, so no `url(…)` at all. A figure's classes go in the file's styles, which a builder sets with
   `styles`. A figure may also use the chart colours' classes, `ss-s1` to `ss-s8`.
-- **Every id starts with the figure's name and a hyphen,** as `Cycle-arrow`, and is unique in the
-  file, the views' ids included. Cells' ids start with their sheet's name and a dot, as `Costs.A1`,
-  but SMIL names an element in a timing value by its id and a dot, as `begin="Cycle-hold2.begin"`,
-  so an id with a dot would be misread. The engine gives the figure's background and frame no id.
+- **Every id starts with the figure's name and an underscore,** as `Cycle_arrow`, and is unique in
+  the file, the views' ids included. Cells' ids start with their sheet's name and a dot, as
+  `Costs.A1`, but SMIL names an element in a timing value by its id and a dot, as
+  `begin="Cycle_hold2.begin"`, and misreads a dot or a hyphen in that id: Chrome drops such a timing
+  value, even with a backslash before the hyphen, and Firefox needs the backslash. So the engine
+  refuses a timing value that names an id with a hyphen or a dot, and a figure whose loop names its
+  steps by ids needs a name without a hyphen. The engine gives the figure's background and frame no
+  id.
 
 ## Text in a figure
 
@@ -229,6 +234,13 @@ result that breaks a rule, naming the figure and what broke it, as
   colour from the base style, and its elements inherit them unless their own attributes say
   otherwise. This changes the base style, so `upgrade` changes every file's base style line
   ([upgrades](#upgrades-and-older-engines)).
+- **How the rule leaves figures out.** Every `<text>` that the engine writes for a sheet or a chart
+  is a child of an `<svg>`: a column, the row numbers, or a chart's page. So the rule is
+  `svg>text`, and the frame holds the drawing in a `<g>`, so that no figure's text is a child of an
+  `<svg>`. The rule has only type selectors, so a cell's class, such as `.in`, still beats it, as it
+  beat 0.16's `text`. A selector such as `text:where(:not(.ss-fig text))` would say the same, but
+  librsvg doesn't read `:where()` and drops the whole rule, so its pictures lose the engine's font.
+  The notice on a page has a rule of its own, `.ss-drift text`.
 
 ## In the file
 
@@ -242,17 +254,20 @@ These would be the lines of the wash cycle, in a file of that figure alone:
 <rect class="ss-bg" x="31" y="21" width="520" height="80"/>
 <svg class="ss-fig" x="31" y="21" width="520" height="80">
 <desc>A wash cycle in four steps: fill, wash, rinse and spin.</desc>
+<g>
 <rect x="10" y="20" width="110" height="40" rx="6" class="box"/>
 <text x="65" y="45" text-anchor="middle">Fill</text>
 …
+</g>
 </svg>
 </svg>
 ```
 
 - **A figure's page** is an `<svg class="ss-sheet">` with `data-figure`, its size, in place of
   `data-rows`, and a view, as any sheet's page is. It holds the white background, then the figure's
-  frame, `<svg class="ss-fig">`, placed where a sheet's A1 is, the figure's size, and cutting off
-  what lies outside it. The frame holds the alt text as its `<desc>`, then the drawing.
+  frame, `<svg class="ss-fig">`, at the page's top left, the figure's size, and cutting off what
+  lies outside it. The frame holds the alt text as its `<desc>`, then a `<g>` with no attributes,
+  which holds the drawing ([text in a figure](#text-in-a-figure)).
 - **A figure has no table and no inputs block.** Its drawing is its only record, and the reader
   takes a sheet as a figure by its `data-figure`.
 - **The engine writes the drawing in one form,** whatever form the builder gave it:
@@ -260,8 +275,10 @@ These would be the lines of the wash cycle, in a file of that figure alone:
   - a `<text>` and everything in it are one line, as a cell's text is;
   - any other element that holds elements has an opening line, a line for each element it holds,
     and a closing line;
-  - whitespace between elements, comments and CDATA sections are dropped, and text is escaped as
-    the engine escapes a cell's text;
+  - whitespace between elements outside text, comments and CDATA markup are dropped, a CDATA
+    section's text is kept as text, text inside a `<text>` is kept as it was, and text is escaped
+    as the engine escapes a cell's text;
+  - `xlink:href` is written `href`, which every browser reads;
   - every number in the attributes that place and size shapes (`x`, `y`, `x1`, `y1`, `x2`, `y2`,
     `cx`, `cy`, `r`, `rx`, `ry`, `dx`, `dy`, `width`, `height`, `d`, `points` and `transform`) is
     written with at most 2 decimals. Animation timing is kept as written.
@@ -354,7 +371,7 @@ where no script runs.
 
   Its ids start with the figure's name, as every id in a figure does, so there is one loop to a
   figure.
-- **The controls are links to SMIL triggers,** as `<a href="#Cycle-hold2">`, with no script and no
+- **The controls are links to SMIL triggers,** as `<a href="#Cycle_hold2">`, with no script and no
   SMIL click events. They respond only where the file is opened as a page of its own, such as
   GitHub's Raw view of the file, in Chrome and Firefox. Inside an `<img>` the loop plays and the
   controls do nothing.
@@ -389,14 +406,15 @@ that use their changed cells ([out of sync through data](#out-of-sync-through-da
 
 ## Size
 
-- **The engine.** The 0.16 engine is 113.0 KB. Figures add the check and the writer for drawings,
-  figure sheets in the reader, the writer, page fit and the editor, figures drawn from sheets, the
-  data block, and the helpers in `lib` with the step loop. The status that follows the data adds
-  the record of what each formula reads, the marks, the notices and the dialog's list. That is
-  about 12 KB, so 0.17 would be about 125 KB. Every file with an engine pays for it; a file of
-  figures only pays for no engine.
-- **A file of figures** is its drawing, its builder and its data. A figure program of 300 to 500
-  lines makes a builder of about 10 to 20 KB, beside a drawing of 10 to 60 KB.
+- **The engine.** The 0.17 engine is 138.2 KB, 25.1 KB more than 0.16's 113.1 KB, about twice the
+  12 KB this design first estimated. The check and the writer for drawings, with the lists of
+  elements and attributes a figure may use, take 9.3 KB; the helpers in `lib`, with the step loop,
+  5.2 KB; and the record of what each formula reads, with the marks it drives, 2.5 KB. The rest is
+  figures in the builder's result, the worker, the command line's results and the editor. Every
+  file with an engine pays for it; a file of figures only pays for no engine.
+- **A file of figures** is its drawing, its builder and its data. The rail line is 5.6 KB, and the
+  wash cycle 31.5 KB, most of it the SMIL of its loop. A figure program of 300 to 500 lines makes a
+  builder of about 10 to 20 KB, beside a drawing of 10 to 60 KB.
 
 ## Upgrades and older engines
 
@@ -505,8 +523,8 @@ Summary.B7, and a hand-made chart of Summary:
 - **Keeping the drawing as the builder wrote it.** Comments, CDATA sections and the builder's own
   line breaks would then reach the file unchecked, a diff would follow the builder's layout, and
   numbers from `Math.sin` could differ between browsers.
-- **Ids that start with the sheet's name and a dot,** as cells' ids do. SMIL would misread them in
-  timing values.
+- **Ids that start with the sheet's name and a dot,** as cells' ids do, **or with a hyphen,** as
+  this design first had it. SMIL misreads both in timing values, Chrome even with a backslash.
 - **Pictures in `<image>`.** A link to a picture loads a file, and a picture held in the file as
   data can't be read or diffed. A figure is a drawing.
 - **Figures in one file each at a size of its own, or a figure over several pages.** Safari draws

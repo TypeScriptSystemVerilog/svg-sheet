@@ -36,6 +36,9 @@ const PANTRY = path.join(HERE, 'examples/pantry-stock.sheet.svg');
 const TRAINS = path.join(HERE, 'examples/weekday-trains.sheet.svg'), HEADS_MD = path.join(HERE, 'docs/column-heads.md');
 // The example of builder tables: a builder whose lib.table makes Kit, over two pages, and Summary.
 const KIT = path.join(HERE, 'examples/camping-kit.sheet.svg');
+// The examples of figures, each a file of one figure with no engine: the wash cycle, animated with
+// step controls, and the rail line, drawn from its data block.
+const WASH = path.join(HERE, 'examples/wash-cycle.sheet.svg'), RAIL = path.join(HERE, 'examples/rail-line.sheet.svg');
 const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.sheet.svg')).sort();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -222,7 +225,48 @@ async function planPages(load, shot, evalIn) {
   }
   return found;
 }
-const staticResponse = url => planResponse(url) ?? (url.endsWith('/fig.svg') ? rawSvg(svgBytes) : url.endsWith('/loan.svg') ? rawSvg(loanBytes)
+// The figures through <img>: the wash cycle, and the camping kit's Packing and Kit, each by its view
+// at its file's page size. A box of the wash cycle is filled #ddebf7 during its step, and #f6f8fa
+// otherwise; litBoxes reads which are lit in a screenshot of the cycle at the top left.
+const FIGURES_HTML = '<!doctype html><body style="margin:0;background:#ff00ff"><img src="wash.svg#Cycle" style="position:absolute;left:0;top:0">' +
+  '<img src="kit.svg#Packing" style="position:absolute;left:0;top:240px"><img src="kit.svg#Kit" style="position:absolute;left:400px;top:240px"></body>';
+const FIGURE_SIZES = '560x210,328x440,328x440';
+const litBoxes = png => {
+  const px = pixels(png), far = (rgb, want) => rgb.reduce((a, v, k) => a + Math.abs(v - parseInt(want.slice(1 + 2 * k, 3 + 2 * k), 16)), 0);
+  return [0, 1, 2, 3].filter(k => far(px(28 + 140 * k, 28), '#ddebf7') < far(px(28 + 140 * k, 28), '#f6f8fa'));
+};
+// The loop plays: step 1's box is lit 1.5 s in, and step 2's 4.5 s in. Returns what is wrong.
+async function washPlays(load, shot) {
+  await load();
+  await sleep(1500);
+  const a = litBoxes(await shot());
+  await sleep(3000);
+  const b = litBoxes(await shot());
+  return [...(same(a, [0]) ? [] : [`1.5 s in, boxes ${a.join()} are lit, want 0`]), ...(same(b, [1]) ? [] : [`4.5 s in, boxes ${b.join()} are lit, want 1`])];
+}
+// The wash cycle opened as GitHub's Raw view opens it: pause in step 2 holds it, the name of step 4
+// holds that step, and play goes on from it and wraps round to step 1. The button is at (34, 186) and
+// step k's name at (85 + 130k, 146). Returns what is wrong.
+async function washControls(load, shot, click) {
+  const found = [], expect = async (want, label) => { const got = litBoxes(await shot()); if (!same(got, want)) found.push(`${label}: boxes ${got.join()} are lit, want ${want.join()}`); };
+  await load();
+  await sleep(4500);
+  await expect([1], 'step 2 plays');
+  await click(34, 186);
+  await sleep(3500);
+  await expect([1], 'pause holds step 2 a step later');
+  await click(475, 146);
+  await sleep(800);
+  await expect([3], 'the name of step 4 holds it');
+  await click(34, 186);
+  await sleep(1500);
+  await expect([3], 'play goes on from step 4');
+  await sleep(3000);
+  await expect([0], 'the loop wraps round to step 1');
+  return found;
+}
+const staticResponse = url => planResponse(url) ?? (url.endsWith('/wash.svg') ? rawSvg(fs.readFileSync(WASH)) : /\/kit\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(KIT))
+  : url.endsWith('/figures.html') ? { body: FIGURES_HTML, type: 'text/html' } : url.endsWith('/fig.svg') ? rawSvg(svgBytes) : url.endsWith('/loan.svg') ? rawSvg(loanBytes)
   : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : url.endsWith('/cut.svg') ? rawSvg(read(cutFile))
   : /\/conv\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(CONV)) : url.endsWith('/views.html') ? { body: VIEWS_HTML, type: 'text/html' }
   : /\/sales\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(SALES)) : url.endsWith('/channels.html') ? { body: CHART_HTML('Channels'), type: 'text/html' }
@@ -327,15 +371,16 @@ console.log('# command line');
      t.includes('\n| 10 | Discount on orders over $1,000 | 10% | | -124.65 | |\n| 11 | Sales tax | 8.25% | | 92.55 | |\n| 12 | Total | | | 1,214.38 | |\n]]></metadata>\n'));
   // A document with several sheets has a table and an inputs block for each, sheet by sheet, and a
   // chart sheet a chart block in their place. An empty sheet, such as the blank example, has neither.
-  ok('in every example the tables come straight after the title and description, each followed by its inputs block, and each chart\'s block in its place among them, then the builder, if any, then the styles',
+  // A figure has no block, so a file of figures only starts with its builder.
+  ok('in every example the tables come straight after the title and description, each followed by its inputs block, and each chart\'s block in its place among them, then the builder and the data block, if any, then the styles',
      EXAMPLES.every(n => {
        const l = read(path.join(HERE, 'examples', n)).split('\n'), i = s => l.findIndex(x => x.startsWith(s));
        if (!l.some(x => x.startsWith('<metadata'))) return n === 'blank.sheet.svg';
-       const blocks = l.slice(i('<desc>') + 1, i('<style class="ss-base">')).filter(x => x.startsWith('<metadata')), b = blocks.findIndex(x => x.startsWith('<metadata class="ss-builder">'));
-       if (b >= 0 && b !== blocks.length - 1) return false;
-       const kinds = blocks.filter(x => !x.startsWith('<metadata class="ss-builder">')).map(x => /class="ss-(table|inputs|chart)"(?: data-name="([^"]*)")?/.exec(x).slice(1).join(':'));
+       const blocks = l.slice(i('<desc>') + 1, i('<style class="ss-base">')).filter(x => x.startsWith('<metadata')), rest = blocks.filter(x => !/^<metadata class="ss-(builder|data)"/.test(x));
+       if (!['', 'builder', 'builder,data'].includes(blocks.slice(rest.length).map(x => /class="ss-(\w+)"/.exec(x)[1]).join())) return false;
+       const kinds = rest.map(x => /class="ss-(table|inputs|chart)"(?: data-name="([^"]*)")?/.exec(x).slice(1).join(':'));
        const names = [...new Set(kinds.map(k => k.split(':')[1]))];
-       return l[i('<desc>') + 1].startsWith('<metadata class="ss-table"') &&
+       return l[i('<desc>') + 1].startsWith(rest.length ? '<metadata class="ss-table"' : '<metadata class="ss-builder">') &&
          kinds.join() === names.flatMap(nm => kinds.includes(`chart:${nm}`) ? [`chart:${nm}`] : [`table:${nm}`, ...(kinds.includes(`inputs:${nm}`) ? [`inputs:${nm}`] : [])]).join();
      }));
   const f = copy('stale-table.svg');
@@ -375,15 +420,18 @@ console.log('# command line');
 {
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
   // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
-  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 to 0.15, whose base style 0.16 keeps.
-  // Since 0.15 the grid leaves out the rows whose text runs over a column's line, which the budget's
-  // note does, so its grid path changes too, but from 0.15 itself.
+  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 to 0.16, whose base style's text
+  // rule 0.17 changes to leave out a figure's text. Since 0.15 the grid leaves out the rows whose text
+  // runs over a column's line, which the budget's note does, so its grid path changes too, but from
+  // 0.15 and 0.16 itself. A file of figures only carries no engine, and so no notice.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
-  ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
+  const figuresOnly = n => { const lines = read(path.join(HERE, 'examples', n)).match(/^<svg class="ss-sheet".*$/gm) || []; return lines.length > 0 && lines.every(l => l.includes(' data-figure=')); };
+  ok('every example\'s engine starts with the licence notice, inside the pinned code, and the examples of figures only have no engine',
+     EXAMPLES.every(n => figuresOnly(n) ? !read(path.join(HERE, 'examples', n)).includes('<script') : read(path.join(HERE, 'examples', n)).includes(notice)) && EXAMPLES.filter(figuresOnly).join() === 'rail-line.sheet.svg,wash-cycle.sheet.svg');
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12', '0.13', '0.14', '0.15']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12', '0.13', '0.14', '0.15', '0.16']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
     const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
@@ -395,7 +443,7 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    const style = !['0.9', '0.10', '0.11', '0.12', '0.13', '0.14', '0.15'].includes(v), gridded = v !== '0.15';
+    const style = true, gridded = v !== '0.15' && v !== '0.16';
     ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}${gridded ? ', the grid path' : ''}${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
        r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 6 : 4) + (gridded ? 2 : 0) && diff.some(l => l.startsWith('<path class="ss-line"')) === gridded, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
@@ -422,6 +470,29 @@ console.log('# static view in Chrome');
       async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'), e => page.eval(e));
     ok('the savings plan\'s Plan and the grouped expenses through <img>: each of their 3 pages by its view is 801 x 440 and, pixel for pixel, that part of the sheet drawn as one picture; as a markdown stack, the pages follow one another with no gap',
        !found.length, found.join('\n'));
+    // A figure's own text attributes win over the base style, and text without them takes the
+    // engine's font, size and colour; a cell's class still beats the base style.
+    const tf = path.join(tmp, 'figure-text.sheet.svg'), tjs = path.join(tmp, 'figure-text.js');
+    fs.writeFileSync(tjs, "return { page: 'fit', sheets: [{ name: 'T', figure: { width: 200, height: 100, alt: 'Text.', svg: '<text id=\"T_own\" x=\"10\" y=\"40\" fill=\"#cc0000\" font-size=\"30\">Own</text><text id=\"T_plain\" x=\"10\" y=\"80\">Plain</text>' } }] };\n");
+    cli('new', tf, '--builder', tjs);
+    const tp = await browser.newPage({ width: 400, height: 300, intercept: url => url.endsWith('/t.svg') ? rawSvg(fs.readFileSync(tf)) : url.endsWith('/kit.svg') ? rawSvg(fs.readFileSync(KIT)) : null });
+    const style = id => `(s => [s.fill, s.fontSize, s.fontFamily])(getComputedStyle(document.getElementById(${q(id)})))`;
+    await tp.goto('https://raw.invalid/t.svg');
+    const own = await tp.eval(style('T_own')), plain = await tp.eval(style('T_plain'));
+    await tp.goto('https://raw.invalid/kit.svg');
+    const cellIn = await tp.eval(style('Kit.C5'));
+    ok('a figure\'s text with its own fill and font-size shows them, and text without them the engine\'s font, size and colour; a cell\'s class still beats the base style',
+       own[0] === 'rgb(204, 0, 0)' && own[1] === '30px' && plain[0] === 'rgb(31, 35, 40)' && plain[1] === '13px' && /^Arial/.test(plain[2]) && cellIn[0] === 'rgb(5, 80, 174)', JSON.stringify([own, plain, cellIn]));
+    await tp.close();
+    const fp = await browser.newPage({ width: 800, height: 700, intercept: staticResponse });
+    const load = u => () => fp.goto('https://raw.invalid/' + u), shot = async () => Buffer.from((await fp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
+    await fp.goto('https://raw.invalid/figures.html');
+    await sleep(300);
+    const sizes = await fp.eval(IMG_SIZES), plays = await washPlays(load('figures.html'), shot);
+    ok('through <img>, the wash cycle, Packing and Kit each come out by their view at their file\'s page size, and the wash cycle\'s loop plays', sizes === FIGURE_SIZES && !plays.length, sizes + '\n' + plays.join('\n'));
+    const click = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await fp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
+    const controls = await washControls(load('wash.svg'), shot, click);
+    ok('the wash cycle opened as GitHub\'s Raw view opens it, under its policy: pause holds the step, a step\'s name holds that step, and play goes on from it', !controls.length, controls.join('\n'));
   } finally {
     await browser.close();
   }
@@ -1370,10 +1441,12 @@ console.log('# builders');
   // Hand edits that make a built sheet differ.
   f = copy('drift.sheet.svg', tmp, DRIFT);
   r = cli('check', f);
-  ok('a count on Tins changed by hand: Tins differs, its page carries the notice, and check fails, naming the cell and what the builder makes',
-     status(read(f), 'Tins') === 'diverged' && status(read(f), 'Baking') === 'in-sync' && read(f).split('data-name="Tins" data-rows')[1].split('<svg class="ss-sheet"')[0].includes('<g class="ss-drift">') &&
-     (sheetPart(read(f)).match(/<g class="ss-drift">/g) || []).length === 1 &&
-     r.status === 1 && r.out.includes('- sheet Tins differs from its builder: B2: the builder makes "8", the sheet holds "9"; change the builder to make what the sheet holds, or run build'), r.out);
+  ok('a count on Tins changed by hand: Tins differs, its page carries the notice, Summary, whose total reads it, carries the notice that it uses data out of sync, and check fails, naming the cell and what the builder makes',
+     status(read(f), 'Tins') === 'diverged' && status(read(f), 'Baking') === 'in-sync' && read(f).split('data-name="Tins" data-rows')[1].split('<svg class="ss-sheet"')[0].includes('>Out of sync with its builder<') &&
+     read(f).split('data-name="Summary" data-rows')[1].split('<svg class="ss-sheet"')[0].includes('>Uses data out of sync with its builder<') && / data-uses-diverged="Tins"/.test(sheetLine(read(f), 'Summary')) &&
+     (sheetPart(read(f)).match(/<g class="ss-drift">/g) || []).length === 2 &&
+     r.status === 1 && r.out.includes('- sheet Tins differs from its builder: B2: the builder makes "8", the sheet holds "9"; change the builder to make what the sheet holds, or run build') &&
+     r.out.includes('- sheet Summary uses data out of sync with its builder: Summary.B3 uses Tins.B2 through Tins.D8 and Tins.D2'), r.out);
   const differs = (name, from, to) => {
     const g = copy(name, tmp, PANTRY);
     edit(g, from, to);
@@ -1479,7 +1552,7 @@ console.log('# builder tables');
      ['Kit.A4', 'Kit.D4', 'Kit.A8', 'Kit.A28'].map(attrs).join('\n'));
   ok('a note that ends a table is kept with the row above it instead, and the numbers the methods return name the right rows: Summary\'s shares add up to 100%',
      has('Summary.A7', 'data-keep="next"') && !attrs('Summary.A8').includes('keep') && textOf(t, 'Summary.B7') === '4,824' && textOf(t, 'Summary.C7') === '100%' &&
-     / data-pages="2"/.test(sheetLine(t, 'Kit')) && t.includes('<style class="ss-user">\n.in{fill:#0550ae}\n</style>'), [attrs('Summary.A7'), attrs('Summary.A8'), textOf(t, 'Summary.C7')].join('\n'));
+     / data-pages="2"/.test(sheetLine(t, 'Kit')) && t.includes('<style class="ss-user">\n.in{fill:#0550ae}.grams{fill:#6e7781}\n</style>'), [attrs('Summary.A7'), attrs('Summary.A8'), textOf(t, 'Summary.C7')].join('\n'));
   // The grid under spilled text, in the weekday trains: the title and the note run over column A's
   // line, which leaves out rows 1 and 2; column B's line runs the whole height.
   const grid = /<path class="ss-line" d="([^"]*)"/.exec(read(TRAINS))[1];
@@ -1569,6 +1642,234 @@ console.log('# pages that fit');
   u = read(f);
   ok('upgrade takes the builder\'s page too, when a built sheet was in sync, and leaves the sheets in sync', r.status === 0 && root(u).includes(' data-page="401x440"') && !r.out.includes('warning') && !/ data-built="diverged"/.test(u), r.out);
   ok('the camping kit\'s page is as wide as Kit and 20 rows tall, as its builder\'s { width: \'fit\', rows: 20 } asks', root(read(KIT)).includes(` data-page="${sum(read(KIT), 'Kit') + 1}x440"`), root(read(KIT)));
+}
+
+console.log('# figures');
+{
+  const dir = path.join(tmp, 'figures');
+  fs.mkdirSync(dir);
+  let n = 0;
+  const made = (code, ...extra) => {
+    const js = path.join(dir, `f${++n}.js`), f = path.join(dir, `f${n}.sheet.svg`);
+    fs.writeFileSync(js, code);
+    return [cli('new', f, '--builder', js, ...extra), f];
+  };
+  const fig = (svg, more = '') => `return { page: 'fit', sheets: [{ name: 'F', figure: { width: 200, height: 60, alt: 'A test figure.', svg: ${q(svg)} } }${more}] };\n`;
+  const root = x => x.split('\n')[1], sheetLine = (x, name) => new RegExp(`\n<svg class="ss-sheet" data-name="${name}"[^>]*>\n`).exec(x)?.[0].trim() ?? '';
+  // A figure's drawing: the lines of the <g> in its frame, after the alt text.
+  const drawingOf = (x, name) => {
+    const at = x.indexOf(`<svg class="ss-sheet" data-name="${name}" data-figure=`), part = at < 0 ? '' : x.slice(at), body = part.slice(part.indexOf('</desc>\n') + 8);
+    return at < 0 ? null : body.startsWith('</svg>') ? '' : body.split('\n</svg>\n')[0].replace(/^<g>\n/, '').replace(/\n<\/g>$/, '');
+  };
+  const engineLine = v => `<script data-engine="svg-sheet/${v}" data-sha256="${JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v]}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
+  let t = read(WASH);
+  ok('the wash cycle: a file of one figure, with no engine line and its root naming the release; its page holds the white background, then the frame with the alt text and the drawing; check passes',
+     !t.includes('<script') && root(t).includes(` data-sheet="${CURRENT}" data-page="560x210"`) &&
+     t.includes('\n<svg class="ss-sheet" data-name="Cycle" data-figure="560x210" width="591" height="231">\n<rect class="ss-bg" x="31" y="21" width="560" height="210"/>\n<svg class="ss-fig" x="31" y="21" width="560" height="210">\n<desc>A washing machine') &&
+     cli('check', WASH).status === 0, root(t));
+  // What a figure may hold: each rule refuses its case, naming the figure and what broke the rule.
+  const refusals = [
+    ['<script>alert(1)</script>', 'figure F: <script> is not allowed'],
+    ['<foreignObject width="10" height="10"/>', 'figure F: <foreignObject> is not allowed'],
+    ['<image href="https://example.com/a.png" width="10" height="10"/>', 'figure F: <image> is not allowed'],
+    ['<style>rect{fill:red}</style>', 'figure F: <style> is not allowed'],
+    ['<rect width="10" height="10" onload="alert(1)"/>', 'figure F: <rect onload> runs code'],
+    ['<a href="https://example.com"><rect width="10" height="10"/></a>', 'figure F: <a href="https://example.com"> links outside the figure'],
+    ['<rect width="10" height="10" fill="url(https://example.com/p.svg#x)"/>', 'figure F: <rect fill="url(https://example.com/p.svg#x)"> links outside the figure'],
+    ['<a id="F_a" href="#F_a"><set attributeName="href" to="#F_b"/></a>', 'figure F: <set attributeName="href"> animates a link, a style or a handler'],
+    ['<rect id="box" width="10" height="10"/>', "figure F: the id box doesn't start with the figure's name and _, as F_arrow"],
+    ['<rect id="F_b" width="1" height="1"/><rect id="F_b" width="1" height="1"/>', 'figure F: the id F_b is used twice'],
+    ['<rect width="10"', 'figure F: its drawing is not well-formed XML'],
+    ['<rect width="10" height="10" style="fill:url(#F_x)"/>', 'could load a file'],
+    ['<x:a xmlns:x="urn:x"/>', 'figure F: <x:a> is not allowed'],
+    ['<rect width="1" height="1" data-x="1"/>', 'figure F: <rect data-x> is not allowed'],
+    ['<rect id="F_a-b" width="1" height="1"><set attributeName="x" to="1" begin="F_a-b.begin"/></rect>', 'names F_a-b, and SMIL misreads a - or a dot in an id there'],
+  ];
+  const wrong = refusals.map(([svg, why]) => [svg, why, made(fig(svg))[0]]).filter(([, why, r]) => !(r.status === 2 && r.out.includes(why)));
+  ok('a figure is refused, naming it and what broke the rule, for a script, a foreignObject, an image, a style element, an onload, a link and a url() that leave the figure, an animation of href, an id without the figure\'s name, a duplicate id, a drawing that doesn\'t parse, a style with url(), an element of another namespace, an attribute not on the list, and a - in an id that a timing names',
+     !wrong.length, wrong.map(([svg, why, r]) => `${svg}: wanted "${why}", got ${r.out}`).join('\n'));
+  // The writer: an element a line, a <text> and its <tspan>s on one, and numbers at 2 decimals.
+  let [r, f] = made("const pts = [0, 1, 2].map(k => [100 + 50 * Math.cos(k), 30 + 20 * Math.sin(k)]);\n" +
+    "const svg = '<!-- a comment -->\\n  <g   class=\"a\">\\n    <rect x=\"1.23456\" y=\"2\" width=\"3\" height=\"4\" transform=\"rotate(33.333 1e1 .5)\"/>\\n  </g>\\n' +\n" +
+    "  '<text x=\"1\" y=\"2\" fill=\"#c00\">one<tspan x=\"1\" dy=\"15\"><![CDATA[a<b]]></tspan></text>' +\n" +
+    "  '<path d=\"M' + pts.map(p => p.join(' ')).join('L') + 'a1 1 0 011 1z\"/><polyline points=\"' + pts.map(p => p.join(',')).join(' ') + '\"/><use xlink:href=\"#F_m\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"/><g id=\"F_m\"/>';\n" +
+    "return { page: 'fit', sheets: [{ name: 'F', figure: { width: 200, height: 60, alt: '  A writer\\n test. ', svg } }] };\n");
+  const r2 = v => String(Math.round(v * 100) / 100), pts = [0, 1, 2].map(k => [r2(100 + 50 * Math.cos(k)), r2(30 + 20 * Math.sin(k))]);
+  const want = ['<g class="a">', '<rect x="1.23" y="2" width="3" height="4" transform="rotate(33.33 10 0.5)"/>', '</g>',
+    '<text x="1" y="2" fill="#c00">one<tspan x="1" dy="15">a&lt;b</tspan></text>',
+    `<path d="M${pts.map(p => p.join(' ')).join('L')}a1 1 0 0 1 1 1z"/>`, `<polyline points="${pts.map(p => p.join(',')).join(' ')}"/>`, '<use href="#F_m"/>', '<g id="F_m"/>'].join('\n');
+  t = read(f);
+  ok('the writer puts an element on a line in the builder\'s order and attributes, a <text> and its <tspan>s on one line, drops comments, whitespace and CDATA markup, writes xlink:href as href, and numbers in the listed attributes at 2 decimals, path data and an arc\'s flags included; the alt text is one line',
+     r.status === 0 && drawingOf(t, 'F') === want && t.includes('<desc>A writer test.</desc>') && cli('check', f).status === 0, (drawingOf(t, 'F') ?? '') + '\n---\n' + want + '\n' + r.out);
+  // A drawing edited by hand, and a builder changed without a build.
+  let g = copy('edited.sheet.svg', dir, WASH);
+  edit(g, '<text x="75" y="47"', '<text x="76" y="47"');
+  const handEdited = cli('check', g);
+  g = copy('changed.sheet.svg', dir, WASH);
+  edit(g, "['Fill', 'Water runs into the drum.']", "['Fill', 'Water pours into the drum.']");
+  const changedBuilder = cli('check', g), rebuilt = cli('build', g);
+  ok('check fails a drawing edited by hand, and one whose builder changed without a build, saying to run build; build then makes the file pass',
+     handEdited.status === 1 && handEdited.out.includes("- figure Cycle isn't what its builder draws; run build") && changedBuilder.status === 1 && changedBuilder.out.includes("figure Cycle isn't what its builder draws") &&
+     rebuilt.status === 0 && rebuilt.out.includes('rebuilt Cycle') && read(g).includes('>Water pours into the drum.<') && cli('check', g).status === 0, handEdited.out + changedBuilder.out + rebuilt.out);
+  g = copy('throws.sheet.svg', dir, WASH);
+  edit(g, 'const loop = lib.stepLoop', "throw new Error('no steps');\nconst loop = lib.stepLoop");
+  const before = read(g), thrown = cli('recalc', g), checked = cli('check', g);
+  ok('a builder that throws leaves the drawing as it was, and recalc and check report the error with its line of the file',
+     thrown.status === 2 && /:\d+: the builder Error: no steps/.test(thrown.out) && read(g) === before && checked.status === 1 && /- the builder, line \d+: Error: no steps/.test(checked.out), thrown.out + checked.out);
+  // The engine comes and goes with the sheets of cells.
+  const both = path.join(dir, 'both.js');
+  fs.writeFileSync(both, "const t = lib.table('T');\nt.row(['a', 1]);\nreturn { page: 'fit', sheets: [{ name: 'F', figure: { width: 200, height: 60, alt: 'A figure.', svg: '<rect width=\"10\" height=\"10\"/>' } }, t.sheet()] };\n");
+  const fb = path.join(dir, 'both.sheet.svg');
+  r = cli('new', fb, '--builder', both);
+  const withTable = [r.status, read(fb).includes('\n<script data-engine='), cli('check', fb).status];
+  edit(fb, ', t.sheet()] };', '] };');
+  r = cli('build', fb);
+  const without = [r.status, r.out.trim(), read(fb).includes('<script'), cli('check', fb).status];
+  ok('a build that adds a sheet of cells adds the engine, and one that removes the last of them removes it; check passes both',
+     same(withTable, [0, true, 0]) && same(without, [0, `${fb}: removed T`, false, 0]), JSON.stringify([withTable, without]));
+  g = copy('engine.sheet.svg', dir, WASH);
+  fs.writeFileSync(g, read(g).replace(/\n<\/svg>\n$/, () => '\n' + engineLine(CURRENT.split('/')[1]) + '\n</svg>\n'));
+  const present = cli('check', g);
+  g = copy('no-engine.sheet.svg', dir, KIT);
+  fs.writeFileSync(g, read(g).split('\n').filter(l => !l.startsWith('<script')).join('\n'));
+  const missing = cli('check', g);
+  g = copy('old.sheet.svg', dir, WASH);
+  edit(g, `data-sheet="${CURRENT}"`, 'data-sheet="svg-sheet/0.16"');
+  const old = cli('check', g);
+  ok('check fails a file of figures only that carries the engine, a file with sheets of cells that lacks it, and a file without one whose root names a release before 0.17',
+     present.status === 1 && present.out.includes("it carries the engine, which a file of figures only doesn't; run recalc") && missing.status === 1 && missing.out.includes('it has no engine line') &&
+     old.status === 1 && old.out.includes('it has no engine line, which svg-sheet/0.16 needs; a file of figures only names 0.17 or later'), present.out + missing.out + old.out);
+  // Pages that fit: a file of figures only takes the largest figure's size; with sheets of cells,
+  // whole rows.
+  [r, f] = made("const t = lib.table('T');\nt.row(['a', 1]);\nreturn { page: 'fit', sheets: [{ name: 'F', figure: { width: 300, height: 100, alt: 'A figure.', svg: '<rect width=\"10\" height=\"10\"/>' } }, t.sheet()] };\n");
+  const twoFigs = made("const f = (name, w, h) => ({ name, figure: { width: w, height: h, alt: 'A figure.', svg: '' } });\nreturn { page: 'fit', sheets: [f('A', 300, 40), f('B', 120, 90)] };\n");
+  const tooWide = made("return { page: { maxWidth: 250 }, sheets: [{ name: 'Wide', figure: { width: 300, height: 40, alt: 'A figure.', svg: '' } }] };\n");
+  ok("a page of 'fit' takes the largest figure's width and height exactly in a file of figures only, and whole rows that hold the tallest figure in one with sheets of cells; a figure wider than maxWidth is refused, naming it",
+     r.status === 0 && root(read(f)).includes(' data-page="300x110"') && twoFigs[0].status === 0 && root(read(twoFigs[1])).includes(' data-page="300x90"') &&
+     tooWide[0].out.includes('the page would be 300 px wide, more than its maxWidth, 250 px, since figure Wide is that wide'), root(read(f)) + root(read(twoFigs[1])) + tooWide[0].out);
+  const big = made("return { page: '200x100', sheets: [{ name: 'Big', figure: { width: 300, height: 60, alt: 'A figure.', svg: '' } }] };\n")[0];
+  const paged = made("return { sheets: [{ name: 'F', pages: 2, figure: { width: 30, height: 60, alt: 'A figure.', svg: '' } }] };\n")[0];
+  ok('a figure larger than its page is cut off with a warning, and one given pages other than 1 is refused',
+     big.status === 0 && big.out.includes('warning: figure Big is larger than its 200 x 100 page, so its picture is cut off') && paged.status === 2 && paged.out.includes('figure F is one page'), big.out + paged.out);
+  // show, csv and embeds.
+  const shown = cli('show', WASH), csvd = cli('csv', path.join(HERE, 'examples/camping-kit.sheet.svg'), '--sheet', 'Packing');
+  ok('show prints a figure\'s size and alt text, and csv refuses a figure, as it has no values',
+     shown.status === 0 && shown.out === "Cycle: a figure, 560 x 210 px\nA washing machine's cycle in four steps, each lit in turn: fill, wash, rinse and spin.\n" && csvd.status === 2 && csvd.out.includes('sheet Packing is a figure, which has no values'), shown.out + csvd.out);
+  copy('wash-cycle.sheet.svg', dir, WASH);
+  copy('camping-kit.sheet.svg', dir, KIT);
+  const md = path.join(dir, 'figures.md');
+  fs.writeFileSync(md, '# Figures\n\n![The cycle](wash-cycle.sheet.svg#Cycle)\n\n<img src="camping-kit.sheet.svg#Packing" alt="Packing">\n');
+  const loose = cli('embeds', md), strict = cli('embeds', md, '--alt'), written = cli('embeds', md, '--write', '--alt'), after = read(md);
+  ok('embeds takes a figure as a stack of one page; embeds --alt fails an alt text that isn\'t the figure\'s, and --write --alt writes the figure\'s alt text',
+     loose.status === 0 && strict.status === 1 && written.status === 0 && after.includes("![A washing machine's cycle in four steps, each lit in turn: fill, wash, rinse and spin.](wash-cycle.sheet.svg#Cycle)") &&
+     after.includes('alt="The weight of the kit by group: a bar for each group, as long as its share of the whole kit."') && cli('embeds', md, '--alt').status === 0, loose.out + strict.out + written.out + after);
+  // The data block.
+  const json = path.join(dir, 'data.json');
+  fs.writeFileSync(json, '{"x": 1,\n   "list": [1,2]}\n');
+  [r, f] = made("let ok = true;\ntry { lib.data.x = 2; lib.data.list.push(3); } catch (e) { ok = 'threw'; }\nreturn { sheets: [{ name: 'D', cells: { A1: lib.data.x, B1: lib.data.list.length, C1: String(ok) } }] };\n", '--data', json);
+  t = read(f);
+  const block = /\n<metadata class="ss-data"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>\n/.exec(t)?.[1];
+  fs.writeFileSync(json, '{"x": 5, "list": []}');
+  const rebuild = cli('build', f, '--data', json), five = /<text id="D\.A1"[^>]*>5</.test(read(f));
+  fs.writeFileSync(json, '{"x": ');
+  const bad = cli('build', f, '--data', json);
+  ok('new --data keeps the JSON as written, after the builder, and the builder reads it as lib.data, which it can\'t change; build --data replaces it; JSON that doesn\'t parse is refused',
+     r.status === 0 && block === '{"x": 1,\n   "list": [1,2]}' && /<text id="D\.A1"[^>]*>1</.test(t) && /<text id="D\.B1"[^>]*>2</.test(t) && t.indexOf('class="ss-data"') > t.indexOf('class="ss-builder"') &&
+     rebuild.status === 0 && five && bad.status === 2 && bad.out.includes('is not JSON'), [r.out, block, rebuild.out, bad.out].join('\n'));
+  const rail = read(RAIL);
+  ok('the rail line: a figure drawn from its data block, with no engine, that passes check',
+     !rail.includes('<script') && rail.includes('<metadata class="ss-data"><![CDATA[\n{\n  "line": "Coast line",') && rail.includes('>Coast line: 21.6 km in 29 minutes</text>') && cli('check', RAIL).status === 0);
+  // lib's helpers for figures.
+  [r, f] = made("return { sheets: [{ name: 'L', cells: { A1: \"'\" + JSON.stringify([lib.num(12.0), lib.num(12.25), lib.num(-0.04), lib.esc('a<b & \"c\"'), lib.el('rect', { x: 1.25, y: null, class: 'a' }), " +
+    "lib.el('g', {}, lib.el('circle', { r: 2 })), lib.text(5, 10, 'one & two'), lib.text(5, 10, ['one', '', 'three'], { 'font-size': 26 }), lib.text(5, 10, 'a\\nb')]) } }] };\n");
+  const got = JSON.parse(/<text id="L\.A1"[^>]*>([^<]*)</.exec(read(f))?.[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') ?? 'null');
+  ok('lib.num, lib.esc, lib.el and lib.text write numbers with one decimal, escaped text, attributes in order, children, and a <tspan> a line, spaced as a cell\'s lines are',
+     same(got, ['12', '12.3', '0', 'a&lt;b &amp; &quot;c&quot;', '<rect x="1.3" class="a"/>', '<g><circle r="2"/></g>', '<text x="5" y="10">one &amp; two</text>',
+       '<text x="5" y="10" font-size="26"><tspan x="5">one</tspan><tspan x="5" dy="60">three</tspan></text>', '<text x="5" y="10"><tspan x="5">a</tspan><tspan x="5" dy="15">b</tspan></text>']), JSON.stringify(got));
+  // Figures drawn from sheets.
+  t = read(KIT);
+  const kitShown = id => /<text id="Summary\.(\w+)"[^>]*>([^<]*)</.exec(t.slice(t.indexOf(`<text id="Summary.${id}"`)))?.[2];
+  const packing = drawingOf(t, 'Packing') ?? '';
+  ok('the camping kit\'s Packing figure is drawn from Summary.A3_C6, after the formulas, with each value as Summary shows it',
+     ['3', '4', '5', '6'].every(row => packing.includes(`>${kitShown('A' + row)}</text>`) && packing.includes(`>${kitShown('B' + row)} g, ${kitShown('C' + row)}</text>`)) && cli('check', KIT).status === 0, packing);
+  const nope = made("return { sheets: [{ name: 'T', cells: { A1: 1 } }, { name: 'P', figure: { width: 100, height: 40, alt: 'A figure.', data: ['T.A1', 'Nope.A1_B2'], draw: () => '' } }] };\n");
+  const nopeCheck = cli('check', nope[1]);
+  ok('a range that names no sheet draws the reason in place of the drawing, and recalc and check name the figure among the errors',
+     nope[0].status === 0 && nope[0].out.includes('errors in P #REF') && drawingOf(read(nope[1]), 'P') === '<text x="50" y="20" text-anchor="middle">#REF: no sheet is named Nope</text>' &&
+     nopeCheck.out.includes('errors in P #REF'), nope[0].out + nopeCheck.out);
+  const both2 = made("return { sheets: [{ name: 'P', figure: { width: 100, height: 40, alt: 'A figure.', svg: '', data: 'T.A1', draw: () => '' } }] };\n")[0];
+  const onChart = made("return { sheets: [{ name: 'T', cells: { A1: 1 } }, { name: 'C', chart: { data: 'T.A1' } }, { name: 'P', figure: { width: 100, height: 40, alt: 'A figure.', data: 'C.A1', draw: () => '' } }] };\n")[0];
+  const noAlt = made("return { sheets: [{ name: 'P', figure: { width: 100, height: 40, svg: '' } }] };\n")[0];
+  const changing = made("return { sheets: [{ name: 'T', cells: { A1: 1 } }, { name: 'P', figure: { width: 100, height: 40, alt: 'A figure.', data: 'T.A1', draw: () => '<rect width=\"' + Math.random() + '\"/>' } }] };\n")[0];
+  ok('a figure that gives both svg and data, data on a chart, no alt text, or a draw that gives a different drawing each time it runs is refused, saying why',
+     both2.status === 2 && both2.out.includes('figure P gives either svg, or data and draw') && onChart.status === 2 && onChart.out.includes('figure P: its data, C.A1, is on a chart, which has no cells') &&
+     noAlt.status === 2 && noAlt.out.includes('figure P has no alt text') && changing.status === 2 && changing.out.includes("a figure's draw gave a different drawing each time it ran"), [both2.out, onChart.out, noAlt.out, changing.out].join('\n'));
+}
+
+console.log('# out of sync through data');
+{
+  const dir = path.join(tmp, 'uses');
+  fs.mkdirSync(dir);
+  // The camping kit with a hand-made sheet, Notes, whose B2 reads Summary.B7 and B3 Kit.D13 by a
+  // name it computes, and a hand-made chart of Summary, Weights.
+  const base = path.join(dir, 'notes.sheet.svg');
+  fs.copyFileSync(KIT, base);
+  edit(base, '\n<script', '\n<metadata class="ss-inputs" data-name="Notes"><![CDATA[\nB2 =Summary.B7\nB3 =Kit[\'D\' + 13]\n]]></metadata>\n' +
+    '<metadata class="ss-chart" data-name="Weights"><![CDATA[\ndata Summary.A3_B6\n]]></metadata>\n<svg class="ss-sheet" data-name="Notes" data-rows="3"><text id="Notes.A2">Total</text></svg>\n<script');
+  cli('recalc', base);
+  const sheetLine = (x, name) => new RegExp(`\n<svg class="ss-sheet" data-name="${name}"[^>]*>\n`).exec(x)?.[0].trim() ?? '';
+  const usesOf = (x, name) => / data-uses-diverged="([^"]*)"/.exec(sheetLine(x, name))?.[1] ?? null;
+  // The notices on a page: what each says.
+  const notices = (x, name) => [...(sheetPart(x).split(`\n<svg class="ss-sheet" data-name="${name}"`)[1] ?? '').split('\n<svg class="ss-sheet"')[0].matchAll(/<g class="ss-drift">.*?font-weight:bold">([^<]*)</g)].map(m => m[1]);
+  const variant = (name, from, to) => { const f = path.join(dir, name + '.sheet.svg'); fs.copyFileSync(base, f); edit(f, from, to); return [f, cli('recalc', f)]; };
+  ok('the copy of the kit with Notes and Weights passes check, and no page is marked', cli('check', base).status === 0 && !sheetPart(read(base)).includes('data-uses-diverged'));
+  let [f, r] = variant('typed', '\nD8 =SUM(D5_D7)\n', '\nD8 2000\n');
+  let t = read(f), c = cli('check', f);
+  const lines = ['sheet Summary uses data out of sync with its builder: Summary.B3 uses Kit.D8', 'figure Packing uses data out of sync with its builder: its data uses Kit.D8 through Summary.B3',
+    'sheet Notes uses data out of sync with its builder: Notes.B2 uses Kit.D8 through Summary.B7 and Summary.B3', 'chart Weights uses data out of sync with its builder: its data uses Kit.D8 through Summary.B3'];
+  ok('a value typed by hand over Kit.D8 makes Kit diverge; Summary, Packing, Notes and Weights each carry data-uses-diverged="Kit" and the notice on each page, and Kit only its own',
+     ['Summary', 'Packing', 'Notes', 'Weights'].every(n => usesOf(t, n) === 'Kit' && same(notices(t, n), ['Uses data out of sync with its builder'])) &&
+     usesOf(t, 'Kit') === null && same(notices(t, 'Kit'), ['Out of sync with its builder', 'Out of sync with its builder']), ['Kit', 'Summary', 'Packing', 'Notes', 'Weights'].map(n => sheetLine(t, n) + ' ' + q(notices(t, n))).join('\n'));
+  ok('recalc warns of each such page, and check fails it, naming its first value that uses a changed cell and the steps between them',
+     lines.every(l => r.out.includes('warning: ' + l) && c.out.includes('- ' + l)) && c.status === 1, r.out + c.out);
+  const rebuilt = cli('build', f);
+  ok('rebuilding Kit clears every page that used it', rebuilt.status === 0 && !sheetPart(read(f)).includes('data-uses-diverged') && !sheetPart(read(f)).includes('ss-drift') && cli('check', f).status === 0, rebuilt.out);
+  // Changes that reach no other page.
+  [f, r] = variant('unread', /(\nD7 =B7 \* C7\n)/, '$1A5 \'Tent!\n');
+  const unread = [read(f), r.out];
+  [f, r] = variant('look', /(<svg class="ss-col" id="Kit\.col-D"[^>]*) width="\d+"/, '$1 width="150"');
+  const look = read(f);
+  [f, r] = variant('kept', /<text id="Kit\.D8"([^>]*)>/, '<text id="Kit.D8"$1 style="fill:#c00">');
+  edit(f, /<text id="Kit\.A6"([^>]*)>/, '<text id="Kit.A6"$1 data-keep="next">');
+  cli('recalc', f);
+  const kept = read(f);
+  ok('a changed Kit cell that no value reads, a column widened by hand, and a cell that values read given a style and a keep mark each make Kit diverge and mark no other page',
+     [unread[0], look, kept].every(x => / data-built="diverged"/.test(sheetLine(x, 'Kit')) && !sheetPart(x).includes('data-uses-diverged')), [unread[1], sheetLine(look, 'Kit'), sheetLine(kept, 'Kit')].join('\n'));
+  // A number format, on a cell that a chart's range holds.
+  [f, r] = variant('format', '\n<script', '\n<metadata class="ss-chart" data-name="Items"><![CDATA[\ndata Kit.A5_C7\n]]></metadata>\n<script');
+  edit(f, /<text id="Kit\.C6"([^>]*) data-fmt="#,##0"/, '<text id="Kit.C6"$1 data-fmt="0.0"');
+  r = cli('recalc', f);
+  t = read(f);
+  ok('a changed number format on a Kit cell that a chart\'s range holds marks that chart, and the pages whose values read the cell',
+     usesOf(t, 'Items') === 'Kit' && r.out.includes('chart Items uses data out of sync with its builder: its data uses Kit.C6') && usesOf(t, 'Summary') === 'Kit' && usesOf(t, 'Weights') === 'Kit', r.out + sheetLine(t, 'Items'));
+  // Notes.B2 is cleared, so that the name Notes.B3 computes is its only way to Kit.D13.
+  [f] = variant('computed', '\nD13 =SUM(D10_D12)\n', '\nD13 1000\n');
+  edit(f, '\nB2 =Summary.B7\n', '\n');
+  r = cli('recalc', f);
+  ok('a formula that reads a Kit cell by a name it computes, as Kit[\'D\' + 13], marks its page when that cell changes',
+     usesOf(read(f), 'Notes') === 'Kit' && r.out.includes('sheet Notes uses data out of sync with its builder: Notes.B3 uses Kit.D13'), r.out);
+  f = path.join(dir, 'marked.sheet.svg');
+  fs.copyFileSync(base, f);
+  edit(f, 'data-name="Notes" data-rows="3"', 'data-name="Notes" data-rows="3" data-uses-diverged="Kit"');
+  const added = cli('check', f);
+  [f] = variant('removed', '\nD8 =SUM(D5_D7)\n', '\nD8 2000\n');
+  edit(f, 'data-name="Notes" data-rows="3" data-uses-diverged="Kit"', 'data-name="Notes" data-rows="3"');
+  const removed = cli('check', f);
+  ok('check fails a data-uses-diverged added or removed by hand', added.status === 1 && added.out.includes('stale or not in canonical form') && removed.status === 1 && removed.out.includes('stale or not in canonical form'), added.out + removed.out);
+  // A value typed into a hand-made sheet that a built sheet reads: the builders test's Calc reads Data.A1.
+  const calc = path.join(tmp, 'builders', 'calc.sheet.svg');
+  ok('a value typed into a hand-made sheet that a built sheet reads leaves the built sheet as it was, unmarked',
+     /<text id="Calc\.B1"[^>]*>14</.test(read(calc)) && / data-built="in-sync"/.test(sheetLine(read(calc), 'Calc')) && !sheetPart(read(calc)).includes('data-uses-diverged'));
 }
 
 console.log('# several sheets in Chrome');
@@ -1965,14 +2266,15 @@ console.log('# builders in Chrome');
     const drifted = () => page.eval(`[...document.querySelectorAll('.tab.drift')].map(b => b.textContent).join()`);
     const built = name => page.eval(`SvgSheet.doc.sheets.find(s => s.name === ${q(name)}).built ?? null`);
     const onOpen = await shown();
-    ok('the editor opens the pantry with Tins changed by hand byte for byte, with a dialog that lists Tins and its cell, and the tab of Tins marked',
+    ok('the editor opens the pantry with Tins changed by hand byte for byte, with a dialog that lists Tins and its cell, and under it Summary, which uses its changed cell; the tab of Tins is marked, and Summary\'s marked as using it',
        await text() === original && onOpen.includes('Sheets out of sync with the builder') && onOpen.includes('Tins') && onOpen.includes('B2: the builder makes "8", the sheet holds "9"') &&
-       await drifted() === 'Tins', onOpen);
+       /These pages use its changed cells:\s+sheet Summary uses data out of sync with its builder: Summary\.B3 uses Tins\.B2 through Tins\.D8 and Tins\.D2/.test(onOpen) &&
+       await drifted() === 'Tins' && await page.eval(`[...document.querySelectorAll('.tab.uses')].map(b => b.textContent).join()`) === 'Summary', onOpen);
     await d.click('button[data-act=keep]');
     const tabsOf = await page.eval(`[...document.querySelectorAll('.tab[data-sheet]')].map(b => [b.textContent, b.classList.contains('built'), /^url\\("data:image\\/svg\\+xml,/.test(getComputedStyle(b, '::before').maskImage), b.title])`);
     ok('each tab of a sheet the builder makes starts with the builder\'s icon, and its tooltip says so, out of sync on Tins; Notes, made by hand, has neither',
        same(tabsOf.map(([n, b, i]) => n + ':' + b + ':' + i), ['Summary:true:true', 'Baking:true:true', 'Tins:true:true', 'Spices:true:true', 'Notes:false:false']) &&
-       tabsOf[2][3] === 'Made by the file\'s builder, and out of sync with it. Double-click to rename' && tabsOf[0][3] === 'Made by the file\'s builder. Double-click to rename' &&
+       tabsOf[2][3] === 'Made by the file\'s builder, and out of sync with it. Double-click to rename' && tabsOf[0][3] === 'Made by the file\'s builder. Uses data out of sync with its builder. Double-click to rename' &&
        tabsOf[4][3] === 'Double-click to rename', JSON.stringify(tabsOf));
     const closed = await shown();
     await d.menu('File', 'Builder', 'Show differences');
@@ -2026,8 +2328,8 @@ console.log('# builder tables in Chrome');
     const d = chromeDriver(page), text = () => page.eval('SvgSheet.text()');
     const dialog = () => page.eval(`document.querySelector('.dlg').parentNode.getAttribute('visibility') === 'visible'`);
     const tabs = () => page.eval(`[...document.querySelectorAll('.tab.built')].map(b => b.textContent).join()`);
-    ok('the editor opens the camping kit byte for byte, its builder\'s lib.table giving the same sheets in the browser as on the command line: no dialog, and both tabs built',
-       await text() === original && !await dialog() && await tabs() === 'Kit,Summary', await tabs());
+    ok('the editor opens the camping kit byte for byte, its builder\'s lib.table and Packing\'s draw giving the same sheets and figure in the browser as on the command line: no dialog, and every tab built',
+       await text() === original && !await dialog() && await tabs() === 'Kit,Summary,Packing', await tabs());
     await d.menu('File', 'Builder', 'Rebuild all');
     await d.idle();
     const rebuilt = await text() === original;
@@ -2035,6 +2337,20 @@ console.log('# builder tables in Chrome');
     await d.menu('Format', 'Fit column width');
     await d.idle();
     ok('Rebuild all leaves the file byte for byte, and Format > Fit column width gives column C the width that widths \'fit\' gave it', rebuilt && await text() === original, changed(original, await text()).join('\n'));
+    // A weight typed into Kit redraws Packing through Summary's formulas, and marks the pages that
+    // use Kit's changed cell; Rebuild sheet clears them.
+    await page.eval(`SvgSheet.sheet('Kit')`);
+    await d.entry('C5', '2450');
+    const usesOf = () => page.eval(`SvgSheet.doc.sheets.map(s => s.name + ':' + (s.uses || []).join(' ')).join()`);
+    const redrawn = await page.eval(`SvgSheet.doc.sheets.find(s => s.name === 'Packing').figure.svg`), marked = await usesOf(), saved = await text();
+    await d.menu('File', 'Builder', 'Rebuild sheet');
+    await d.idle();
+    ok('a weight typed into Kit redraws Packing through Summary\'s formulas, and marks Summary and Packing as using Kit\'s changed cell, in the file too; Rebuild sheet clears them',
+       redrawn.includes('>2,768 g, 48%</text>') && marked === 'Kit:,Summary:Kit,Packing:Kit' && saved.includes('data-name="Packing" data-figure="320x110" data-uses-diverged="Kit"') &&
+       await usesOf() === 'Kit:,Summary:,Packing:' && await text() === original, [redrawn, marked, await usesOf()].join('\n'));
+    await page.eval(`SvgSheet.sheet('Packing')`);
+    const figTab = await page.eval(`[!!document.querySelector('svg.ss-fig rect.ss-s1'), getComputedStyle(document.querySelector('.f')).display, document.querySelector('.tab.on').title]`);
+    ok('the Packing tab shows the figure where a sheet shows its grid, with no formula bar, and says that the builder draws it', figTab[0] === true && figTab[1] === 'none' && figTab[2] === 'Drawn by the file\'s builder. ', JSON.stringify(figTab));
   } finally {
     await browser.close();
   }
@@ -2396,6 +2712,22 @@ const cutMisses = (px, dx, dy) => CUT_BOXES.filter(([, row, x0, x1, want]) => in
     spawnSync('python3', [path.join(HERE, 'tools/render-librsvg.py'), path.join(HERE, 'examples/loan-schedule.sheet.svg'), loanPng, path.join(tmp, 'loan.pdf')]);
     const m = misses(fs.readFileSync(loanPng), LOAN_POINTS);
     ok('librsvg draws the loan\'s heavy border 2 px wide, and its headings, fills and borders where the browsers do', !m.length, m.join('\n'));
+    // 0.17 changed the base style's rule for text. librsvg reads the new rule, so the budget's picture
+    // is the same, pixel for pixel, under 0.16 and 0.17; and a figure's text without attributes is
+    // drawn as text with the engine's font, size and colour given as attributes.
+    const render = (file, name) => { const out = path.join(tmp, name + '.png'); spawnSync('python3', [path.join(HERE, 'tools/render-librsvg.py'), file, out, path.join(tmp, name + '.pdf')]); return fs.readFileSync(out); };
+    const old = copy('budget-0.16.svg');
+    fs.writeFileSync(old, read(old).split('\n').map(l => l.startsWith('<script') ? `<script data-engine="svg-sheet/0.16" data-sha256="${JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/0.16']}"><![CDATA[${read(path.join(HERE, 'releases', '0.16.min.js'))}]]></script>` : l).join('\n'));
+    cli('recalc', old);
+    const figText = attrs => {
+      const js = path.join(tmp, 'rsvg-text.js'), f = path.join(tmp, `rsvg-text${attrs ? '-attrs' : ''}.sheet.svg`);
+      fs.writeFileSync(js, `return { page: 'fit', sheets: [{ name: 'T', figure: { width: 200, height: 40, alt: 'Text.', svg: '<text x="10" y="25"${attrs}>Plain text 123</text>' } }] };\n`);
+      cli('new', f, '--builder', js);
+      return render(f, path.basename(f, '.sheet.svg'));
+    };
+    ok('in librsvg, the budget under 0.17 is its picture under 0.16 pixel for pixel, and a figure\'s text takes the engine\'s font, size and colour',
+       read(old).includes('data-sheet="svg-sheet/0.16"') && render(old, 'budget-0.16').equals(render(EXAMPLE, 'budget-0.17')) &&
+       figText('').equals(figText(' font-family="Arial,Helvetica,Liberation Sans,sans-serif" font-size="13" fill="#1f2328"')));
   }
 }
 {
@@ -2684,6 +3016,12 @@ console.log('# views in WebKit');
       for (let k = 0; k < 3; k++) pf.push(...await planPages(async f => { await wp.goto(`http://127.0.0.1:${srv.address().port}/${f}`); await sleep(400); }, () => wp.screenshot(), e => wp.evaluate(e)));
       await wp.close();
       ok(`WebKit ${wk.version()}, three rounds: each page of Plan and of the grouped expenses by its view at 801 x 440, pixel for pixel as that part of the one picture, and each stack with no gap`, !pf.length, pf.join('\n'));
+      const fpage = await wk.newPage({ viewport: { width: 800, height: 700 } }), url = f => `http://127.0.0.1:${srv.address().port}/${f}`;
+      await fpage.goto(url('figures.html'));
+      await sleep(500);
+      const wsizes = await fpage.evaluate(IMG_SIZES), wplays = await washPlays(() => fpage.goto(url('figures.html')), () => fpage.screenshot());
+      await fpage.close();
+      ok(`WebKit ${wk.version()}: through <img>, the wash cycle, Packing and Kit each by their view at their file's page size, and the wash cycle's loop plays`, wsizes === FIGURE_SIZES && !wplays.length, wsizes + '\n' + wplays.join('\n'));
     } finally {
       srv.close();
       await wk.close();
@@ -2717,6 +3055,13 @@ console.log('# Firefox');
       }
       const found = await planPages(async f => { await ff.goto(`http://127.0.0.1:${srv.address().port}/${f}`); await sleep(300); }, () => ff.shot(), e => ff.eval(e));
       ok('static view, the savings plan\'s Plan and the grouped expenses through <img>: each page by its view, pixel for pixel as that part of the one picture, and each stack with no gap', !found.length, found.join('\n'));
+      const furl = f => `http://127.0.0.1:${srv.address().port}/${f}`;
+      await ff.goto(furl('figures.html'));
+      await sleep(300);
+      const fsizes = await ff.eval(IMG_SIZES), fplays = await washPlays(() => ff.goto(furl('figures.html')), () => ff.shot());
+      ok('static view: through <img>, the wash cycle, Packing and Kit each by their view at their file\'s page size, and the wash cycle\'s loop plays', fsizes === FIGURE_SIZES && !fplays.length, fsizes + '\n' + fplays.join('\n'));
+      const fcontrols = await washControls(() => ff.goto(furl('wash.svg')), () => ff.shot(), (x, y) => ff.pointer([{ type: 'pointerMove', x, y }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]));
+      ok('the wash cycle opened as GitHub\'s Raw view opens it, under its policy: pause holds the step, a step\'s name holds that step, and play goes on from it', !fcontrols.length, fcontrols.join('\n'));
       await ff.goto(`http://127.0.0.1:${srv.address().port}/cut.svg`);
       await sleep(300);
       const cutWrong = cutMisses(pixels(await ff.shot()), -31, -21);

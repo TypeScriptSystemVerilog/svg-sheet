@@ -11,6 +11,8 @@ of its own, and a markdown document can show each as its own image. A long sheet
 pages, which a markdown document shows as a stack of images
 ([Embedding in markdown](#embedding-in-markdown)). A file can also carry the script that makes its
 sheets, its builder, and then knows whether its sheets still match it ([builders](docs/builders.md)).
+The builder can also draw figures, such as a block diagram or the steps of a process, each a sheet
+of the file, and a file of figures alone carries no engine at all ([figures](docs/figures.md)).
 Formulas are plain JavaScript expressions. Read as text, the file opens with a markdown table of
 the values as shown and then the formulas, so a person or an AI agent can read the sheet without the
 markup that draws it. The file keeps one cell per line, so a diff shows the cells that changed, and
@@ -28,7 +30,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.16. It is young: the file format may still change between versions, but every
+This is version 0.17. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 
@@ -121,7 +123,9 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [grouped-expenses.sheet.svg](examples/grouped-expenses.sheet.svg) | Expenses under bold group labels, over three pages. Each label row is marked to keep with the row below it, so no page ends on a label: Food moves to page 2, and Leisure with its sub-label Travel to page 3. [Keep with next](docs/keep-with-next.md) shows it as a stack. |
 | [weekday-trains.sheet.svg](examples/weekday-trains.sheet.svg) | A timetable, then fares, over three pages of 8 rows, each table under a title and a row of column heads. Both rows of heads are marked as column heads, so the alt text of page 2 starts with the timetable's heads, and that of page 3, which starts the fares, repeats none. [Column heads](docs/column-heads.md) shows it as a stack. |
 | [pantry-stock.sheet.svg](examples/pantry-stock.sheet.svg) | A file with a builder: a script in the file makes a sheet for each shelf of a pantry, Baking, Tins and Spices, and a Summary whose formulas name each shelf's total, as `=Baking.D7`. A fifth sheet, Notes, is made by hand, and the builder leaves it alone. Edit a count by hand and the sheet is marked out of sync with its builder. |
-| [camping-kit.sheet.svg](examples/camping-kit.sheet.svg) | A file whose builder makes its sheets with `lib.table`: Kit lists a camping kit's items under four groups, with a total for each and one for the whole kit, over two pages; Summary sums the weight by group. The builder leaves the column widths, the page counts and the page's width to fit, and gives the file's styles. [Builder tables](docs/builder-tables.md) shows Kit as a stack. |
+| [camping-kit.sheet.svg](examples/camping-kit.sheet.svg) | A file whose builder makes its sheets with `lib.table`: Kit lists a camping kit's items under four groups, with a total for each and one for the whole kit, over two pages; Summary sums the weight by group. The builder leaves the column widths, the page counts and the page's width to fit, and gives the file's styles. [Builder tables](docs/builder-tables.md) shows Kit as a stack. Packing is a figure drawn from Summary's values, so a weight edited on Kit reaches it, and marks it as using data out of sync with the builder. |
+| [wash-cycle.sheet.svg](examples/wash-cycle.sheet.svg) | A figure alone, with no engine in the file: a washing machine's cycle in four steps, which plays as a loop. Opened as a page of its own, as GitHub's Raw view opens it, its controls pause the loop and hold a step. |
+| [rail-line.sheet.svg](examples/rail-line.sheet.svg) | A figure drawn from the file's data block, as a model's output would be: a rail line's stations placed by distance, with the running time between each two. `build --data` redraws it from new data. |
 | [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 440. Download it to start a sheet of your own. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
@@ -131,6 +135,10 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 [![A tour of formulas: column A says what each row shows, column B shows the formula as text and column C its result, from =SUM(D4_H4) giving 14, through a two-line row, to the error values #ERR, #CYCLE, #NUM, #VALUE and #REF.](examples/formula-tour.sheet.svg)](examples/formula-tour.sheet.svg)
 
 [![A trip's summary: travel costs 1,088 and the stay 975, 53% and 47% of a total of 2,063, which is 412.60 a night, and the largest single item is 840. Each figure is a formula that names cells on the sheets Travel and Stay.](examples/trip-budget.sheet.svg#Summary)](examples/trip-budget.sheet.svg)
+
+[![A washing machine's cycle in four steps, each lit in turn: fill, wash, rinse and spin.](examples/wash-cycle.sheet.svg)](examples/wash-cycle.sheet.svg)
+
+[![The coast line's six stations, from Harbour to Airport, 21.6 km, placed by distance, with the minutes between each two.](examples/rail-line.sheet.svg)](examples/rail-line.sheet.svg)
 
 [![A column chart of sales by channel, month by month: online sales rise from 42 in January to 104 in December, and store sales from 80 to 121, the store ahead in every month.](examples/monthly-sales.sheet.svg#Channels)](examples/monthly-sales.sheet.svg)
 
@@ -231,8 +239,8 @@ Run these from the repository's folder.
 node sheet.mjs recalc budget.sheet.svg       # recompute every cell and rewrite the static values
 node sheet.mjs check budget.sheet.svg        # exit 1 if anything is stale or not allowed
 node sheet.mjs new budget.sheet.svg --title "Title" --cols 10 --rows 20
-node sheet.mjs new stock.sheet.svg --builder stock.js   # a file from a builder, which it keeps
-node sheet.mjs build stock.sheet.svg         # run the file's builder and rebuild its sheets
+node sheet.mjs new stock.sheet.svg --builder stock.js [--data data.json]   # a file from a builder, which it keeps, with its data
+node sheet.mjs build stock.sheet.svg [--data data.json]   # run the file's builder and rebuild its sheets and figures
 node sheet.mjs upgrade budget.sheet.svg      # replace the engine with the latest pinned release, rebuilding built sheets that were in sync
 node sheet.mjs show budget.sheet.svg [--inputs] [--sheet NAME]   # print the values, or the inputs, as a grid
 node sheet.mjs csv budget.sheet.svg [--sheet NAME]          # print the values as shown, as CSV
@@ -249,13 +257,17 @@ holds, row by row, for screen readers, and `--write --alt` writes it.
 
 `check` reads a sheet without running its script. It fails when one of these is true:
 
-- the engine line is missing, or is not a pinned release;
+- the engine line is missing, or is not a pinned release. A file of figures only has none, and its
+  root names a release, 0.17 or later, that the commands run; such a file fails when it does carry
+  the engine;
 - there is another script element. Text in a well-formed table or inputs block, such as `<script`
   inside a formula's string or a value, is not an element and doesn't count;
 - a static value is stale, or the file is not in canonical form, which also catches event
   attributes and extra elements; the message names the cell;
 - a style could load a file (`url(`, `@import`, `image-set` and the like);
-- a `data-bg` is not a colour.
+- a `data-bg` is not a colour;
+- a built sheet differs from what its builder makes, a page uses such a sheet's changed cells, or
+  a figure isn't what its builder draws ([builders](docs/builders.md), [figures](docs/figures.md)).
 
 `recalc` refuses a sheet whose engine is not pinned. `upgrade` replaces that engine, so run it only
 after reading the sheet's formulas.
@@ -277,7 +289,7 @@ explains what opening a sheet can do.
 [docs/](docs/README.md) holds the detail: [the file format](docs/file-format.md),
 [formulas](docs/formulas.md), [editing in a browser](docs/editing.md),
 [how formulas run](docs/security.md), [documents with several sheets](docs/multi-sheet-documents.md),
-[chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md), [keep with next](docs/keep-with-next.md), [column heads](docs/column-heads.md), [builders](docs/builders.md), [builder tables](docs/builder-tables.md),
+[chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md), [keep with next](docs/keep-with-next.md), [column heads](docs/column-heads.md), [builders](docs/builders.md), [builder tables](docs/builder-tables.md), [figures](docs/figures.md),
 [what was verified](docs/verification.md) and [open items](docs/open-items.md).
 
 ## License
