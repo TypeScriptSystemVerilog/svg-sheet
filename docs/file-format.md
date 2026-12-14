@@ -1,6 +1,6 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.15"` and `data-rows`, the image
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.16"` and `data-rows`, the image
 view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a
 page size, `data-page`, when one is set ([Pages](#pages)). A file can also hold several sheets
 ([Several sheets](#several-sheets)). The file has three parts, in this order, after the title and
@@ -393,7 +393,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.14" data-sha256="a7a8…e6a5"><![CDATA[/*! svg-sheet engine 0.15 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.14" data-sha256="c0da…ca2c"><![CDATA[/*! svg-sheet engine 0.16 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -407,7 +407,9 @@ column widths, the pages of each sheet, the inputs and the cells, and the builde
 `D7 =B7 * C7` to the inputs block, with or without the space, or change a column's `width`, and
 `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.15 leaves a column's grid line out of the rows whose text runs over
+**Older versions.** Version 0.16 lets a builder leave the page to fit
+([builder tables](builder-tables.md#pages-that-fit)), and changes nothing else in a file, so
+`upgrade` changes a 0.15 sheet's root line and engine line. Version 0.15 leaves a column's grid line out of the rows whose text runs over
 it, and adds what builders need for tables ([builder tables](builder-tables.md)). It keeps 0.14's
 base style, so `upgrade` changes a 0.14 sheet's root line and engine line, and the grid path of a
 sheet whose text runs over a column's line. A 0.14 engine draws such lines again, and can't run a
