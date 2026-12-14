@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.15 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.16 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.15';
+  const VERSION = '0.16';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const ROW = 22, LINE = 15, FONT = 13, GUTTER = 32, PAD = 4, WIDTH = 80, BASELINE = 15, BAR = 32, BAR_LINE = 20, TABS = 26, LIMIT_MS = 3000;
@@ -912,8 +912,24 @@
     if (!out || typeof out !== 'object' || !Array.isArray(out.sheets)) return { why: 'a builder returns { sheets: [...] }' };
     const extra = Object.keys(out).find(k => !['page', 'styles', 'grid', 'sheets'].includes(k));
     if (extra) return { why: `a builder's result has sheets, page, styles and grid, and no ${extra}` };
-    const page = out.page === undefined ? null : pageOf(String(out.page));
-    if (out.page !== undefined && (!page || page.w + 'x' + page.h !== String(out.page))) return { why: `${out.page} is not a page: a page is written as 801x440, from 100 to 4000 px each way` };
+    // page is a size, as 801x440, or 'fit', or {width, rows, maxWidth}, where width and rows are each
+    // a number or 'fit', and left out is 'fit'. The model's page is {w, h}, plus fitW and fitR for the
+    // parts the engine fits (fittedPage), and max, the widest it may fit.
+    let page = null;
+    if (out.page === 'fit' || out.page && typeof out.page === 'object') {
+      const p = out.page === 'fit' ? {} : out.page, bad = Object.keys(p).find(k => !['width', 'rows', 'maxWidth'].includes(k));
+      if (bad) return { why: `a page has width, rows and maxWidth, and no ${bad}` };
+      const width = p.width === undefined ? 'fit' : p.width, rows = p.rows === undefined ? 'fit' : p.rows;
+      if (width !== 'fit' && !(Number.isInteger(width) && width >= 100 && width <= 4000)) return { why: `a page's width is 'fit' or 100 to 4000 px, not ${width}` };
+      if (rows !== 'fit' && !(Number.isInteger(rows) && rows >= 3 && rows <= 181)) return { why: `a page's rows are 'fit' or 3 to 181, not ${rows}` };
+      if (p.maxWidth !== undefined && !(Number.isInteger(p.maxWidth) && p.maxWidth >= 100 && p.maxWidth <= 4000)) return { why: `a page's maxWidth is 100 to 4000 px, not ${p.maxWidth}` };
+      page = { w: width === 'fit' ? null : width, h: rows === 'fit' ? null : rows * ROW };
+      if (width === 'fit') Object.assign(page, { fitW: true, max: p.maxWidth });
+      if (rows === 'fit') page.fitR = true;
+    } else if (out.page !== undefined) {
+      page = pageOf(String(out.page));
+      if (!page || page.w + 'x' + page.h !== String(out.page)) return { why: `${out.page} is not a page: a page is written as 801x440, or 'fit', from 100 to 4000 px each way` };
+    }
     const css = out.styles === undefined ? undefined : String(out.styles).trim();
     if (css !== undefined && LOADS.test(css)) return { why: 'its styles could load a file, with url(), @import, image-set(), @font-face, an escape or a character reference' };
     if (out.grid !== undefined && typeof out.grid !== 'boolean') return { why: `grid is true or false, not ${out.grid}` };
@@ -1004,19 +1020,49 @@
       if (have < need && fitted.has(k)) sh.widths[k] = clampW(width(k) + Math.ceil(need - have));
     }
   }
-  // A sheet the builder makes with its widths 'fit' gets them fitted, and with its pages left out,
-  // or 'fit', gets as many as its rows need, once the values are known: after a build, and after a
-  // rebuild in the editor.
+  // The page a builder leaves to fit, spec being the model's page, for the sheets of list, each
+  // [sheet, its values]: as wide as the widest sheet of cells, its columns and the line at their
+  // right; and the fewest whole rows tall that hold the tallest on one page, by the engine's own row
+  // heights and page breaks. A chart sheet takes the page it gets. widest names the widest sheet.
+  function fittedPage(d, list, spec) {
+    const [x0, y0] = origin(d), cells = list.filter(([sh]) => !sh.chart), dflt = defaultPage(d);
+    let w = spec.w, h = spec.h, widest = null;
+    if (spec.fitW) {
+      w = dflt.w;
+      if (cells.length) {
+        const wide = cells.map(([sh, v]) => [sh.name, extent(sh, v).W - x0]).reduce((a, b) => b[1] > a[1] ? b : a);
+        [widest, w] = [wide[0], Math.min(4000, Math.max(100, wide[1]))];
+      }
+    }
+    if (spec.fitR) {
+      let n = 3;
+      while (n < 181 && cells.some(([sh, v]) => extent(sh, v, { y0, h: n * ROW, n: 1 }).H - 1 - y0 > n * ROW)) n++;
+      h = cells.length ? n * ROW : dflt.h;
+    }
+    return { w, h, widest };
+  }
+  // A sheet the builder makes with its widths 'fit' gets them fitted; then the page, when the builder
+  // leaves it to fit; then a sheet with its pages left out, or 'fit', gets as many as its rows need.
+  // This happens once the values are known: after a build, and after a rebuild in the editor. Returns
+  // the page fitted, with max, the widest the builder allows, or null.
   function fitBuilt(d, vals) {
     d.sheets.forEach((sh, i) => {
       if (sh.fitW) fitWidths(sh, vals[i] || {}, d.css);
       delete sh.fitW;
       for (const c of Object.values(sh.cells || {})) delete c.spill;
+    });
+    let fitted = null;
+    if (d.page && (d.page.fitW || d.page.fitR)) {
+      fitted = { ...fittedPage(d, d.sheets.map((sh, i) => [sh, vals[i] || {}]), d.page), max: d.page.max };
+      d.page = { w: fitted.w, h: fitted.h };
+    }
+    d.sheets.forEach((sh, i) => {
       if (!sh.fit) return;
       delete sh.fit;
       const n = fitCount(d, sh, vals[i] || {});
       if (n > 1) sh.pages = n; else delete sh.pages;
     });
+    return fitted;
   }
   // What the builder makes of sheet name, with a chart's settings filled in as the engine fills them,
   // and a page count worked out as fitBuilt works it out, from the values the sheet has now; or null
@@ -1065,12 +1111,18 @@
   // page, the styles and the grid that a builder gives belong to the whole file, so when one of them
   // differs, every built sheet does.
   function markBuilt(d, vals, made) {
-    const off = [], drift = { sheets: {}, missing: [] };
-    if (made.page && !(d.page && d.page.w === made.page.w && d.page.h === made.page.h)) off.push(`the page: the builder makes ${made.page.w} x ${made.page.h}`);
+    const off = [], drift = { sheets: {}, missing: [] }, wants = new Map(d.sheets.map(sh => [sh.name, wanted(d, vals, made, sh.name)]));
+    if (made.page) {
+      // A page left to fit is fitted to the built sheets as the builder makes them, and to the others
+      // as they are.
+      const p = made.page.fitW || made.page.fitR ? fittedPage(d, d.sheets.map((sh, i) => [wants.get(sh.name) || sh, vals[i] || {}]), made.page) : made.page;
+      if (made.page.max && p.widest !== null && p.w > made.page.max) off.push(`the page: sheet ${p.widest} is ${p.w} px wide, more than the builder's maxWidth, ${made.page.max} px`);
+      else if (!(d.page && d.page.w === p.w && d.page.h === p.h)) off.push(`the page: the builder makes ${p.w} x ${p.h}`);
+    }
     if (made.css !== undefined && (d.css || '') !== made.css) off.push('the styles');
     if (made.grid !== undefined && (d.grid !== false) !== made.grid) off.push(`the grid: the builder turns it ${made.grid ? 'on' : 'off'}`);
     d.sheets.forEach(sh => {
-      const w = wanted(d, vals, made, sh.name);
+      const w = wants.get(sh.name);
       if (!w && !sh.built) return;
       sh.built = !off.length && w && shape(sh) === shape(w) ? 'in-sync' : 'diverged';
       if (sh.built === 'diverged') drift.sheets[sh.name] = differences(sh, w, off);
@@ -1083,12 +1135,17 @@
   // removes a built sheet it no longer makes, and the empty Sheet1 a file of only a builder starts
   // with, and takes the styles and the grid the builder gives. only names the sheet to rebuild, or
   // lists the sheets. Returns the names of the sheets removed.
+  // The page, the styles and the grid the builder gives, put into d. A page left to fit keeps the
+  // size it has until fitBuilt fits it.
+  function applySettings(d, made) {
+    if (made.page) d.page = made.page.fitW || made.page.fitR ? { ...made.page, w: made.page.w || (d.page || defaultPage(d)).w, h: made.page.h || (d.page || defaultPage(d)).h } : { w: made.page.w, h: made.page.h };
+    if (made.css !== undefined) d.css = made.css;
+    if (made.grid !== undefined) d.grid = made.grid;
+  }
   function applyBuild(d, made, only) {
     const removed = [], first = !d.sheets.some(sh => sh.built), pick = only === null || only === undefined ? null : [].concat(only);
     if (!pick) {
-      if (made.page) d.page = { ...made.page };
-      if (made.css !== undefined) d.css = made.css;
-      if (made.grid !== undefined) d.grid = made.grid;
+      applySettings(d, made);
       for (let i = d.sheets.length - 1; i >= 0; i--) {
         const sh = d.sheets[i], mine = made.sheets.some(m => m.name === sh.name);
         if (!mine && (sh.built || first && sh.name === SHEET1 && !sh.chart && !Object.keys(sh.cells).length)) removed.unshift(...d.sheets.splice(i, 1).map(x => x.name));
@@ -1491,16 +1548,20 @@
       return { text: serialize(d, vals, engineLine), errors, warnings: [...overflows(d, vals), ...unnamable(d), ...chartWarnings(d, vals)], drift };
     };
     // Rebuild every built sheet from the builder; changed says which sheets were rebuilt or added.
-    // With inSync, only the sheets that were in sync are rebuilt, as upgrade does.
+    // With inSync, only the sheets that were in sync are rebuilt, as upgrade does, and the page, the
+    // styles and the grid too when one was: they were in sync with it.
     api.buildText = async (text, engineLine, opts) => {
       calc = calc || sandbox(document.body);
       const d = parse(text);
       if (!d.builder) throw new Error('the file has no builder');
       const made = await build(d, text), before = new Map(d.sheets.map(sh => [sh.name, shape(sh)]));
       const only = opts && opts.inSync ? d.sheets.filter(sh => sh.built === 'in-sync').map(sh => sh.name) : null;
-      const removed = applyBuild(d, made, only), vals = await calc(d.sheets);
+      const removed = applyBuild(d, made, only);
+      if (only && only.length) applySettings(d, made);
+      const vals = await calc(d.sheets);
       settle(d, vals);
-      fitBuilt(d, vals);
+      const fitted = fitBuilt(d, vals);
+      if (fitted && fitted.max && fitted.widest !== null && fitted.w > fitted.max) throw new Error(`builder:0: the page would be ${fitted.w} px wide, more than its maxWidth, ${fitted.max} px, since sheet ${fitted.widest} is that wide`);
       const drift = driftLines(markBuilt(d, vals, made));
       const changed = made.sheets.map(m => m.name).filter(name => d.sheets.some(x => x.name === name) && before.get(name) !== shape(d.sheets.find(x => x.name === name))).map(name => (before.has(name) ? 'rebuilt ' : 'added ') + name);
       return { text: serialize(d, vals, engineLine), changed, removed, errors: errorsOf(d, vals), warnings: [...overflows(d, vals), ...unnamable(d), ...chartWarnings(d, vals)], drift };

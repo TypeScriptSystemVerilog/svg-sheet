@@ -375,15 +375,15 @@ console.log('# command line');
 {
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
   // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
-  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 to 0.14, whose base style 0.15 keeps.
+  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 to 0.15, whose base style 0.16 keeps.
   // Since 0.15 the grid leaves out the rows whose text runs over a column's line, which the budget's
-  // note does, so its grid path changes too.
+  // note does, so its grid path changes too, but from 0.15 itself.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   ok('every example\'s engine starts with the licence notice, inside the pinned code', EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)));
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12', '0.13', '0.14']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12', '0.13', '0.14', '0.15']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
     const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
@@ -395,9 +395,9 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    const style = !['0.9', '0.10', '0.11', '0.12', '0.13', '0.14'].includes(v);
-    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}, the grid path${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
-       r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 8 : 6) && diff.some(l => l.startsWith('<path class="ss-line"')), r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+    const style = !['0.9', '0.10', '0.11', '0.12', '0.13', '0.14', '0.15'].includes(v), gridded = v !== '0.15';
+    ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}${gridded ? ', the grid path' : ''}${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
+       r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 6 : 4) + (gridded ? 2 : 0) && diff.some(l => l.startsWith('<path class="ss-line"')) === gridded, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
 }
 
@@ -1514,6 +1514,61 @@ console.log('# builder tables');
   ok('upgrade rebuilds each built sheet that was in sync, Baking, back to what its builder makes, and leaves Tins, which had diverged, as it was',
      r.status === 0 && r.out.includes('rebuilt Baking') && /<text id="Baking\.B2"[^>]*>3</.test(u) && /<text id="Tins\.B2"[^>]*>9</.test(u) &&
      / data-built="diverged"/.test(sheetLine(u, 'Tins')) && / data-built="in-sync"/.test(sheetLine(u, 'Baking')), r.out);
+}
+
+console.log('# pages that fit');
+{
+  const dir = path.join(tmp, 'page-fit');
+  fs.mkdirSync(dir);
+  let n = 0;
+  const made = code => {
+    const js = path.join(dir, `p${++n}.js`), f = path.join(dir, `p${n}.sheet.svg`);
+    fs.writeFileSync(js, code);
+    return [cli('new', f, '--builder', js), f];
+  };
+  const root = x => x.split('\n')[1], sheetLine = (x, name) => new RegExp(`\n<svg class="ss-sheet" data-name="${name}"[^>]*>\n`).exec(x)?.[0].trim() ?? '';
+  const sum = (x, name) => [...x.matchAll(new RegExp(`<svg class="ss-col" id="${name}\\.col-[A-Z]+"[^>]* width="(\\d+)"`, 'g'))].reduce((a, m) => a + +m[1], 0);
+  // Two tables: Wide, whose long head sets the page's width, and Tall, of 16 rows, whose title in
+  // 16 px makes its row 25 px.
+  const two = page => "const a = lib.table('Wide', { title: 'Wide' });\na.heads(['Name', 'A much longer head than the rest', 'C']);\na.row(['x', 1, 2]);\n" +
+    "const b = lib.table('Tall', { title: 'A table of sixteen rows' });\nb.heads(['Item', 'Value']);\nfor (let i = 1; i <= 14; i++) b.row(['Item ' + i, i]);\n" +
+    `return { page: ${page}, sheets: [a.sheet(), b.sheet()] };\n`;
+  let [r, f] = made(two("'fit'"));
+  let u = read(f);
+  const w = Math.max(sum(u, 'Wide'), sum(u, 'Tall')) + 1;
+  ok("page 'fit' is as wide as the widest sheet, its columns and the line at their right, and the fewest whole rows of 22 px that hold the tallest on one page: 16 rows with a 25 px title take 17",
+     r.status === 0 && sum(u, 'Wide') > sum(u, 'Tall') && root(u).includes(` data-page="${w}x374"`) && !sheetPart(u).includes(' data-pages=') && !/ data-built="diverged"/.test(u) && cli('check', f).status === 0, root(u) + r.out);
+  const fitFile = f;
+  [r, f] = made("const t = lib.table('Exact');\nt.heads(['A', 'B']);\nfor (let i = 1; i <= 15; i++) t.row(['r' + i, i]);\nreturn { page: 'fit', sheets: [t.sheet()] };\n");
+  ok('16 rows of 22 px take a page of 16 rows exactly, the last row giving up a pixel to show its line', r.status === 0 && /x352"/.test(root(read(f))), root(read(f)));
+  [r, f] = made(two("{ width: 'fit', rows: 6 }"));
+  u = read(f);
+  ok("{ width: 'fit', rows: 6 } fits the width and makes the page 6 rows tall, over which Tall's rows take 3 pages",
+     r.status === 0 && root(u).includes(` data-page="${w}x132"`) && / data-pages="3"/.test(sheetLine(u, 'Tall')) && cli('check', f).status === 0, root(u) + sheetLine(u, 'Tall') + r.out);
+  [r] = made(two('{ maxWidth: 200 }'));
+  ok('a page fitted wider than its maxWidth fails the build, naming the widest sheet',
+     r.status !== 0 && r.out.includes(`the page would be ${w} px wide, more than its maxWidth, 200 px, since sheet Wide is that wide`), r.out);
+  const why = page => made(two(page))[0].out;
+  ok("rows of 2, a width that is neither a number nor 'fit', and a key a page lacks are refused, saying why",
+     why('{ rows: 2 }').includes("a page's rows are 'fit' or 3 to 181, not 2") && why("{ width: 'wide' }").includes("a page's width is 'fit' or 100 to 4000 px, not wide") &&
+     why('{ height: 300 }').includes('a page has width, rows and maxWidth, and no height'));
+  // A sheet made by hand counts too.
+  f = copy('hand.sheet.svg', dir, fitFile);
+  edit(f, '\n<script', '\n<svg class="ss-sheet" data-name="Notes" data-rows="1"><svg class="ss-col" id="Notes.col-A" width="900"></svg><text id="Notes.A1">n</text></svg>\n<script');
+  const hand = cli('recalc', f).out;
+  r = cli('build', f);
+  u = read(f);
+  ok('a sheet made by hand counts: widened past the page, it makes the built sheets differ, naming the page, and build fits the page to it',
+     hand.includes('warning: sheet Wide differs from its builder: the page: the builder makes 901 x 374') && root(u).includes(' data-page="901x374"') && !/ data-built="diverged"/.test(u) && cli('check', f).status === 0, hand + r.out);
+  // upgrade from 0.15, after the builder's page was changed by hand: the sheets were in sync, so
+  // the page is taken too.
+  f = copy('old-kit.sheet.svg', dir, KIT);
+  const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/0.15'];
+  fs.writeFileSync(f, read(f).replace("page: { width: 'fit', rows: 20 }", "page: '401x440'").split('\n').map(l => l.startsWith('<script') ? `<script data-engine="svg-sheet/0.15" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', '0.15.min.js'))}]]></script>` : l).join('\n'));
+  r = cli('upgrade', f);
+  u = read(f);
+  ok('upgrade takes the builder\'s page too, when a built sheet was in sync, and leaves the sheets in sync', r.status === 0 && root(u).includes(' data-page="401x440"') && !r.out.includes('warning') && !/ data-built="diverged"/.test(u), r.out);
+  ok('the camping kit\'s page is as wide as Kit and 20 rows tall, as its builder\'s { width: \'fit\', rows: 20 } asks', root(read(KIT)).includes(` data-page="${sum(read(KIT), 'Kit') + 1}x440"`), root(read(KIT)));
 }
 
 console.log('# several sheets in Chrome');

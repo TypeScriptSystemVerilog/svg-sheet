@@ -47,7 +47,10 @@ under spilled text, was checked on 2026-12-14 with the same browsers and tools, 
 passed every check below. Each earlier example's file under 0.15 differs from its file under 0.14
 only in its root line and its engine line, and, in the four whose text runs over a column's line,
 its grid path. The camping kit example, and those four before and after, were also inspected by
-eye, in Chrome, through `<img>`.
+eye, in Chrome, through `<img>`. Version 0.16, which lets a builder leave the page to fit, was
+checked on 2026-12-14 with the same browsers and tools, where `test.mjs` passed every check below.
+Each earlier example's file under 0.16 differs from its file under 0.15 only in its root line and
+its engine line, and the camping kit's also in its page, now as wide as Kit.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -119,7 +122,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 403 of its checks:
+**`test.mjs`** passes all 413 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -127,14 +130,14 @@ Safari, which is why a stack needs a blank line before it
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.15 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.16 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice. A 0.2 sheet, which has no notice, and a 0.3
   sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.15, changing only its root line, its base style line, its engine line, its grid
+  moves each to 0.16, changing only its root line, its base style line, its engine line, its grid
   path, which leaves the note's row out, and the lines of the cells whose text it cuts off. A 0.4, a
   0.5, a 0.6, a 0.7 and a 0.8 sheet each recalculate with their own engine and pass `check`, and
-  `upgrade` changes only their root line, base style line, grid path and engine line; a 0.9 to 0.14
-  sheet's base style line stays too. The budget's 0.2 to 0.14 forms
+  `upgrade` changes only their root line, base style line, grid path and engine line; a 0.9 to 0.15
+  sheet's base style line stays too, and a 0.15 sheet's grid path. The budget's 0.2 to 0.15 forms
   upgrade to today's budget, without its page, byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
@@ -339,6 +342,13 @@ Safari, which is why a stack needs a blank line before it
   the grid turned on by hand each make the built sheets differ; styles that could load a file and a
   result's unknown key are refused. `upgrade` from 0.14 rebuilds the pantry's Baking, in sync, and
   leaves Tins, diverged, as it was.
+- **Pages that fit.** `page: 'fit'` makes a page as wide as the widest sheet and 17 rows tall for
+  16 rows under a 25 px title; 16 rows of 22 px take exactly 16. `{ width: 'fit', rows: 6 }` fits
+  the width and spreads the taller sheet over 3 pages. A fitted page wider than `maxWidth` fails
+  the build, naming the sheet, and bad widths, rows and keys are refused. A sheet made by hand
+  widened past the page makes the built sheets differ, and `build` fits the page to it. `upgrade`
+  from 0.15 takes the builder's page when a built sheet was in sync. The camping kit's page is as
+  wide as Kit and 20 rows tall.
 - **Builder tables, in the editor in Chrome.** The camping kit opens byte for byte with no dialog
   and both tabs built; Rebuild all leaves the file byte for byte, and Fit column width gives column
   C the width that `'fit'` gave it.

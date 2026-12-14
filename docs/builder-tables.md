@@ -1,6 +1,6 @@
 # Builder tables
 
-Status: built in engine 0.15. It builds on [builders](builders.md),
+Status: built in engine 0.15; pages that fit came in 0.16. It builds on [builders](builders.md),
 [keep with next](keep-with-next.md) and [column heads](column-heads.md).
 
 ## Goal
@@ -129,6 +129,33 @@ return { styles: '.in{fill:#0550ae}', sheets: [t.sheet()] };
 - **The marks follow from the rows:** each title, note, row of heads and band is kept with the row
   below it, and each row of heads is marked as column heads.
 
+## Pages that fit
+
+A builder that fits its columns can't know how wide they come out, and a row whose font is larger
+is taller than 22 px, so a builder that sized its page itself had to copy the engine's rules for
+both. Since engine 0.16 the engine sizes the page instead.
+
+- **`page: 'fit'`** makes every page as wide as the widest sheet of cells, its columns and the line
+  at their right, and the fewest whole rows of 22 px tall that hold the tallest sheet on one page.
+  The engine works the height out with its own row heights and page breaks, a title in 16 px, the
+  row of column letters when the headings show, and the last row giving up a pixel when the rows
+  fill the page exactly, so that each sheet whose pages are left to fit gets one page.
+- **`page: { width, rows, maxWidth }`** fits one of the two and sets the other: `width` is `'fit'`
+  or px, from 100 to 4000, and `rows` is `'fit'` or a number of 22 px rows, from 3 to 181, as Page
+  setup takes them. Left out, each is `'fit'`. `{ width: 'fit', rows: 14 }` suits sheets that span
+  several pages.
+- **`maxWidth`** is the widest a fitted page may be, such as the width of the column a markdown
+  host shows images in. `build` fails, naming the widest sheet, when the page would be wider.
+- **Every sheet of cells counts,** built or made by hand, since a page that cuts a sheet off is
+  never wanted. A chart sheet takes the page it gets.
+- **The engine fits the columns first,** then the page, then each sheet's page count.
+- **In sync:** the page is compared with the page the fit gives now, from the built sheets as the
+  builder makes them and the other sheets as they are. A sheet made by hand and widened past the
+  page makes the built sheets differ, naming the page, until `build` fits the page again. When the
+  fitted page would be wider than `maxWidth`, the built sheets differ, saying so.
+- **The file stores the page as a size,** as `data-page="328x440"`, as before, so its format
+  doesn't change.
+
 ## The file's settings from a builder
 
 - **`styles`** in the builder's result is the text of the file's `<style class="ss-user">`: the
@@ -144,16 +171,17 @@ return { styles: '.in{fill:#0550ae}', sheets: [t.sheet()] };
 - **`lib` is part of the engine,** and a newer engine's `lib.table` may make a table that looks
   different. So `upgrade` runs a file's builder and rebuilds each sheet that was in sync, and a
   sheet doesn't fall out of sync because its engine changed. A sheet that had diverged is left as
-  it is.
+  it is. When a sheet was in sync, so were the page, the styles and the grid, and `upgrade` takes
+  them from the builder too (engine 0.16).
 - **An engine before 0.15** has no `lib.table`, so a builder that uses it fails there, saying what
   the error is, and the sheets keep the status they were saved with
-  ([editing](editing.md)).
+  ([editing](editing.md)). An engine before 0.16 refuses a page of `'fit'` or `{ width, rows }`.
 
 ## What stays in a builder
 
 The builder's data and its checks, its sheets' rows, and the rules of its own documents. Examples
-are a limit on the page's width for the host that shows it, the number formats it wants, and the
-styles of its own classes.
+are the number formats it wants and the styles of its own classes. A limit on the page's width for
+the host that shows it is `maxWidth` since engine 0.16.
 
 ## An example
 
@@ -161,8 +189,8 @@ styles of its own classes.
 `lib.table`. Kit lists a camping kit's items under the bands Shelter, Sleeping, Kitchen and
 Clothes, with their counts and weights, a total for each band and a strong total for the whole kit.
 Summary sums the weight by band, with formulas that name Kit, and ends with a note. The builder
-gives the styles of its class `in`, which makes the inputs blue, and leaves the widths and the
-pages to fit. The note under Kit's title runs over columns B to D, so no grid line crosses it, and
+gives the styles of its class `in`, which makes the inputs blue, leaves the widths and the page
+counts to fit, and asks for `page: { width: 'fit', rows: 20 }`: pages as wide as Kit, 20 rows tall. The note under Kit's title runs over columns B to D, so no grid line crosses it, and
 column D grows to hold it.
 
 Kit spans two pages, so the alt text of page 2, which `embeds --write --alt` wrote, starts with
@@ -216,6 +244,8 @@ the column heads:
 - A column's grid line leaves out the rows whose text runs over it, on every sheet.
 - A builder's result can give `styles` and `grid`, compared like the page.
 - `upgrade` rebuilds the built sheets that were in sync.
+- A builder's page can be `'fit'`, or `{ width, rows, maxWidth }` with either part `'fit'`; every
+  sheet of cells counts toward it (engine 0.16).
 
 ## Open points
 
