@@ -21,11 +21,11 @@ engine version that closed it, and a new item goes at the end.
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([editing](editing.md)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 138.2 KB to every file with sheets of cells or charts, 25.1 KB more in
-    0.17 than in 0.16, for figures and the status that follows the data; each such example is 142 to
-    169 KB in all, and the savings plan, with 50 rows of formulas, 182 KB. A minifier that renames
-    identifiers would roughly halve that. A file with several sheets carries the engine once for all
-    of them, and a file of figures only carries none.
+10. **Open:** The engine adds 139.8 KB to every file with sheets of cells or charts: 25.1 KB more in
+    0.17 than in 0.16, for figures and the status that follows the data, and 1.6 KB more in 0.18, for
+    paging the tabs. Each such example is 144 to 170 KB in all, and the savings plan, with 50 rows of
+    formulas, 184 KB. A minifier that renames identifiers would roughly halve that. A file with
+    several sheets carries the engine once for all of them, and a file of figures only carries none.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
 12. **Open:** A formula that uses `Date.now()` or `Math.random()` makes `check` fail every time.

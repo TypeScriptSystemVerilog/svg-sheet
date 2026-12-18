@@ -57,7 +57,11 @@ under 0.17 differs from its file under 0.16 only in its root line, its base styl
 for text is now `svg>text`, and its engine line; the camping kit also gains its Packing figure. In
 librsvg, the budget's picture under 0.17 is identical, pixel for pixel, to its picture under 0.16.
 The two figure examples and the camping kit's Packing were also inspected by eye, in Chrome and in
-librsvg.
+librsvg. Version 0.18, which pages the editor's tabs when they don't all fit, was checked on
+2026-12-18 with the same browsers and tools, where `test.mjs` passed every check below. Each
+example's file under 0.18 differs from its file under 0.17 only in its root line and its engine
+line, if it has one. In Chrome, the conversions example's row of tabs, which fit, is identical,
+pixel for pixel, under 0.17 and 0.18. The tabs were also inspected by eye, in Chrome and WebKit.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -137,7 +141,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 452 of its checks:
+**`test.mjs`** passes all 461 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -267,6 +271,19 @@ Safari, which is why a stack needs a blank line before it
   - inserting a sheet into a file of one with no page turns it into a file of two on default
     pages, 801 × 440, which the new sheet's 10 columns and 20 rows fill, and which passes `check`; deleting it, then Page setup… > Fit to content, gives back the file byte for
     byte; renaming the only sheet writes it in the multi-sheet form, with its view.
+- **Tabs that don't all fit, in the editor in Chrome, Firefox and WebKit.** The conversions example's
+  three tabs fit, with no page buttons. Sheets inserted with + then show the page buttons once the
+  tabs don't fit, at about ten, since a new sheet gives the file the default page, 801 px wide; the
+  inserts go on until the strip is more than two steps short. After each insert the new sheet's tab
+  and + are in view. ▸ moves the tabs on by half the strip's width each time, to the end, where it
+  is off and Temperature's tab is in view; ◂ moves them back by half, to the start, where it is off
+  and Length's tab is in view; + stays in view throughout. In Chrome also:
+  - paged to the start, the tab of the sheet shown stays out of view as the sheet is edited, and a
+    sheet then inserted at the end has its tab scrolled into view;
+  - a sideways wheel over the tabs moves them by its distance, and an upright one doesn't;
+  - + leaves the keyboard with the grid, so Ctrl+Z undoes the inserts and the edit, giving back the
+    file byte for byte, and the page buttons hide;
+  - the row of tabs that fit is identical, pixel for pixel, under 0.17 and 0.18.
 - **Formulas that name another sheet, in the editor in Chrome,** in the trip budget:
   - typing into Travel recalculates Summary;
   - a row inserted in Travel moves Summary's references to it, `Travel.D5` to `Travel.D6` and
@@ -540,3 +557,5 @@ Safari, which is why a stack needs a blank line before it
 9. A figure saved from the editor in Firefox and checked in Chrome ([open items](open-items.md), 36).
 10. An animated figure's controls in Safari or WebKit. Only its loop through `<img>` is tested
     there.
+11. A real trackpad's sideways swipe, or Shift and a mouse wheel, over the editor's tabs. The tests
+    send a sideways wheel event, in Chrome only.
