@@ -30,7 +30,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.17. It is young: the file format may still change between versions, but every
+This is version 0.18. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 

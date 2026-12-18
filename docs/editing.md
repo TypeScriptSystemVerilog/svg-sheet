@@ -126,6 +126,10 @@ sheet's cells, as `Costs.B4` ([formulas](formulas.md)), so the sheets are calcul
 together.
 
 - **A click on a tab** shows that sheet. Each sheet keeps its selection while another is shown.
+- **When the tabs don't all fit** in their row, ◂ and ▸ show before them, and each moves the tabs by
+  half the width they have. A sideways swipe, or Shift and the mouse wheel, moves them too. + stays
+  in view after the tabs, and the tab of a sheet newly shown, or just inserted, is scrolled into
+  view. Moving the tabs leaves the sheet shown as it is.
 - **+ or Sheet > Insert sheet** adds a sheet after the one shown, named Sheet1, Sheet2 and so on,
   and shows it. The new sheet has 10 columns of the default width and 20 rows, which fill the
   default page, 801 × 440 px. A file's second sheet gives it the default page if it had none.

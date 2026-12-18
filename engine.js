@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.17 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.18 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.17';
+  const VERSION = '0.18';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const XLINK = 'http://www.w3.org/1999/xlink', XML = 'http://www.w3.org/XML/1998/namespace', XMLNS = 'http://www.w3.org/2000/xmlns/';
@@ -2157,6 +2157,10 @@
     '#ss-ui .fh{fill:#0969da;stroke:#fff;stroke-width:1;cursor:crosshair}#ss-ui .ft{fill:none;stroke:#0969da;stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}' +
     '#ss-ui .pg{fill:none;stroke:#8250df;stroke-width:1;stroke-dasharray:6 4;pointer-events:none}#ss-ui .km{fill:none;stroke:#8250df;stroke-width:1.5;pointer-events:none}' +
     '.tabs{display:flex;align-items:flex-end;gap:2px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:12px Arial,Helvetica,sans-serif}' +
+    // The tabs' strip hides what overflows it rather than scrolling it, since WebKit paints nothing in
+    // a box that scrolls inside a foreignObject; the buttons and the wheel move it.
+    '.strip{display:flex;align-items:flex-end;gap:2px;min-width:0;height:100%;overflow:hidden}' +
+    '.pager{align-self:center;margin:0;padding:0 5px;font-size:11px;line-height:16px;color:#57606a}.pager:disabled{color:#afb8c1;background:#fff;cursor:default}' +
     '.tab{margin:0;padding:3px 10px;border:1px solid #d5d9de;border-bottom:0;border-radius:4px 4px 0 0;background:#eaeef2;color:#57606a;white-space:nowrap}.tab.on{background:#fff;color:#1f2328;font-weight:bold}' +
     '.tab.drift{color:#cf222e}.tab.drift::after{content:" \\2260"}.tab.uses{color:#9a6700}.tab.uses::after{content:" \\2260"}' +
     // A sheet that the builder makes has a screwdriver and a wrench before its name, in its tab's colour.
@@ -2193,9 +2197,23 @@
   const formula = el('textarea', { rows: 1, wrap: 'off', spellcheck: 'false', class: 'f', title: 'The selected cell\'s input: click to edit it' }, bar, XH);
   const expandBtn = el('button', { type: 'button', class: 'xb' }, bar, XH);
   const status = el('span', { class: 'st' }, bar, XH);
-  // The sheets' tabs, between the toolbar and the column letters.
+  // The sheets' tabs, between the toolbar and the column letters. They sit in a strip as wide as the
+  // row leaves it, with + after it, and the strip hides what doesn't fit. Then two buttons before it
+  // each move it by half its width.
   const tabFo = el('foreignObject', { x: 0, y: -TABS, height: TABS }, ui);
   const tabs = el('div', { class: 'tabs' }, tabFo, XH);
+  const pagers = [-1, 1].map(dir => {
+    const b = el('button', { type: 'button', class: 'pager', title: dir < 0 ? 'Earlier sheets' : 'Later sheets' }, tabs, XH);
+    b.style.display = 'none';
+    b.textContent = dir < 0 ? '◂' : '▸';
+    b.addEventListener('click', () => { tabStrip.scrollLeft += dir * Math.max(1, Math.round(tabStrip.clientWidth / 2)); pagersOn(); focusGrid(); });
+    return b;
+  });
+  const tabStrip = el('div', { class: 'strip' }, tabs, XH);
+  const addTab = el('button', { type: 'button', class: 'tab add', title: 'Insert sheet' }, tabs, XH);
+  addTab.textContent = '+';
+  // As a click on a tab does, + leaves the keyboard with the grid, so Ctrl+Z undoes the insert.
+  addTab.addEventListener('click', () => { insertSheet(); focusGrid(); });
   // A chart sheet's form, between the tabs and its chart.
   const formFo = el('foreignObject', { x: 0, y: 0, width: 1, height: 0, visibility: 'hidden' }, ui);
   const form = el('div', { class: 'chartf' }, formFo, XH);
@@ -2279,6 +2297,7 @@
     nameBox.textContent = none ? model.name : id;
     // A textarea keeps its scroll position when its value is set, so show the input from its start.
     if (!editing) { formula.value = model.cells[id] ? model.cells[id].input : ''; formula.scrollTop = formula.scrollLeft = 0; }
+    fitTabs();
   }
 
   // Draw the sheet from its canonical text, so what is shown is what Save writes, except that the
@@ -2447,18 +2466,17 @@
   function renderTabs(rebuild) {
     if (renaming) return;
     const names = doc.sheets.map(sh => sh.name).join('/');
-    if (rebuild || tabs.getAttribute('data-names') !== names) {
-      tabs.textContent = '';
-      tabs.setAttribute('data-names', names);
+    if (rebuild || tabStrip.getAttribute('data-names') !== names) {
+      const left = tabStrip.scrollLeft;
+      tabStrip.textContent = '';
+      tabStrip.setAttribute('data-names', names);
       for (const sh of doc.sheets) {
-        const b = el('button', { type: 'button', class: 'tab', 'data-sheet': sh.name, title: 'Double-click to rename' }, tabs, XH);
+        const b = el('button', { type: 'button', class: 'tab', 'data-sheet': sh.name, title: 'Double-click to rename' }, tabStrip, XH);
         b.textContent = sh.name;
         b.addEventListener('click', () => showSheet(doc.sheets.find(x => x.name === b.getAttribute('data-sheet'))));
         b.addEventListener('dblclick', () => startRename(doc.sheets.find(x => x.name === b.getAttribute('data-sheet'))));
       }
-      const add = el('button', { type: 'button', class: 'tab add', title: 'Insert sheet' }, tabs, XH);
-      add.textContent = '+';
-      add.addEventListener('click', insertSheet);
+      tabStrip.scrollLeft = left;
     }
     // A figure has the builder's tools too, as only the builder draws it; a sheet that uses a diverged
     // sheet's changed cells is marked as a diverged one is, in another colour.
@@ -2472,6 +2490,34 @@
         (uses ? 'Uses data out of sync with its builder. ' : '') + (sh.figure ? '' : 'Double-click to rename');
     }
   }
+  // The page buttons show only when the tabs don't all fit, and each is off at its end of the strip.
+  // A sheet newly shown has its tab scrolled into view; paging leaves it until another is shown.
+  let tabShown = null;
+  const pagersOn = () => {
+    pagers[0].disabled = tabStrip.scrollLeft <= 0;
+    pagers[1].disabled = tabStrip.scrollLeft + tabStrip.clientWidth >= tabStrip.scrollWidth - 1;
+  };
+  tabStrip.addEventListener('scroll', pagersOn);
+  // The strip is measured without the buttons, which take some of its width when they show.
+  function fitTabs() {
+    if (pagers[0].style.display !== 'none') for (const b of pagers) b.style.display = 'none';
+    if (tabStrip.scrollWidth > tabStrip.clientWidth) for (const b of pagers) b.style.display = '';
+    const on = tabStrip.querySelector('.tab.on');
+    if (on && model !== tabShown) {
+      // Rounded outwards, since WebKit keeps whole pixels and would leave the tab a fraction short.
+      const s = tabStrip.getBoundingClientRect(), t = on.getBoundingClientRect();
+      if (t.left < s.left) tabStrip.scrollLeft = Math.floor(tabStrip.scrollLeft - (s.left - t.left));
+      else if (t.right > s.right) tabStrip.scrollLeft = Math.ceil(tabStrip.scrollLeft + t.right - s.right);
+      tabShown = model;
+    }
+    pagersOn();
+  }
+  // A sideways swipe, or Shift and the wheel, moves the strip when the tabs don't all fit.
+  tabStrip.addEventListener('wheel', e => {
+    const d = (e.deltaX || (e.shiftKey ? e.deltaY : 0)) * (e.deltaMode === 1 ? 16 : 1), was = tabStrip.scrollLeft;
+    tabStrip.scrollLeft += d;
+    if (tabStrip.scrollLeft !== was) { e.preventDefault(); pagersOn(); }
+  }, { passive: false });
 
   // ---- a chart sheet's form ----------------------------------------------------------------------
   // The fields set the chart's settings, each change one step that Ctrl+Z undoes. A text field sets

@@ -265,6 +265,52 @@ async function washControls(load, shot, click) {
   await expect([0], 'the loop wraps round to step 1');
   return found;
 }
+// The sheets' tabs when they don't all fit. The conversions example's three tabs fit; + then inserts
+// sheets after the one shown until they don't, which a new sheet's default page, 801 px wide, puts
+// at about ten, and on until the strip is more than two of its half widths too short. ▸ moves it on by
+// half its width at a time, to the end, where it is off, and ◂ back to the start; the tab of the sheet
+// shown, + and the tab at each end are in view in turn. ev runs an expression in the page, and click
+// clicks the centre of what a selector picks. Returns what is wrong, and how many sheets were inserted.
+const TAB_STATE = `(() => {
+  const s = document.querySelector('.strip'), r = s.getBoundingClientRect(), row = document.querySelector('.tabs').getBoundingClientRect();
+  const inside = (t, b) => t.left >= b.left - 0.5 && t.right <= b.right + 0.5;
+  return JSON.stringify({ pagers: [...document.querySelectorAll('.pager')].map(b => getComputedStyle(b).display === 'none' ? 'hidden' : b.disabled ? 'off' : 'on').join(),
+    left: s.scrollLeft, half: Math.round(s.clientWidth / 2), end: s.scrollWidth - s.clientWidth, on: document.querySelector('.tab.on').textContent,
+    seen: [...s.querySelectorAll('.tab')].filter(t => inside(t.getBoundingClientRect(), r)).map(t => t.textContent).join(),
+    add: inside(document.querySelector('.tab.add').getBoundingClientRect(), row) });
+})()`;
+async function tabPaging(ev, click, idle) {
+  const found = [], state = async () => JSON.parse(await ev(TAB_STATE)), want = (good, label, s) => { if (!good) found.push(`${label}: ${JSON.stringify(s)}`); };
+  let s = await state();
+  want(s.pagers === 'hidden,hidden' && s.on === 'Length' && s.seen === 'Length,Weight,Temperature' && s.add, 'three tabs fit, with no page buttons', s);
+  let n = 0;
+  while (n < 40 && (s.pagers === 'hidden,hidden' || s.end <= 2 * s.half)) {
+    await click('.tab.add');
+    await idle();
+    n++;
+    s = await state();
+    want(s.on === 'Sheet' + n && s.seen.split(',').includes('Sheet' + n) && s.add, `after ${n} inserts the tab of Sheet${n}, the sheet shown, and + are in view`, s);
+  }
+  want(n > 3 && s.pagers !== 'hidden,hidden', `after ${n} inserts the page buttons show`, s);
+  const page = async (sel, at, label) => {
+    for (let i = 0; i < 20 && s.pagers !== 'hidden,hidden' && !s.pagers.split(',')[sel === '.pager' ? 0 : 1].includes('off'); i++) {
+      const was = s.left;
+      await click(sel);
+      s = await state();
+      want(Math.abs(s.left - at(was)) <= 1, `${label} from ${was} by half the strip's width`, s);
+    }
+  };
+  await page('.pager + .pager', was => Math.min(s.end, was + s.half), '▸ moves on');
+  want(Math.abs(s.left - s.end) <= 1 && s.pagers === 'on,off' && s.seen.endsWith(',Weight,Temperature') && s.add, 'at the end ▸ is off, and Temperature\'s tab and + are in view', s);
+  await page('.pager', was => Math.max(0, was - s.half), '◂ moves back');
+  want(s.left === 0 && s.pagers === 'off,on' && s.seen.startsWith('Length,Sheet1,') && s.add, 'at the start ◂ is off, and Length\'s tab and + are in view', s);
+  await page('.pager + .pager', was => Math.min(s.end, was + s.half), '▸ moves on again');
+  await click('[data-sheet=Temperature]');
+  await idle();
+  s = await state();
+  want(s.on === 'Temperature', 'a click on Temperature\'s tab shows it', s);
+  return { found, n };
+}
 const staticResponse = url => planResponse(url) ?? (url.endsWith('/wash.svg') ? rawSvg(fs.readFileSync(WASH)) : /\/kit\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(KIT))
   : url.endsWith('/figures.html') ? { body: FIGURES_HTML, type: 'text/html' } : url.endsWith('/fig.svg') ? rawSvg(svgBytes) : url.endsWith('/loan.svg') ? rawSvg(loanBytes)
   : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : url.endsWith('/cut.svg') ? rawSvg(read(cutFile))
@@ -420,10 +466,11 @@ console.log('# command line');
 {
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
   // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
-  // by 0.7 and 0.8, whose base style lacks the chart rules, and by 0.9 to 0.16, whose base style's text
-  // rule 0.17 changes to leave out a figure's text. Since 0.15 the grid leaves out the rows whose text
-  // runs over a column's line, which the budget's note does, so its grid path changes too, but from
-  // 0.15 and 0.16 itself. A file of figures only carries no engine, and so no notice.
+  // by 0.7 and 0.8, whose base style lacks the chart rules, by 0.9 to 0.16, whose base style's text
+  // rule 0.17 changes to leave out a figure's text, and by 0.17, whose file 0.18 changes only in its
+  // root line and engine line. Since 0.15 the grid leaves out the rows whose text runs over a
+  // column's line, which the budget's note does, so its grid path changes too, but from 0.15 on
+  // itself. A file of figures only carries no engine, and so no notice.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   const figuresOnly = n => { const lines = read(path.join(HERE, 'examples', n)).match(/^<svg class="ss-sheet".*$/gm) || []; return lines.length > 0 && lines.every(l => l.includes(' data-figure=')); };
   ok('every example\'s engine starts with the licence notice, inside the pinned code, and the examples of figures only have no engine',
@@ -431,7 +478,7 @@ console.log('# command line');
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12', '0.13', '0.14', '0.15', '0.16']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12', '0.13', '0.14', '0.15', '0.16', '0.17']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
     const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
@@ -443,7 +490,7 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    const style = true, gridded = v !== '0.15' && v !== '0.16';
+    const style = v !== '0.17', gridded = !['0.15', '0.16', '0.17'].includes(v);
     ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}${gridded ? ', the grid path' : ''}${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
        r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 6 : 4) + (gridded ? 2 : 0) && diff.some(l => l.startsWith('<path class="ss-line"')) === gridded, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
@@ -1884,7 +1931,7 @@ console.log('# several sheets in Chrome');
     await page.goto('file://' + f);
     await page.eval('SvgSheet.ready.then(() => 1)');
     const d = chromeDriver(page), text = () => page.eval('SvgSheet.text()');
-    const tabsNow = () => page.eval(`[...document.querySelectorAll('.tabs > *')].map(b => (b.localName === 'input' ? b.value : b.textContent) + (b.classList.contains('on') ? '*' : '')).join()`);
+    const tabsNow = () => page.eval(`[...document.querySelectorAll('.strip > *, .tabs > .add')].map(b => (b.localName === 'input' ? b.value : b.textContent) + (b.classList.contains('on') ? '*' : '')).join()`);
     const status = () => page.eval(`document.querySelector('.st').textContent`);
     ok('the editor opens a document with several sheets byte for byte, with a tab for each and + to add one, the first sheet shown',
        await text() === original && await tabsNow() === 'Length*,Weight,Temperature,+', await tabsNow());
@@ -2063,6 +2110,57 @@ console.log('# several sheets in Chrome');
     for (let i = 0; i < 2; i++) await d.ctrl('z');
     await d.idle();
     ok('Ctrl+Z puts back the sheet and the name, giving back the file byte for byte', await text() === trip, changed(trip, await text()).join('\n'));
+  } finally {
+    await browser.close();
+  }
+}
+
+console.log('# tabs that don\'t fit, in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 1000, height: 700 });
+    const f = copy('tabs.sheet.svg', tmp, CONV), original = read(f);
+    await page.goto('file://' + f);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    const d = chromeDriver(page), ev = e => page.eval(e), state = async () => JSON.parse(await ev(TAB_STATE));
+    // The tabs' row, which lies below the 32 px bar, in a picture of the window.
+    const row = async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 32, width: 600, height: 26, scale: 1 } })).data, 'base64');
+    const fits = await row();
+    const { found, n } = await tabPaging(ev, d.click, d.idle);
+    ok('in Chrome, page buttons show when the tabs don\'t all fit, and each moves the strip by half its width, to the start and to the end; + stays in view', !found.length, found.join('\n'));
+    // Paging leaves the tab of the sheet shown out of view, even as the sheet is edited, until another
+    // sheet is shown: here one inserted after Temperature, at the end.
+    for (let i = 0; i < 20 && (await state()).pagers.startsWith('on'); i++) await d.click('.pager');
+    await d.entry('A1', 'note');
+    const paged = await state();
+    await d.click('.tab.add');
+    await d.idle();
+    const added = await state();
+    ok('paged to the start, the tab of Temperature, the sheet shown, stays out of view as it is edited; a sheet then inserted after it has its tab scrolled into view at the end',
+       paged.on === 'Temperature' && paged.left === 0 && !paged.seen.includes('Temperature') && added.on === 'Sheet' + (n + 1) && added.seen.endsWith(`,Temperature,Sheet${n + 1}`) &&
+       Math.abs(added.left - added.end) <= 1, JSON.stringify([paged, added]));
+    // A sideways wheel moves the strip, and an upright one leaves it.
+    const [x, y] = await d.at('.strip');
+    const before = (await state()).left;
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: -40, deltaY: 0 });
+    await sleep(50);
+    const swiped = (await state()).left;
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -40 });
+    await sleep(50);
+    ok('a sideways wheel over the tabs moves the strip by its distance, and an upright one doesn\'t', swiped === before - 40 && (await state()).left === swiped, JSON.stringify([before, swiped, (await state()).left]));
+    for (let i = 0; i < n + 2; i++) await d.ctrl('z');
+    await d.idle();
+    const back = await state();
+    ok('Ctrl+Z undoes the inserts and the note, giving back the file byte for byte, and with the three tabs the page buttons hide again',
+       await page.eval('SvgSheet.text()') === original && back.pagers === 'hidden,hidden' && back.left === 0, JSON.stringify(back));
+    // The conversions example under 0.17, whose tabs' row had no strip.
+    const old = copy('tabs-0.17.sheet.svg', tmp, CONV);
+    fs.writeFileSync(old, read(old).split('\n').map(l => l.startsWith('<script') ? `<script data-engine="svg-sheet/0.17" data-sha256="${JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/0.17']}"><![CDATA[${read(path.join(HERE, 'releases', '0.17.min.js'))}]]></script>` : l).join('\n'));
+    cli('recalc', old);
+    await page.goto('file://' + old);
+    await page.eval('SvgSheet.ready.then(() => 1)');
+    ok('tabs that fit look as they did under 0.17, pixel for pixel', read(old).includes('data-sheet="svg-sheet/0.17"') && (await row()).equals(fits));
   } finally {
     await browser.close();
   }
@@ -2365,7 +2463,7 @@ console.log('# charts in Chrome');
     await page.goto('file://' + f);
     await page.eval('SvgSheet.ready.then(() => 1)');
     const d = chromeDriver(page), text = () => page.eval('SvgSheet.text()'), status = () => page.eval(`document.querySelector('.st').textContent`);
-    const tabsNow = () => page.eval(`[...document.querySelectorAll('.tabs > *')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')).join()`);
+    const tabsNow = () => page.eval(`[...document.querySelectorAll('.strip > *, .tabs > .add')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')).join()`);
     const block = async name => (new RegExp(`<metadata class="ss-chart" data-name="${name}"><!\\[CDATA\\[\\n([\\s\\S]*?)\\n\\]\\]>`).exec(await text()) || [])[1];
     // Sets a field of the form as a person would, then lets it lose the focus.
     const setField = async (k, v) => {
@@ -2713,7 +2811,7 @@ const cutMisses = (px, dx, dy) => CUT_BOXES.filter(([, row, x0, x1, want]) => in
     const m = misses(fs.readFileSync(loanPng), LOAN_POINTS);
     ok('librsvg draws the loan\'s heavy border 2 px wide, and its headings, fills and borders where the browsers do', !m.length, m.join('\n'));
     // 0.17 changed the base style's rule for text. librsvg reads the new rule, so the budget's picture
-    // is the same, pixel for pixel, under 0.16 and 0.17; and a figure's text without attributes is
+    // is the same, pixel for pixel, under 0.16 and since 0.17; and a figure's text without attributes is
     // drawn as text with the engine's font, size and colour given as attributes.
     const render = (file, name) => { const out = path.join(tmp, name + '.png'); spawnSync('python3', [path.join(HERE, 'tools/render-librsvg.py'), file, out, path.join(tmp, name + '.pdf')]); return fs.readFileSync(out); };
     const old = copy('budget-0.16.svg');
@@ -2725,8 +2823,8 @@ const cutMisses = (px, dx, dy) => CUT_BOXES.filter(([, row, x0, x1, want]) => in
       cli('new', f, '--builder', js);
       return render(f, path.basename(f, '.sheet.svg'));
     };
-    ok('in librsvg, the budget under 0.17 is its picture under 0.16 pixel for pixel, and a figure\'s text takes the engine\'s font, size and colour',
-       read(old).includes('data-sheet="svg-sheet/0.16"') && render(old, 'budget-0.16').equals(render(EXAMPLE, 'budget-0.17')) &&
+    ok(`in librsvg, the budget under ${CURRENT.split('/')[1]} is its picture under 0.16 pixel for pixel, and a figure's text takes the engine's font, size and colour`,
+       read(old).includes('data-sheet="svg-sheet/0.16"') && render(old, 'budget-0.16').equals(render(EXAMPLE, 'budget-now')) &&
        figText('').equals(figText(' font-family="Arial,Helvetica,Liberation Sans,sans-serif" font-size="13" fill="#1f2328"')));
   }
 }
@@ -3022,6 +3120,14 @@ console.log('# views in WebKit');
       const wsizes = await fpage.evaluate(IMG_SIZES), wplays = await washPlays(() => fpage.goto(url('figures.html')), () => fpage.screenshot());
       await fpage.close();
       ok(`WebKit ${wk.version()}: through <img>, the wash cycle, Packing and Kit each by their view at their file's page size, and the wash cycle's loop plays`, wsizes === FIGURE_SIZES && !wplays.length, wsizes + '\n' + wplays.join('\n'));
+      // The editor's tabs, in a file opened from disk.
+      const tpage = await wk.newPage({ viewport: { width: 1000, height: 700 } });
+      await tpage.goto('file://' + copy('tabs-wk.sheet.svg', tmp, CONV));
+      await tpage.evaluate('SvgSheet.ready.then(() => 1)');
+      const { found: wtabs } = await tabPaging(e => tpage.evaluate(e), async what => { const [x, y] = await tpage.evaluate(`${CENTRE}(${JSON.stringify(what)})`); await tpage.mouse.click(x, y); await sleep(30); },
+        () => tpage.evaluate('SvgSheet.idle().then(() => 1)'));
+      await tpage.close();
+      ok(`WebKit ${wk.version()}: page buttons show when the tabs don't all fit, and each moves the strip by half its width, to the start and to the end; + stays in view`, !wtabs.length, wtabs.join('\n'));
     } finally {
       srv.close();
       await wk.close();
@@ -3226,10 +3332,14 @@ console.log('# Firefox');
       const sheetShown = [await ff.eval('SvgSheet.model.name'), await ff.eval(`document.getElementById('B2').textContent`)];
       await click('.tab.add');
       await idle();
-      const ffTabs = await ff.eval(`[...document.querySelectorAll('.tabs > *')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')).join()`);
+      const ffTabs = await ff.eval(`[...document.querySelectorAll('.strip > *, .tabs > .add')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')).join()`);
       ok('several sheets: a click on a tab shows its sheet, and + inserts a sheet after it, with its view in the file',
          same(sheetShown, ['Weight', '2.20']) && ffTabs === 'Length,Weight,Sheet1*,Temperature,+' && (await ff.eval('SvgSheet.text()')).includes('<view id="Sheet1" viewBox="31 363 320 150"/>'),
          JSON.stringify([sheetShown, ffTabs]));
+      await ff.goto('file://' + copy('tabs-ff.sheet.svg', ff.base, CONV));
+      await ff.eval('SvgSheet.ready.then(() => 1)');
+      const { found: fftabs } = await tabPaging(e => ff.eval(e), click, idle);
+      ok('page buttons show when the tabs don\'t all fit, and each moves the strip by half its width, to the start and to the end; + stays in view', !fftabs.length, fftabs.join('\n'));
       // Charts are laid out from numbers alone, so Firefox writes what Chrome's command line wrote.
       const ms = copy('sales.sheet.svg', ff.base, SALES), sd = copy('stop.sheet.svg', ff.base, STOP), byte = [];
       for (const [g, from] of [[ms, SALES], [sd, STOP]]) {
