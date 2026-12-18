@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.18 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.19 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.18';
+  const VERSION = '0.19';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const XLINK = 'http://www.w3.org/1999/xlink', XML = 'http://www.w3.org/XML/1998/namespace', XMLNS = 'http://www.w3.org/2000/xmlns/';
@@ -2139,7 +2139,7 @@
   el('style', {}, ui).textContent = 'svg{user-select:none;-webkit-user-select:none}#ss-ui .sel{fill:rgba(9,105,218,.08);stroke:#0969da;stroke-width:2;pointer-events:none}' +
     '.bar{display:flex;align-items:center;gap:8px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
     '.name{min-width:44px;font-weight:bold}.f{flex:1;min-width:0;box-sizing:border-box;height:24px;margin:0;padding:1px 6px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;font:13px/20px monospace;outline:none;resize:none;overflow:hidden;white-space:pre}.f:focus{border:2px solid #0969da;padding:0 5px}.st{color:#6e7781;white-space:nowrap}' +
-    '.bar.x{align-items:flex-start;padding-top:3.5px}.bar.x>span{line-height:24px}.bar.x>button{margin-top:1.5px}.bar.x .f{overflow-y:auto}' +
+    '.bar.x{align-items:flex-start;padding-top:3.5px}.bar.x>span{line-height:24px}.bar.x>button{margin-top:1.5px}' +
     'button,select{font:inherit;padding:2px 8px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;cursor:pointer}button:hover{background:#eaeef2}' +
     '.ed{display:block;box-sizing:border-box;width:100%;height:100%;margin:0;border:2px solid #0969da;font:13px/15px Arial,Helvetica,sans-serif;padding:1px 3px 0;outline:none;resize:none;overflow:hidden;white-space:pre}' +
     '.menus{display:inline-flex;align-items:flex-start;padding:0 6px 6px;font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
@@ -2167,7 +2167,7 @@
     '.tab.built::before{content:"";display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px;background:currentColor;' +
     'mask:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cg fill=%27none%27 stroke=%27%23000%27 stroke-linecap=%27round%27%3E%3Cpath d=%27M3.2 3.2 9 9%27 stroke-width=%271.5%27/%3E%3Cpath d=%27M10 10l3 3%27 stroke-width=%273.2%27/%3E%3Cpath d=%27M3 13l6.2-6.2%27 stroke-width=%272.2%27/%3E%3Cpath d=%27M13.41 4.35A2.5 2.5 0 1 1 11.65 2.59%27 stroke-width=%272%27/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}' +
     '.dlg{box-sizing:border-box;width:100%;height:100%;display:flex;align-items:flex-start;justify-content:center;padding:48px 16px;background:rgba(31,35,40,.25);font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
-    '.dlg .box{box-sizing:border-box;max-width:600px;max-height:100%;overflow:auto;background:#fff;border:1px solid #d5d9de;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:12px 18px}' +
+    '.dlg .box{box-sizing:border-box;max-width:600px;background:#fff;border:1px solid #d5d9de;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:12px 18px}' +
     '.dlg h3{margin:4px 0 8px;font-size:15px}.dlg h4{margin:12px 0 4px;font-size:13px}.dlg p{margin:0 0 8px;line-height:18px}.dlg ul{margin:0;padding-left:20px;line-height:18px}.dlg .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}' +
     '.tabname{width:120px;margin:0;padding:2px 6px;border:2px solid #0969da;border-radius:4px 4px 0 0;font:12px Arial,Helvetica,sans-serif;outline:none}' +
     '.menu .pagef{display:grid;grid-template-columns:auto 64px auto;align-items:center;gap:4px 6px;padding:4px 12px 6px 22px;white-space:nowrap}.menu .pagef input{width:64px;font:inherit;padding:2px 4px;border:1px solid #d5d9de;border-radius:4px}.menu .pagef .apply{grid-column:1/-1;justify-self:start}' +
@@ -2257,7 +2257,7 @@
     const g = geom(), page = pageFor(doc), [x0, y0] = origin(doc), chart = !!model.chart, none = cellless(model), n = pagesOf(model);
     // An open dialog needs room for its box, and the window's height.
     const W = Math.max(g.W + 4, chart ? 720 : 480, menuOpen ? +menuFo.getAttribute('width') : 0, page ? x0 + page.w + 4 : 0, dialogOpen ? Math.min(innerWidth, 680) : 0);
-    const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0, page ? y0 + n * page.h + 4 : 0, dialogOpen ? innerHeight - BAR - TABS : 0);
+    const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0, page ? y0 + n * page.h + 4 : 0, dialogOpen ? Math.max(innerHeight - BAR - TABS, dialogBottom) : 0);
     // A chart sheet's form wraps to the width, and takes the height it then needs.
     formFo.setAttribute('width', W);
     formFo.setAttribute('height', chart ? 1000 : 0);
@@ -3158,6 +3158,14 @@
   const imeKey = e => (e.key === 'Process' || e.keyCode === 229) && e.code === 'KeyU';
   const isExpandKey = (e, grid) => (e.ctrlKey || e.metaKey) && e.shiftKey && (e.key.toLowerCase() === 'u' || grid && imeKey(e));
   const toggleBar = () => { expanded = !expanded; layout(); };
+  // Expanded, the bar hides what doesn't fit rather than scrolling it, since WebKit paints nothing in
+  // a box that scrolls inside a foreignObject. The wheel moves it, and the caret keeps itself in view.
+  formula.addEventListener('wheel', e => {
+    if (!expanded) return;
+    const was = formula.scrollTop;
+    formula.scrollTop += e.deltaY * (e.deltaMode === 1 ? BAR_LINE : 1);
+    if (formula.scrollTop !== was) e.preventDefault();
+  }, { passive: false });
   // A click on the button leaves the focus where it was, so an edit goes on, in the cell or in
   // the bar, and the arrow keys still move the selection.
   expandBtn.addEventListener('mousedown', e => e.preventDefault());
@@ -3393,11 +3401,17 @@
     const keep = model.name;
     return change(() => { applyBuild(doc, made, name); model = doc.sheets.find(x => x.name === keep) || doc.sheets[0]; });
   }
-  // The dialog covers the part of the page in the window.
+  // The dialog covers the part of the page in the window, and when its box is taller, it runs on
+  // below the window, as far as the box's foot, 16 below it. The page grows to hold it, so the window
+  // scrolls to the rest of the box. The box itself never scrolls, since WebKit misplaces a box that
+  // scrolls inside a foreignObject.
+  let dialogBottom = 0;
   function placeDialog() {
-    const vb = (root.getAttribute('viewBox') || '0 0 1 1').split(' ').map(Number);
-    const box = { x: scrollX, y: vb[1] + scrollY, width: Math.max(1, Math.min(innerWidth, vb[2] - scrollX)), height: Math.max(1, Math.min(innerHeight, vb[3] - scrollY)) };
+    const vb = (root.getAttribute('viewBox') || '0 0 1 1').split(' ').map(Number), y = vb[1] + scrollY;
+    dlgFo.setAttribute('width', Math.max(1, Math.min(innerWidth, vb[2] - scrollX)));
+    const box = { x: scrollX, y, height: Math.max(1, Math.min(innerHeight, vb[3] - scrollY), 48 + dlg.firstChild.offsetHeight + 16) };
     for (const [k, v] of Object.entries(box)) dlgFo.setAttribute(k, v);
+    dialogBottom = y + box.height;
   }
   function openDialog(mode) {
     if (dialogOpen) dialogOpen(mode0());
@@ -3434,6 +3448,7 @@
       dialogOpen = close;
       layout();
       placeDialog();
+      layout();
       dlgFo.setAttribute('visibility', 'visible');
       row.lastChild.focus({ preventScroll: true });
     });

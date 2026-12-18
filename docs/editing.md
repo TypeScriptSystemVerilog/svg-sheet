@@ -23,7 +23,8 @@ move between its lines, until you expand it.
 
 **Expanding the formula bar.** To see every line of a cell, click ▾ at the right end of the
 formula bar, or press Ctrl+Shift+U, as in Excel. The bar becomes as tall as the input with the
-most lines in the sheet: at least 3 lines and at most 10, scrolling past 10. The grid moves down to
+most lines in the sheet: at least 3 lines and at most 10. Past 10, the wheel moves through the
+input, and so does the caret as you type or move it. The grid moves down to
 make room. The height follows the sheet, not the selected cell, so the grid stays put as the
 selection moves; only an edit that changes the most lines moves it. ▴ or Ctrl+Shift+U collapses the
 bar again. Either way, an edit in progress goes on. The file doesn't record the bar, so a sheet
@@ -209,7 +210,8 @@ editor runs it once, when the file opens, and from then on knows which built she
 - **When the file opens** with sheets that differ, a dialog lists each one and the cells that
   differ, with what the builder makes and what the sheet holds. Keep editing closes it. Rebuild
   makes a sheet what the builder makes again, and Rebuild all does so for every built sheet.
-  Escape closes the dialog too.
+  Escape closes the dialog too. A dialog taller than the window runs on below it, and the window
+  scrolls to the rest.
 - **Save, Save as… and Download a copy** ask first when a sheet differs. Save with the notice saves
   the file as it is, and Cancel saves nothing. Change the builder to make what the sheets hold, then
   run `build` ([the command line](../README.md#commands)).
