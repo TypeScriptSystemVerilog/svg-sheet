@@ -311,6 +311,47 @@ async function tabPaging(ev, click, idle) {
   want(s.on === 'Temperature', 'a click on Temperature\'s tab shows it', s);
   return { found, n };
 }
+// The two boxes that would scroll inside a foreignObject, which WebKit draws in the wrong place or
+// not at all, never scroll. In a window 900 x 260, the pantry with Tins changed by hand opens with its
+// dialog drawn from its box's top edge, 48 px down, and the box runs on below the window, which
+// scrolls to its foot. In the blank sheet, an input of 15 lines fills the expanded bar's 10 lines
+// with text, the wheel moves it 3 lines on, and Ctrl+End shows its end. drv gives goto, ev, shot,
+// click, wheel(x, y, deltaY) and ctrlEnd. Returns what is wrong.
+async function scrollBoxes(drv, drift, blank) {
+  const found = [], want = (good, label, got) => { if (!good) found.push(`${label}: ${JSON.stringify(got)}`); };
+  const white = ([r, g, b]) => r > 250 && g > 250 && b > 250, rect = sel => drv.ev(`JSON.stringify((b => { const r = b.getBoundingClientRect(); ` +
+    `return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom), scrollTop: b.scrollTop, end: b.scrollHeight - b.clientHeight, inner: innerHeight }; })(document.querySelector('${sel}')))`).then(JSON.parse);
+  await drv.goto(drift);
+  await drv.ev('SvgSheet.ready.then(() => 1)');
+  await sleep(300);
+  let b = await rect('.dlg .box'), px = pixels(await drv.shot());
+  const x = b.left + 40;
+  want(b.end <= 1 && b.top === 48 && b.bottom > b.inner && !white(px(x, 44)) && white(px(x, 52)), 'the dialog is drawn from its box\'s top edge, 48 px down, and runs on below the window', b);
+  await drv.ev('(scrollTo(0, 10000), 1)');
+  await sleep(200);
+  b = await rect('.dlg .box');
+  px = pixels(await drv.shot());
+  want(b.bottom <= b.inner && white(px(x, b.bottom - 6)) && !white(px(x, b.bottom + 4)), 'the window scrolls to the dialog\'s foot', b);
+  await drv.goto(blank);
+  await drv.ev('SvgSheet.ready.then(() => 1)');
+  await drv.ev(`SvgSheet.commit([['A1', ${JSON.stringify(Array.from({ length: 15 }, (_, i) => 'line ' + (i + 1)).join('\n'))}]]).then(() => 1)`);
+  await drv.click('.xb');
+  await sleep(200);
+  // Text in the bar's input: dark pixels in its first 60 px.
+  const inked = async f => { const p = pixels(await drv.shot()); for (let y = f.top + 4; y < f.bottom - 4; y += 2) for (let x = f.left + 4; x < f.left + 60; x++) if (p(x, y)[0] < 120) return true; return false; };
+  let f = await rect('.f');
+  want(f.bottom - f.top > 190 && f.end > 0 && f.scrollTop === 0 && await inked(f), 'the expanded bar shows the first 10 of 15 lines', f);
+  await drv.wheel(Math.round((f.left + f.right) / 2), Math.round((f.top + f.bottom) / 2), 60);
+  await sleep(200);
+  f = await rect('.f');
+  want(f.scrollTop === 60 && await inked(f), 'the wheel moves the bar\'s input 3 lines on, and it still shows', f);
+  await drv.click('.f');
+  await drv.ctrlEnd();
+  await sleep(200);
+  f = await rect('.f');
+  want(f.scrollTop >= f.end - 10 && await inked(f), 'Ctrl+End in the bar shows the input\'s last line', f);
+  return found;
+}
 const staticResponse = url => planResponse(url) ?? (url.endsWith('/wash.svg') ? rawSvg(fs.readFileSync(WASH)) : /\/kit\.svg(#.*)?$/.test(url) ? rawSvg(fs.readFileSync(KIT))
   : url.endsWith('/figures.html') ? { body: FIGURES_HTML, type: 'text/html' } : url.endsWith('/fig.svg') ? rawSvg(svgBytes) : url.endsWith('/loan.svg') ? rawSvg(loanBytes)
   : url.endsWith('/img.html') ? { body: IMG_HTML, type: 'text/html' } : url.endsWith('/cut.svg') ? rawSvg(read(cutFile))
@@ -467,8 +508,8 @@ console.log('# command line');
   // The licence notice, and sheets written by 0.2, which has no notice, by 0.3, which doesn't cut
   // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
   // by 0.7 and 0.8, whose base style lacks the chart rules, by 0.9 to 0.16, whose base style's text
-  // rule 0.17 changes to leave out a figure's text, and by 0.17, whose file 0.18 changes only in its
-  // root line and engine line. Since 0.15 the grid leaves out the rows whose text runs over a
+  // rule 0.17 changes to leave out a figure's text, and by 0.17 and 0.18, whose files later engines
+  // change only in their root line and engine line. Since 0.15 the grid leaves out the rows whose text runs over a
   // column's line, which the budget's note does, so its grid path changes too, but from 0.15 on
   // itself. A file of figures only carries no engine, and so no notice.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
@@ -478,7 +519,7 @@ console.log('# command line');
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12', '0.13', '0.14', '0.15', '0.16', '0.17']) {
+  for (const v of ['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12', '0.13', '0.14', '0.15', '0.16', '0.17', '0.18']) {
     const pin = JSON.parse(read(path.join(HERE, 'releases.json')))['svg-sheet/' + v];
     const line = `<script data-engine="svg-sheet/${v}" data-sha256="${pin}"><![CDATA[${read(path.join(HERE, 'releases', v + '.min.js'))}]]></script>`;
     const f = copy(`v${v}.svg`, tmp, FITTED), cuts = v === '0.2' || v === '0.3';
@@ -490,7 +531,7 @@ console.log('# command line');
        cli('check', f).status === 0, r.out);
     r = cli('upgrade', f);
     const diff = changed(was, cuts ? uncut(read(f)) : read(f));
-    const style = v !== '0.17', gridded = !['0.15', '0.16', '0.17'].includes(v);
+    const style = v !== '0.17' && v !== '0.18', gridded = !['0.15', '0.16', '0.17', '0.18'].includes(v);
     ok(`upgrade moves it to ${CURRENT.split('/')[1]}, gives the budget without its page byte for byte, and changes only the root line${style ? ', the base style line' : ''}${gridded ? ', the grid path' : ''}${cuts ? ', the engine line and the cells whose text it cuts off' : ' and the engine line'}`,
        r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 6 : 4) + (gridded ? 2 : 0) && diff.some(l => l.startsWith('<path class="ss-line"')) === gridded, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
@@ -2166,6 +2207,21 @@ console.log('# tabs that don\'t fit, in Chrome');
   }
 }
 
+console.log('# boxes that would scroll, in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 900, height: 260 }), d = chromeDriver(page);
+    const found = await scrollBoxes({ goto: f => page.goto('file://' + f), ev: e => page.eval(e), click: d.click,
+      shot: async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
+      wheel: (x, y, deltaY) => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY }),
+      ctrlEnd: () => d.key('End', { code: 'End', windowsVirtualKeyCode: 35, modifiers: 2 }) }, copy('drift-c.sheet.svg', tmp, DRIFT), copy('blank-c.sheet.svg', tmp, path.join(HERE, 'examples/blank.sheet.svg')));
+    ok('in Chrome, a dialog taller than the window runs on below it, and the window scrolls to its foot; the expanded bar shows an input of 15 lines, and the wheel and Ctrl+End move through it', !found.length, found.join('\n'));
+  } finally {
+    await browser.close();
+  }
+}
+
 console.log('# pages in Chrome');
 {
   const browser = await launch();
@@ -3128,6 +3184,13 @@ console.log('# views in WebKit');
         () => tpage.evaluate('SvgSheet.idle().then(() => 1)'));
       await tpage.close();
       ok(`WebKit ${wk.version()}: page buttons show when the tabs don't all fit, and each moves the strip by half its width, to the start and to the end; + stays in view`, !wtabs.length, wtabs.join('\n'));
+      const spage = await wk.newPage({ viewport: { width: 900, height: 260 } });
+      const wboxes = await scrollBoxes({ goto: f => spage.goto('file://' + f), ev: e => spage.evaluate(e), shot: () => spage.screenshot(),
+        click: async what => { const [x, y] = await spage.evaluate(`${CENTRE}(${JSON.stringify(what)})`); await spage.mouse.click(x, y); await sleep(30); },
+        wheel: async (x, y, deltaY) => { await spage.mouse.move(x, y); await spage.mouse.wheel(0, deltaY); }, ctrlEnd: () => spage.keyboard.press('Control+End') },
+        copy('drift-wk.sheet.svg', tmp, DRIFT), copy('blank-wk.sheet.svg', tmp, path.join(HERE, 'examples/blank.sheet.svg')));
+      await spage.close();
+      ok(`WebKit ${wk.version()}: a dialog taller than the window is drawn from its top edge and runs on below it, and the window scrolls to its foot; the expanded bar shows an input of 15 lines, and the wheel and Ctrl+End move through it`, !wboxes.length, wboxes.join('\n'));
     } finally {
       srv.close();
       await wk.close();
@@ -3340,6 +3403,16 @@ console.log('# Firefox');
       await ff.eval('SvgSheet.ready.then(() => 1)');
       const { found: fftabs } = await tabPaging(e => ff.eval(e), click, idle);
       ok('page buttons show when the tabs don\'t all fit, and each moves the strip by half its width, to the start and to the end; + stays in view', !fftabs.length, fftabs.join('\n'));
+      await ff.viewport(900, 260);
+      try {
+        const fboxes = await scrollBoxes({ goto: f => ff.goto('file://' + f), ev: e => ff.eval(e), shot: () => ff.shot(), click,
+          wheel: (x, y, deltaY) => ff.wheel(x, y, deltaY),
+          ctrlEnd: () => ff.keys([{ type: 'keyDown', value: '\uE009' }, { type: 'keyDown', value: '\uE010' }, { type: 'keyUp', value: '\uE010' }, { type: 'keyUp', value: '\uE009' }]) },
+          copy('drift-ff.sheet.svg', ff.base, DRIFT), copy('blank-ff.sheet.svg', ff.base, path.join(HERE, 'examples/blank.sheet.svg')));
+        ok('a dialog taller than the window runs on below it, and the window scrolls to its foot; the expanded bar shows an input of 15 lines, and the wheel and Ctrl+End move through it', !fboxes.length, fboxes.join('\n'));
+      } finally {
+        await ff.viewport(null);
+      }
       // Charts are laid out from numbers alone, so Firefox writes what Chrome's command line wrote.
       const ms = copy('sales.sheet.svg', ff.base, SALES), sd = copy('stop.sheet.svg', ff.base, STOP), byte = [];
       for (const [g, from] of [[ms, SALES], [sd, STOP]]) {

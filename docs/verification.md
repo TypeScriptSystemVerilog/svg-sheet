@@ -62,6 +62,11 @@ librsvg. Version 0.18, which pages the editor's tabs when they don't all fit, wa
 example's file under 0.18 differs from its file under 0.17 only in its root line and its engine
 line, if it has one. In Chrome, the conversions example's row of tabs, which fit, is identical,
 pixel for pixel, under 0.17 and 0.18. The tabs were also inspected by eye, in Chrome and WebKit.
+Version 0.19, which draws the editor's dialog and expanded formula bar in WebKit when they are
+taller than they have room for, was checked on 2026-12-18 with the same browsers and tools, where
+`test.mjs` passed every check below. Each example's file under 0.19 differs from its file under
+0.18 only in its root line and its engine line, if it has one. Both were also inspected by eye, in
+WebKit.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -141,7 +146,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 461 of its checks:
+**`test.mjs`** passes all 466 of its checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -284,6 +289,14 @@ Safari, which is why a stack needs a blank line before it
   - + leaves the keyboard with the grid, so Ctrl+Z undoes the inserts and the edit, giving back the
     file byte for byte, and the page buttons hide;
   - the row of tabs that fit is identical, pixel for pixel, under 0.17 and 0.18.
+- **Boxes taller than their room, in the editor in Chrome, Firefox and WebKit,** in a window 900 ×
+  260. WebKit draws a box that scrolls inside a `<foreignObject>` in the wrong place, or not at all,
+  so neither of these boxes scrolls:
+  - the pantry with Tins changed by hand opens with its dialog drawn from its box's top edge, 48 px
+    down, a light pixel just inside it and a shaded one just above; the box runs on below the
+    window, and the window scrolls to its foot;
+  - in the blank sheet, an input of 15 lines fills the expanded bar's 10 lines with text; the wheel
+    moves it 3 lines on, 60 px, and Ctrl+End in the bar brings its last line into view, with text still drawn.
 - **Formulas that name another sheet, in the editor in Chrome,** in the trip budget:
   - typing into Travel recalculates Summary;
   - a row inserted in Travel moves Summary's references to it, `Travel.D5` to `Travel.D6` and

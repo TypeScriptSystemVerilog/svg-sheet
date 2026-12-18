@@ -48,6 +48,8 @@ export async function launch({ width = 1000, height = 700 } = {}) {
     },
     pointer: steps => send('input.performActions', { context, actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: steps }] }),
     keys: steps => send('input.performActions', { context, actions: [{ type: 'key', id: 'kb', actions: steps }] }),
+    viewport: (width, height) => send('browsingContext.setViewport', { context, viewport: width ? { width, height } : null }),
+    wheel: (x, y, deltaY) => send('input.performActions', { context, actions: [{ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x, y, deltaX: 0, deltaY }] }] }),
     shot: async () => Buffer.from((await send('browsingContext.captureScreenshot', { context })).data, 'base64'),
     async close() {
       try { await send('browser.close', {}); } catch {}
