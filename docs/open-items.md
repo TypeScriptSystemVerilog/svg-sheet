@@ -24,9 +24,10 @@ engine version that closed it, and a new item goes at the end.
 10. **Open:** The engine adds 140.2 KB to every file with sheets of cells or charts, 27.1 KB more
     than 0.16's: 25.1 KB in 0.17, for figures and the status that follows the data, then 1.7 KB in
     0.18, for paging the tabs, and 0.3 KB in 0.19. Each such example is 144 to 171 KB in all, and
-    the savings plan, with 50 rows of formulas, 184 KB. A minifier that renames identifiers would
-    roughly halve that. A file with several sheets carries the engine once for all of them, and a
-    file of figures only carries none.
+    the savings plan, with 50 rows of formulas, 184 KB. A minifier that renames identifiers and
+    rewrites code, terser, makes the engine 18% smaller; compressing it would make it 53% smaller
+    (item 37). A file with several sheets carries the engine once for all of them, and a file of
+    figures only carries none.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
 12. **Open:** A formula that uses `Date.now()` or `Math.random()` makes `check` fail every time.
@@ -99,3 +100,8 @@ engine version that closed it, and a new item goes at the end.
 36. **Open:** A figure's numbers are written with 2 decimals so that browsers agree, as item 11
     needs, but no test saves a figure from the editor in Firefox and checks it in Chrome; the
     command line draws every figure in Chrome.
+37. **Open:** The engine line could carry the engine compressed, with a small loader that
+    decompresses it in the browser. The line would hold 65.9 KB instead of 140.2 KB, and each
+    example file would be about half its size. The editor would then need Firefox 113 and Safari
+    16.4 or later, and would start a moment after the page loads. [Compressing the engine
+    line](engine-compression.md) proposes the design.

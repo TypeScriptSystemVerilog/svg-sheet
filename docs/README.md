@@ -17,6 +17,7 @@ detail:
 | [Builders](builders.md) | A script inside the file that makes some of its sheets, and how the engine keeps track of whether they still match it. |
 | [Builder tables](builder-tables.md) | Text widths, columns that fit their values, the grid under spilled text, and `lib.table`, which makes a table row by row. |
 | [Figures](figures.md) | Figures that the builder draws, each a sheet: what a drawing may hold, figures drawn from sheets, files of figures only, the data block, animated figures, and the status that follows a sheet's data to every page that uses it. |
+| [Compressing the engine line](engine-compression.md) | A proposal, not built yet: carrying the engine compressed, at about half its size, with a loader that decompresses it in the browser. |
 | [What was verified](verification.md) | What the tests check, in which browsers, and what isn't verified. |
 | [Open items](open-items.md) | What is missing or could be better. |
 
