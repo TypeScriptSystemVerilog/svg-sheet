@@ -295,4 +295,5 @@ explains what opening a sheet can do.
 ## License
 
 [Apache License 2.0](LICENSE). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md): every commit
-needs a Developer Certificate of Origin sign-off.
+needs a Developer Certificate of Origin sign-off. [AGENTS.md](AGENTS.md) says how to build and test
+a change, for AI coding agents and the people who run them.
