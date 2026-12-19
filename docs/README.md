@@ -34,6 +34,7 @@ detail:
 | `examples/` | The example sheets ([Examples](../README.md#examples)). |
 | `docs/` | These documents. |
 | `tools/render-librsvg.py` | Renders a sheet to PNG and PDF with librsvg, to check the static view outside a browser. |
+| `AGENTS.md` | How to build, test and send a change, for AI coding agents and the people who run them. |
 | `scripts/check-dco.sh`, `.github/workflows/dco.yml` | The check that every commit in a pull request is signed off ([CONTRIBUTING.md](../CONTRIBUTING.md)). |
 
 The command line needs Node 22 or later and Chrome or Chromium. The tests also use Firefox if it is
