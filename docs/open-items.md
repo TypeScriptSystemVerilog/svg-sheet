@@ -25,9 +25,10 @@ engine version that closed it, and a new item goes at the end.
     for figures and the status that follows the data, then 1.7 KB in 0.18, for paging the tabs,
     0.3 KB in 0.19, and 1.9 KB in 0.20, for the map of the file's lines. Each example is 147 to
     175 KB in all, and the savings plan, with 50 rows of formulas, 187 KB. A minifier that renames
-    identifiers would roughly halve that. A file with several sheets carries the engine once for
-    all of them. From 0.20 a file of figures only carries it too, so that it opens with its tabs:
-    the rail line, 5.6 KB under 0.19, is 149 KB.
+    identifiers and rewrites code, terser, makes the engine 18% smaller; compressing it would make
+    it 53% smaller (item 37). A file with several sheets carries the engine once for all of them.
+    From 0.20 a file of figures only carries it too, so that it opens with its tabs: the rail line,
+    5.6 KB under 0.19, is 149 KB.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
 12. **Open:** A formula that uses `Date.now()` or `Math.random()` makes `check` fail every time.
@@ -99,13 +100,18 @@ engine version that closed it, and a new item goes at the end.
 36. **Open:** A figure's numbers are written with 2 decimals so that browsers agree, as item 11
     needs, but no test saves a figure from the editor in Firefox and checks it in Chrome; the
     command line draws every figure in Chrome.
-37. **Closed (2026-12-19, engine 0.20):** `embeds --alt` wrote a page's values into its alt text,
+37. **Open:** The engine line could carry the engine compressed, with a small loader that
+    decompresses it in the browser. The line would hold 65.9 KB instead of 140.2 KB, and each
+    example file would be about half its size. The editor would then need Firefox 113 and Safari
+    16.4 or later, and would start a moment after the page loads. [Compressing the engine
+    line](engine-compression.md) proposes the design.
+38. **Closed (2026-12-19, engine 0.20):** `embeds --alt` wrote a page's values into its alt text,
     where an agent couldn't always tell one cell or row from the next, or an input from a formula,
     and a screen reader read the whole table out. Every file now carries a guide for agents and a
     map of its lines on its first lines, and the alt text points to them
     ([a guide for agents](agent-guide.md)).
-38. **Open:** `embeds` and `check` don't say when a file's data runs past its first 16 KB, which
+39. **Open:** `embeds` and `check` don't say when a file's data runs past its first 16 KB, which
     the alt text tells an agent to read. In the examples it ends by 14.5 KB.
-39. **Open:** The map gives lines, not characters. A tool that reads a file in pieces from a
+40. **Open:** The map gives lines, not characters. A tool that reads a file in pieces from a
     character offset can't go straight to a block, though it can still search for the block's
     opening line.
