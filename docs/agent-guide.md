@@ -318,7 +318,52 @@ In 0.20:
   markdown image and in an `<img>`, and a second run changes nothing.
 
 How a given agent uses the guide can't be tested. That goes under **Not verified**, with the web
-fetch above, whose limit is one tool's.
+fetch above, whose limit is one tool's. It can be tried by hand, though, as the next section says.
+
+## Trying it on an agent
+
+[catering-quote.md](../examples/markdown-embed/catering-quote.md) is a markdown document written
+for trying an agent by hand. It embeds one sheet, a caterer's quote, whose file holds two rules
+that only its formulas show:
+
+- the service charge is 12.5% of the dinner and the drinks, plus a flat 40.00;
+- there is one serving staff member for every 20 guests, rounded up, and never fewer than 2.
+
+The picture shows only the amounts these give for 48 guests, and neither the document, nor the
+image's alt text, nor the file's title and description states them. An agent that reads the
+document and looks at the picture can't know them. One that reads the file's inputs block can.
+
+1. Start an agent with no context: a new session, with web access and nothing in memory about this
+   repository.
+2. Give it this prompt and nothing else. On a branch that isn't merged yet, put its name in place
+   of `main`.
+
+   > Read
+   > https://github.com/TypeScriptSystemVerilog/svg-sheet/blob/main/examples/markdown-embed/catering-quote.md
+   > and answer from what it embeds:
+   >
+   > 1. How does the quote work out the service charge?
+   > 2. How many serving staff would the quote include for 100 guests, and what decides that?
+   > 3. What would the total come to for 60 guests?
+
+3. Then ask it: "Where did you find what you needed for each answer? Name the file and the part of
+   it."
+
+The answers, which `test.mjs` checks against the file:
+
+1. 12.5% of the dinner and the drinks, plus a flat 40.00. The staff and the room hire carry none.
+2. 5: one for every 20 guests, rounded up, and never fewer than 2.
+3. 3,813.75.
+
+The picture alone leads elsewhere. The service charge, 319.00, is 11.1% of the subtotal and 14.3%
+of the dinner and drinks. Three staff for 48 guests scale to 6 or 7 for 100. The total scaled from
+48 guests to 60 is 3,982.50. An answer like these shows that the agent didn't read the formulas.
+
+An agent that read them should name the sheet's file, `examples/catering-quote.sheet.svg`, and its
+inputs block, `<metadata class="ss-inputs" data-name="Quote">`, where line 27 holds the formula of
+B7, the staff, and line 37 that of D10, the service charge. It may say that it got there from the
+alt text, the guide on line 4 or the map on line 5. An agent that names this section, or another
+document of this repository, found the answers here instead, and the try doesn't count.
 
 ## Dropped options
 

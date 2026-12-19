@@ -121,13 +121,14 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [trip-budget.sheet.svg](examples/trip-budget.sheet.svg) | Formulas that name another sheet's cells: Summary adds up Travel and Stay with `=Travel.D5`, `=Stay.D4` and `=MAX(Travel.D2_D4, Stay.D2_D3)`, and finds the cost per night with `=B4 / Stay.B2`. Its three sheets share a 321 × 133 page, and Summary is shown below through its view. |
 | [monthly-sales.sheet.svg](examples/monthly-sales.sheet.svg) | A table and two charts drawn from it, each a sheet of its own: Channels, a column chart of `Sales.A1_C13`, and Trend, a line chart of `Sales.A1_D13` with its legend at the bottom. Channels is shown below through its view. |
 | [stopping-distance.sheet.svg](examples/stopping-distance.sheet.svg) | Curves made by formulas from two inputs, a reaction time and a deceleration, and a scatter chart of them with lines, on a sheet of its own. Its chart block was written by hand without saying how the series run or which cells are labels; `recalc` worked those out and wrote them in. |
-| [savings-plan.sheet.svg](examples/savings-plan.sheet.svg) | A sheet that spans three pages: Plan lists 48 months of deposits, interest and balance, from inputs on a second sheet, Summary. A note on two lines makes one row taller, so the last row on page 2 grows to fill the page. [savings-plan.md](examples/savings-plan.md) is a markdown document that shows Summary as one image and Plan as a stack of its three pages. |
+| [savings-plan.sheet.svg](examples/savings-plan.sheet.svg) | A sheet that spans three pages: Plan lists 48 months of deposits, interest and balance, from inputs on a second sheet, Summary. A note on two lines makes one row taller, so the last row on page 2 grows to fill the page. [savings-plan.md](examples/markdown-embed/savings-plan.md) is a markdown document that shows Summary as one image and Plan as a stack of its three pages. |
 | [grouped-expenses.sheet.svg](examples/grouped-expenses.sheet.svg) | Expenses under bold group labels, over three pages. Each label row is marked to keep with the row below it, so no page ends on a label: Food moves to page 2, and Leisure with its sub-label Travel to page 3. [Keep with next](docs/keep-with-next.md) shows it as a stack. |
 | [weekday-trains.sheet.svg](examples/weekday-trains.sheet.svg) | A timetable, then fares, over three pages of 8 rows, each table under a title and a row of column heads. Both rows of heads are marked as column heads, so the alt text of page 2 starts with the timetable's heads, and that of page 3, which starts the fares, repeats none. [Column heads](docs/column-heads.md) shows it as a stack. |
 | [pantry-stock.sheet.svg](examples/pantry-stock.sheet.svg) | A file with a builder: a script in the file makes a sheet for each shelf of a pantry, Baking, Tins and Spices, and a Summary whose formulas name each shelf's total, as `=Baking.D7`. A fifth sheet, Notes, is made by hand, and the builder leaves it alone. Edit a count by hand and the sheet is marked out of sync with its builder. |
 | [camping-kit.sheet.svg](examples/camping-kit.sheet.svg) | A file whose builder makes its sheets with `lib.table`: Kit lists a camping kit's items under four groups, with a total for each and one for the whole kit, over two pages; Summary sums the weight by group. The builder leaves the column widths, the page counts and the page's width to fit, and gives the file's styles. [Builder tables](docs/builder-tables.md) shows Kit as a stack. Packing is a figure drawn from Summary's values, so a weight edited on Kit reaches it, and marks it as using data out of sync with the builder. |
 | [wash-cycle.sheet.svg](examples/wash-cycle.sheet.svg) | A figure alone: a washing machine's cycle in four steps, which plays as a loop. Opened as a page of its own, as GitHub's Raw view opens it, or in the editor, its controls pause the loop and hold a step. |
 | [rail-line.sheet.svg](examples/rail-line.sheet.svg) | A figure drawn from the file's data block, as a model's output would be: a rail line's stations placed by distance, with the running time between each two. `build --data` redraws it from new data. |
+| [catering-quote.sheet.svg](examples/catering-quote.sheet.svg) | A caterer's quote, with two rules that only its formulas show: a service charge on the dinner and drinks, and serving staff by the number of guests, rounded up. [catering-quote.md](examples/markdown-embed/catering-quote.md) embeds it, for trying whether an agent reads the file ([a guide for agents](docs/agent-guide.md#trying-it-on-an-agent)). |
 | [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 440. Download it to start a sheet of your own. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
@@ -194,9 +195,12 @@ a table's column heads, which the file's map gives for each later page.
 <br clear="all">
 ```
 
-[savings-plan.md](examples/savings-plan.md) shows this stack. `node sheet.mjs embeds report.md`
-checks that each stack in a document lists every page of its sheet, in order, and `--write`
-rewrites the stacks that don't ([pages per sheet](docs/pages-per-sheet.md)).
+[savings-plan.md](examples/markdown-embed/savings-plan.md) shows this stack.
+`node sheet.mjs embeds report.md` checks that each stack in a document lists every page of its
+sheet, in order, and `--write` rewrites the stacks that don't
+([pages per sheet](docs/pages-per-sheet.md)).
+[examples/markdown-embed/](examples/markdown-embed/README.md) holds that document and others that
+embed the examples: a sheet, a stack, charts and a figure.
 
 ## Editing a sheet
 
