@@ -6,10 +6,10 @@ the 0.19 release with Node's zlib, and the loader below was written only to meas
 
 ## Goal
 
-Every file with sheets of cells or charts carries the engine on its last line ([the engine
-line](file-format.md#the-engine-the-canonical-form-and-older-versions)). In 0.19 that line holds
-140,236 bytes of minified code. In the weekday trains example, which is 153,650 bytes in all, that
-is 91% of the file: its data and its picture take 13,276 bytes.
+Every file with sheets of cells or charts carries the engine on its last line, and from 0.20 every
+file does ([the engine line](file-format.md#the-engine-the-canonical-form-and-older-versions)). In
+0.19 that line holds 140,236 bytes of minified code. In the weekday trains example, which is
+153,650 bytes in all, that is 91% of the file: its data and its picture take 13,276 bytes.
 
 This proposal carries the engine compressed. Compressing here means deflate, the method that zip
 and gzip use. Its output is bytes, so the line holds it in base64, a way of writing any bytes as
@@ -151,13 +151,14 @@ other people's sheets.
 | `savings-plan.sheet.svg` | 184,029 | 109,680 |
 
 The line itself would hold 65,887 bytes: 202 for the notice, 293 for the loader and 65,392 for the
-compressed engine. The two files of figures only carry no engine, so they don't change.
+compressed engine. In 0.19 the two files of figures only carry no engine, so they don't change;
+from 0.20 they carry it, and would shrink by as much as the others.
 
 ## Upgrades
 
 The first packed engine would be a new version. If it changes nothing else, `upgrade` changes a
-file's root line, which names the version, and its engine line. A file of figures only has no engine
-line, so `upgrade` changes only its root line, as it does for every version.
+file's root line, which names the version, and its engine line. From 0.20 every file has an engine
+line, a file of figures only included.
 
 ## Tests
 

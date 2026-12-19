@@ -269,9 +269,10 @@ The guide then has one rule for every block, and the map one shape for every fil
 
 - **Each file grows by its guide and map:** 1.2 to 1.5 KB in the examples.
 - **A file of figures gains the engine,** 142 KB.
-- **The engine gained 1.9 KB,** mostly the code that writes the map, and carries no guide. The
-  proposal to compress the engine line would shrink every file's engine, the files of figures'
-  included, and leaves the guide true, since the last line is still a long script.
+- **The engine gained 1.9 KB,** mostly the code that writes the map, and carries no guide.
+  [The proposal to compress the engine line](engine-compression.md) would shrink every file's
+  engine, the files of figures' included, and leaves the guide true, since the last line is still
+  a long script.
 
 ## Documents that changed
 
@@ -364,7 +365,7 @@ fetch above, whose limit is one tool's.
 
 ## Open points
 
-Two points are left, as [open items](open-items.md) 38 and 39:
+Two points are left, as [open items](open-items.md) 39 and 40:
 
 1. **Data past 16 KB.** Whether `embeds` or `check` should say when a file's data runs past the
    first 16 KB, so that the author knows the alt text's number doesn't cover it.
