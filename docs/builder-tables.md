@@ -193,14 +193,14 @@ gives the styles of its class `in`, which makes the inputs blue, leaves the widt
 counts to fit, and asks for `page: { width: 'fit', rows: 20 }`: pages as wide as Kit, 20 rows tall. The note under Kit's title runs over columns B to D, so no grid line crosses it, and
 column D grows to hold it.
 
-Kit spans two pages, so the alt text of page 2, which `embeds --write --alt` wrote, starts with
-the column heads:
+Kit spans two pages, so the map gives page 2 row 3, the column heads, to repeat:
+`"pages":[[1,19],[20,28,3]]`. The alt texts below are the ones `embeds --write --alt` wrote:
 
-<img align="left" src="../examples/camping-kit.sheet.svg#Kit" alt="Camping kit, page 1 of 2: Counts and weights are blue inputs; the totals are formulas.; Item, Count, Weight (g), Total (g); Shelter; Tent, 1, 1,450, 1,450; Footprint, 1, 210, 210; Pegs, 12, 9, 108; Shelter in all, 1,768; Sleeping; Sleeping bag, 1, 980, 980; Mat, 1, 460, 460; Pillow, 1, 85, 85; Sleeping in all, 1,525; Kitchen; Stove, 1, 88, 88; Gas canister, 1, 365, 365; Pot, 1, 160, 160; Mug, 1, 60, 60; Spork, 1, 12, 12">
-<img align="left" src="../examples/camping-kit.sheet.svg#Kit.2" alt="Camping kit, page 2 of 2: Item, Count, Weight (g), Total (g); Lighter, 1, 21, 21; Kitchen in all, 706; Clothes; Rain jacket, 1, 310, 310; Fleece, 1, 330, 330; Socks, 2, 70, 140; Hat, 1, 45, 45; Clothes in all, 825; The whole kit, 4,824">
+<img align="left" src="../examples/camping-kit.sheet.svg#Kit" alt="Camping kit, page 1 of 2: a picture of the sheet Kit in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
+<img align="left" src="../examples/camping-kit.sheet.svg#Kit.2" alt="Camping kit, page 2 of 2: a picture of the sheet Kit in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
 <br clear="all">
 
-<img src="../examples/camping-kit.sheet.svg#Summary" alt="Weight by group: Group, Weight (g), Share; Shelter, 1,768, 37%; Sleeping, 1,525, 32%; Kitchen, 706, 15%; Clothes, 825, 17%; The whole kit, 4,824, 100%; A share is of the whole kit, by weight.">
+<img src="../examples/camping-kit.sheet.svg#Summary" alt="Weight by group: a picture of the sheet Summary in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
 
 ## Tests
 

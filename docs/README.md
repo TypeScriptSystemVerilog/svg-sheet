@@ -17,6 +17,7 @@ detail:
 | [Builders](builders.md) | A script inside the file that makes some of its sheets, and how the engine keeps track of whether they still match it. |
 | [Builder tables](builder-tables.md) | Text widths, columns that fit their values, the grid under spilled text, and `lib.table`, which makes a table row by row. |
 | [Figures](figures.md) | Figures that the builder draws, each a sheet: what a drawing may hold, figures drawn from sheets, files of figures only, the data block, animated figures, and the status that follows a sheet's data to every page that uses it. |
+| [A guide for agents](agent-guide.md) | The guide and the map on the first lines of every file, which tell an agent where the data is, and the alt text that points to them. |
 | [Compressing the engine line](engine-compression.md) | A proposal, not built yet: carrying the engine compressed, at about half its size, with a loader that decompresses it in the browser. |
 | [What was verified](verification.md) | What the tests check, in which browsers, and what isn't verified. |
 | [Open items](open-items.md) | What is missing or could be better. |
@@ -27,7 +28,8 @@ detail:
 | --- | --- |
 | `engine.js` | The engine's source: the parser, the sandboxed evaluator, the canonical writer and the editing layer with its menu. |
 | `build.mjs` | The build step. It minifies `engine.js` to one line in `releases/<version>.min.js`, keeping the licence notice, and pins its sha256 in `releases.json`. Given sheets, it also puts the new engine into them. |
-| `releases.json`, `releases/` | The pinned engine releases. `check` accepts only these. |
+| `releases.json`, `releases/` | The pinned engine releases, and from 0.20 each one's guide for agents. `check` accepts only these. |
+| `guide.txt` | The guide for agents, one line, that every file carries on its line 4 ([a guide for agents](agent-guide.md)). `build.mjs` pins it with the engine. |
 | `sheet.mjs` | The command line: `recalc`, `check`, `new`, `build`, `upgrade`, `show`, `csv` and `embeds` ([commands](../README.md#commands)). |
 | `chrome.mjs` | A small driver for headless Chrome over the DevTools protocol, with no dependencies. The command line and the tests use it. |
 | `firefox.mjs` | A small driver for headless Firefox over WebDriver BiDi, with no dependencies. The tests use it. |
@@ -47,4 +49,6 @@ installed. Nothing needs `npm install`. The two development dependencies are opt
 bytes. Raise `VERSION` in `engine.js` for every engine change once a version has been published.
 `--repin` overwrites a pin, and is only for a version nobody else has yet. Every sheet then needs
 `upgrade`, which changes its engine line, and its root line and base style line when the new
-version changes them. A file of figures only has no engine line: `upgrade` changes its root line.
+version changes them. From 0.20 it also puts in the guide for agents, which `build.mjs` copies
+from `guide.txt` to `releases/<version>.guide.txt` and pins beside the engine. A file of figures
+only from 0.17 to 0.19 has no engine line, and `upgrade` gives it one.

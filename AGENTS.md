@@ -24,8 +24,9 @@ that recalculates and checks it without a browser window. Three parts make that 
   the editor.
 - `sheet.mjs` is the command line. It runs a pinned engine release in headless Chrome, never in
   Node.
-- `build.mjs` minifies `engine.js` into `releases/<version>.min.js` and pins its sha256 in
-  `releases.json`.
+- `build.mjs` minifies `engine.js` into `releases/<version>.min.js`, copies `guide.txt`, the guide
+  for agents that every file carries on its line 4, to `releases/<version>.guide.txt`, and pins
+  both sha256s in `releases.json`.
 
 [docs/README.md](docs/README.md#files) lists every file.
 
@@ -84,7 +85,7 @@ After `build.mjs`, run `check` on the examples.
 ## Versions
 
 An engine change that changes the minified bytes needs a new version, once the current one is in
-`main`.
+`main`, and so does a change to `guide.txt`.
 
 1. Raise `VERSION` in `engine.js`, and the version in the licence notice.
 2. Run `node build.mjs examples/*.sheet.svg`. `--repin` overwrites a pin, and is only for a version
@@ -100,7 +101,7 @@ An engine change that changes the minified bytes needs a new version, once the c
 4. Add the previous version to the loop in `test.mjs` that upgrades a sheet from every older
    version.
 
-Once a version is in `main`, its pin and its file in `releases/` never change. Maintainers tag each version as `v0.N`, on the merge commit that brings it into `main`.
+Once a version is in `main`, its pins and its files in `releases/` never change. Maintainers tag each version as `v0.N`, on the merge commit that brings it into `main`.
 
 ## Tests
 

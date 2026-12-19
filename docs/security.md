@@ -38,10 +38,17 @@ broke the rule, and writes what it checked, element by element, so the file hold
 checks a drawing it reads from a file the same way, and leaves out one that breaks a rule, so the
 editor never draws it and `check` fails it.
 
-**A file of figures only** carries no engine ([files of figures
-only](figures.md#files-of-figures-only)). Opened in a browser, it is a picture, and runs no script.
-Its builder still runs only in the command line's sandbox, which runs the pinned release that the
-file's root names.
+**A file of figures only** carries the engine too, as every file does from 0.20 ([files of figures
+only](figures.md#files-of-figures-only)). Opened from disk, it runs its script and starts the
+editor, as any sheet does, so the rest of this page holds for it. Opened as an image, or anywhere
+else that runs no script, it is a picture.
+
+**The guide for agents** on line 4 of every file ([a guide for agents](agent-guide.md)) is text
+that an agent reading the file may act on, so it is pinned as the engine is: `build.mjs` pins its
+sha256 in `releases.json` beside the engine's, and `check` fails a file whose guide isn't its
+version's pinned one. The engine copies the guide from the file as it is, so a changed guide stays
+changed until `upgrade` puts the pinned one back. The map on line 5 is only numbers and names,
+written by the engine on every save, and `check` fails one that is out of date.
 
 **What opening a sheet can do.** Opening a sheet runs its script. From `file://`, Chrome and
 Firefox give the page an opaque origin, so it can't read other files. A tampered engine could still:

@@ -66,7 +66,16 @@ Version 0.19, which draws the editor's dialog and expanded formula bar in WebKit
 taller than they have room for, was checked on 2026-12-18 with the same browsers and tools, where
 `test.mjs` passed every check below. Each example's file under 0.19 differs from its file under
 0.18 only in its root line and its engine line, if it has one. Both were also inspected by eye, in
-WebKit.
+WebKit. Version 0.20, which puts a guide for agents and a map of the file's lines on lines 3 to 6
+of every file, gives every file the engine and every sheet a name, and changes what `embeds --alt`
+writes, was checked on 2026-12-19 with Chrome 153, Firefox 157, librsvg 2.61.3 and Node 22, where
+`test.mjs` passed every check below, the one that needs acorn run on its own once acorn was
+installed, and skipped WebKit, as Playwright wasn't installed. Each example's file under 0.20
+differs from its file under 0.19 only in its root line, the guide element and its engine line. The
+two examples of figures only gain the engine, and the five of one sheet name it Sheet1: their
+blocks carry the name, the sheet gains a view and an `<svg class="ss-sheet">`, and every id in it
+starts with `Sheet1.`. In Chrome and in librsvg, a file of one sheet with no page draws the same
+pixels under 0.20 as under 0.19.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -107,7 +116,9 @@ size, and the wash cycle's loop plays, lighting step 1's box 1.5 s in and step 2
 
 **An animated figure's controls.** In Chrome and Firefox, `test.mjs` opens the wash cycle as GitHub's
 Raw view opens it, under its content security policy: pause in step 2 holds it a step later, the
-name of step 4 holds that step, and play goes on from it and wraps round to step 1.
+name of step 4 holds that step, and play goes on from it and wraps round to step 1. Opened from
+disk, it starts the editor, which shows the figure under its tab, and the controls do the same
+there.
 
 **Pages of a sheet through `<img>`.** In Chrome, Firefox and WebKit, `test.mjs` shows each page of
 the savings plan's Plan, and of the grouped expenses, through `<img>`, by its view, `#Plan`, `#Plan.2` and `#Plan.3`, on a magenta
@@ -146,7 +157,9 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 466 of its checks:
+**`test.mjs`** passes all 480 of the checks it ran for 0.20. One of them, a builder's syntax error
+named by its line, needs acorn, and was run on its own once acorn was installed. The WebKit checks
+were skipped, as Playwright wasn't installed. The checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -154,16 +167,16 @@ Safari, which is why a stack needs a blank line before it
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.17 at the same column widths, with its `data-f` inputs in the block. Every
-  example's engine starts with the licence notice, and the two examples of figures only have no
-  engine. A 0.2 sheet, which has no notice, and a 0.3
-  sheet each recalculate with their own engine, cut no text off, and pass `check`. `upgrade`
-  moves each to 0.17, changing only its root line, its base style line, its engine line, its grid
-  path, which leaves the note's row out, and the lines of the cells whose text it cuts off. A 0.4, a
-  0.5, a 0.6, a 0.7 and a 0.8 sheet each recalculate with their own engine and pass `check`, and
-  `upgrade` changes only their root line, base style line, grid path and engine line, as it does for
-  a 0.9 to 0.16 sheet, whose grid path stays for 0.15 and 0.16. The budget's 0.2 to 0.16 forms
-  upgrade to today's budget, without its page, byte for byte.
+  moves it to 0.20 at the same column widths, with its `data-f` inputs in the block. Every
+  example's engine starts with the licence notice, the two examples of figures only included. A
+  0.2 sheet, which has no notice, and a 0.3 sheet each recalculate with their own engine, cut no
+  text off, and pass `check`. `upgrade` moves each to 0.20. Besides the guide, and the sheet's
+  name, view and page, it changes only the root line, the background's line, the base style line,
+  the engine line, the grid path, which leaves the note's row out, and the lines of the cells whose
+  text it cuts off. A 0.4 to a 0.19 sheet each recalculate with their own engine and pass `check`,
+  and `upgrade` changes only the same lines but the cells, and the grid path only up to 0.14 and
+  the base style line up to 0.16. The budget's 0.2 to 0.19 forms upgrade to today's budget,
+  without its page, byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -220,14 +233,15 @@ Safari, which is why a stack needs a blank line before it
   - pasting Excel-style text (a quoted tab, `1,234.5`, `12.5%`) fills cells and grows the sheet;
   - Export CSV downloads what `csv` prints;
   - Download a copy saves what the engine writes, the copy passes `check`, and its diff touches
-    only cell lines, inputs block lines, the table and the lines that size the sheet;
+    only cell lines, inputs block lines, the table, the map and the lines that size the sheet;
   - the menu shows the keys for its items;
   - the toolbar has no Save button; Save as… asks for a file once, and the menu's Save and Ctrl+S
     then write to it again. A stand-in for the file picker recorded what was written, because the
     real picker needs a person.
 - **The image view in Chrome.** View > Image view ticks the budget's settings. Turning headings on
   writes `data-headings="on"`, grows the budget's 585 × 265 page to 616 × 286 so that the picture
-  shows the whole sheet with its headings, and changes only the root line and the shapes
+  shows the whole sheet with its headings, and changes only the root line, the sheet's view and the
+  shapes
   behind the cells. Turning the grid off removes the grid lines from the file. The menu closes
   after each setting, as after any item; opened again, it ticks both. The editor still shows the
   headings and the grid. The result passes
@@ -342,7 +356,7 @@ Safari, which is why a stack needs a blank line before it
   rows on 2 pages, the last row gives up a pixel so that the line under it shows. With the deposit raised from month 10, the note moves up, the breaks after it
   move, and page 2 ends on a row again. With 2 pages, `recalc` warns that the rows run past the
   last page, and with 5 that pages 4 and 5 are empty. A file of one sheet with `data-pages` at its
-  root is written in the multi-sheet form, a row of 30 lines is cut at the break and warned of, and
+  root has a view for each page, a row of 30 lines is cut at the break and warned of, and
   `check` passes. With the headings, the letters take a row of page 1, and each later page holds 21
   rows. A chart sheet of two pages has a view for each, and its chart fills both.
 - **Keep with next, on the command line.** In the grouped expenses, Food starts page 2 and the row
@@ -402,8 +416,8 @@ Safari, which is why a stack needs a blank line before it
   width gives column C the width that `'fit'` gave it. A weight typed into Kit redraws Packing
   through Summary's formulas and marks Summary and Packing, in the file too, and Rebuild sheet
   clears them. Packing's tab shows the figure, with no formula bar.
-- **Figures, on the command line.** The wash cycle is a file of one figure with no engine line,
-  its root naming 0.17, its page the white background and the frame with the alt text, and it
+- **Figures, on the command line.** The wash cycle is a file of one figure, with the engine line
+  that every file has, its page the white background and the frame with the alt text, and it
   passes `check`. A figure is refused, naming it and what broke the rule, for a script, a
   `foreignObject`, an image, a style element, an `onload`, a link and a `url()` that leave the
   figure, an animation of `href`, an id without the figure's name, a duplicate id, a drawing that
@@ -412,13 +426,16 @@ Safari, which is why a stack needs a blank line before it
   a `<text>` and its `<tspan>`s on one, drops comments, whitespace and CDATA markup, writes
   `xlink:href` as `href`, and numbers at 2 decimals, path data and an arc's flags included.
   `check` fails a drawing edited by hand and one whose builder changed without a build, and `build`
-  makes both pass; a builder that throws leaves the drawing as it was. A build that adds a sheet of
-  cells adds the engine, and one that removes the last removes it; `check` fails a file of figures
-  only with the engine, a file of cells without it, and a file without one that names 0.16. A page
+  makes both pass; a builder that throws leaves the drawing as it was. A build that removes the
+  last sheet of cells keeps the engine. `check` fails a file of figures only without the engine, a
+  file of cells without it, and one whose root names 0.16. A file of figures only from 0.19 with no
+  engine line passes `check`, and `upgrade` gives it the engine and the guide, which makes it the
+  example byte for byte. A page
   of `'fit'` takes the largest figure's size in a file of figures only, and whole rows in one with
   cells; `maxWidth` refuses a figure, naming it; a figure larger than its page warns, and one given
   2 pages is refused. `show` prints a figure's size and alt text, and `csv` refuses one. `embeds`
-  takes a figure as a stack of one page, and `--write --alt` writes its alt text. `new --data`
+  takes a figure as a stack of one page, and `--write --alt` writes its alt text, then the sentence
+  for agents. `new --data`
   keeps the JSON as written, the builder reads it as `lib.data` and can't change it, `build --data`
   replaces it, and JSON that doesn't parse is refused. The rail line, drawn from its data block,
   passes `check`. `lib.num`, `lib.esc`, `lib.el` and `lib.text` write what they should.
@@ -441,19 +458,37 @@ Safari, which is why a stack needs a blank line before it
   size and colour as attributes, pixel for pixel, and the budget's picture is the same under 0.16
   and 0.17. The paragraphs on figures through `<img>` and on an animated figure's controls, above,
   say what was checked there.
-- **`sheet.mjs embeds --alt`.** On a copy of the savings plan's page it finds three alt texts that
-  don't say what their pages hold: the stack of Plan, the image of Summary, and one of Plan's page 2
-  alone. `--write --alt` writes each from its page's rows, with row 1 again at the head of a later
-  page, and then `embeds` passes with and without `--alt`. Once a value changes, the three no longer
-  pass. `embeds` passes every markdown document in the repository.
+- **The guide for agents, on the command line.** `guide.txt` is one line, and is 0.20's guide,
+  pinned in `releases.json` beside its engine. Every example holds the guide element on lines 3 to
+  6, the pinned guide on line 4 and the map on line 5. In every example the map parses as it
+  stands, and the lines it gives hold exactly each block's text, read as `sed -n` reads them, and
+  each figure's drawing; it lists every sheet, and its pages and column heads are those that
+  `--alt` worked out under 0.19. The camping kit's map is the one
+  [the design](agent-guide.md#the-map) gives, and every example's data ends within its first
+  16 KB. A map made out of date makes `check` fail, naming line 5, and `recalc` writes it again; so
+  does a formula added to the inputs block as text, which also adds a column to the table. A file
+  with no guide is refused by `recalc` and `build`, which say to run `upgrade`; `check` fails it;
+  and `upgrade` puts the guide back, giving the example byte for byte. A changed guide fails
+  `check`, `recalc` writes it back as it was, and `upgrade` puts the pinned guide back. `new`
+  writes the guide and the map, and its sheet is Sheet1, with its view, its blocks named and its
+  ids starting with its name.
+- **A file with no guide, in the editor.** In Chrome it opens and recalculates, but Download a copy
+  and Save as… refuse it, saying to run `upgrade`. In Firefox, Download a copy refuses it.
+- **`sheet.mjs embeds --alt`.** On a copy of the savings plan's page, with images of the monthly
+  sales' chart and the wash cycle added, it finds the alt texts that aren't the ones it writes: the
+  stack of Plan, the image of
+  Summary, one of Plan's page 2 alone, two of the chart and two of the figure. `--write --alt`
+  writes the title, the page, what the image is a picture of and where an agent finds the guide; a
+  figure's starts with its description. A second run changes nothing, and then `embeds` passes with
+  and without `--alt`. A changed value leaves every alt text as it was. `embeds` passes every
+  markdown document in the repository.
 - **Column heads, on the command line.** The weekday trains' alt texts, written by
-  `embeds --write --alt`, still pass `embeds --alt`. Page 1 leaves out row 1, which reads the same as
-  the title; page 2 starts with row 3, the timetable's heads; and page 3, which starts the fares,
-  repeats no row. With the marks taken out no row is repeated, as row 1 reads the same as the title,
-  and with row 1 changed each later page starts with it. With only the timetable's heads marked, page
-  3 starts with them too. `data-heads` outside column A, or with another value, is dropped. A
-  builder's `heads: true` marks its row, and a mark added by hand makes the sheet differ from its
-  builder.
+  `embeds --write --alt`, still pass `embeds --alt`. The map gives page 1 no row of column heads;
+  page 2 row 3, the timetable's heads; and page 3, which starts the fares with heads of their own,
+  none. With the marks taken out, each later page repeats row 1, as `--alt` did in 0.13. With only
+  the timetable's heads marked, page 3 repeats them too. `data-heads` outside column A, or with
+  another value, is dropped. A builder's `heads: true` marks its row, and a mark added by hand makes
+  the sheet differ from its builder.
 - **Column heads, in the editor in Chrome,** in the weekday trains: the example opens byte for byte
   with an H beside the numbers of rows 3 and 18; Format > Column heads row is ticked on row 3 and not
   on row 4, marks row 4 and clears row 3's mark; fill copies the heads but not the mark, and leaves
@@ -472,7 +507,7 @@ Safari, which is why a stack needs a blank line before it
     moves Summary's, and Fit pages to sheet gives back the 3 pages and the file byte for byte;
   - typing 10 into Summary's B5 moves Plan's breaks, in the editor as in the file;
   - 21 rows gives every page 462 px, and the headings make the page 832 × 462;
-  - a file of one sheet given 2 pages is written in the multi-sheet form on pages of whole rows, and
+  - a file of one sheet given 2 pages is written on pages of whole rows, with a view for each, and
     Fit to content gives it back byte for byte.
 - **Line breaks.** A sheet holds two-line cells aligned left, right and centred, and a formula
   whose value has a blank line. `recalc` makes each row 15 px taller for each line break in its
@@ -568,7 +603,14 @@ Safari, which is why a stack needs a blank line before it
 8. Ctrl+Shift+U through a Linux input method in Chrome and Edge. It was checked by hand in
    Firefox only; the tests can't run an input method.
 9. A figure saved from the editor in Firefox and checked in Chrome ([open items](open-items.md), 36).
-10. An animated figure's controls in Safari or WebKit. Only its loop through `<img>` is tested
-    there.
+10. An animated figure's controls in Safari or WebKit, through GitHub's Raw view or in the editor.
+    Only its loop through `<img>` is tested there.
 11. A real trackpad's sideways swipe, or Shift and a mouse wheel, over the editor's tabs. The tests
     send a sideways wheel event, in Chrome only.
+12. How a given agent uses the guide for agents and the map. The tests check what the file holds,
+    not what an agent does with it.
+13. How much of a file each agent's tools read. One tool's web fetch was tried
+    ([a guide for agents](agent-guide.md#what-the-design-relies-on)); the 16 KB in the alt text
+    comes from it and from the examples.
+14. Version 0.20 in WebKit: Playwright wasn't installed when it was checked, so the WebKit checks,
+    Save refusing a file with no guide among them, were skipped.

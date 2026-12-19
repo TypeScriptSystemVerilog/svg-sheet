@@ -119,17 +119,16 @@ from the file itself, and runs no engine.
   stack. The alt text of the first image, without any "page 1 of 3", becomes each page's
   "…, page k of n". It reports what it can't rewrite: an image inside a line of text, and a missing
   view.
-- **With `--alt`,** each image's alt text should say what its page holds, so that a screen reader
-  can read the table: the title, then ", page k of n" in a stack, then a colon and the page's rows,
-  each row's values joined by commas and the rows by semicolons, empty cells and rows left out. On a
-  page after the first, the column heads come first again: the nearest row above the page marked as
-  column heads, or row 1 in a sheet with no such mark, unless the page starts a table of its own
-  ([column heads](column-heads.md)). Row 1 is left out when it reads the same as the title. The
-  values come from the sheet's table block, and the page each row starts on and the marks from the
-  sheet's drawing, so the command still runs no engine. The title is what the alt text has before
-  ", page k of n", or else before its first colon. `--alt` reports each alt text that doesn't say
-  what its page holds, as it does once a value changes, and `--write --alt` rewrites it. Without
-  `--alt`, alt texts written by hand are left alone.
+- **With `--alt`,** each image's alt text should say what the image shows and where an agent finds
+  the guide to the file's data: the title, then ", page k of n" in a stack, then ": a picture of the
+  sheet Plan in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB,
+  whose line 4 is a one-line guide to its data." A chart is "the chart", and a figure's alt text
+  starts with its description instead of the title ([a guide for agents](agent-guide.md#the-alt-text)).
+  The title is what the alt text has before ", page k of n" or ": a picture of the", or else before
+  its first colon. The sentence doesn't hold the page's values, so it changes only when the title,
+  the number of pages or the sheet's name does. `--alt` reports each alt text that isn't the one it
+  writes, and `--write --alt` rewrites it. Without `--alt`, alt texts written by hand are left
+  alone.
 - **The exit status** is 0 when nothing is left to fix and 1 otherwise, so a build can run it.
 
 A program that writes a document can write the stacks itself, or it can run the command.

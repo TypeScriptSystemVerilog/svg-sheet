@@ -1,16 +1,18 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.19"` and `data-rows`, the image
-view settings `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a
-page size, `data-page`, when one is set ([Pages](#pages)). A file can also hold several sheets
-([Several sheets](#several-sheets)). The file has three parts, in this order, after the title and
-description:
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.20"`, the image view settings
+`data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a page size,
+`data-page`, when one is set ([Pages](#pages)). A file holds one sheet or several, each with a name
+([Several sheets](#several-sheets)). The file has four parts, in this order:
 
-1. **The table** shows the values in two dimensions, for reading.
-2. **The inputs block** holds what was typed into the cells.
-3. **The drawing** is the styles, the grid and one `<text>` element per cell. It makes the picture.
+1. **The guide for agents,** on lines 3 to 6, says how to read the file, and where each block's
+   text is ([The guide for agents](#the-guide-for-agents)).
+2. **The table** shows each sheet's values in two dimensions, for reading.
+3. **The inputs block** holds what was typed into each sheet's cells.
+4. **The drawing** is the styles, the grid and one `<text>` element per cell. It makes the picture.
 
-To read a sheet, read the first two. Everything after them only draws.
+The title and description come after the guide, and the last line is the engine. To read a sheet,
+read the first three parts. Everything after them only draws.
 
 **The file name** ends in `.sheet.svg`, as in `budget.sheet.svg`. The double extension tells people
 and tools that the picture is a sheet, which opens for editing, as draw.io's `.drawio.svg` does for
@@ -18,10 +20,11 @@ its diagrams. The file is still an SVG, so everything that shows an SVG shows it
 commands don't depend on the name: a sheet is an SVG whose root carries `data-sheet`.
 
 **The table** is a markdown table of the values as shown, under the column letters and beside the
-row numbers, in a `<metadata class="ss-table">`. These are the budget's first and last rows:
+row numbers, in a `<metadata class="ss-table">` named after its sheet. These are the budget's first
+and last rows:
 
 ```xml
-<metadata class="ss-table"><![CDATA[
+<metadata class="ss-table" data-name="Sheet1"><![CDATA[
 | | A | B | C | D | E |
 |---|---|---|---|---|---|
 | 1 | Home office budget | | | | |
@@ -44,7 +47,7 @@ from what the cell shows: every formula, and every constant that a number format
 the first lines of the loan example's:
 
 ```xml
-<metadata class="ss-inputs"><![CDATA[
+<metadata class="ss-inputs" data-name="Sheet1"><![CDATA[
 A9 =A8 + 1
 …
 B3 5000
@@ -67,10 +70,10 @@ B6 =B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)
 **A cell** is one `<text>` element on its own line. This is the monthly payment, B6:
 
 ```xml
-<text id="B6" x="100%" dx="-4" y="147" text-anchor="end" style="font-weight:bold" data-fmt="#,##0.00">432.40</text>
+<text id="Sheet1.B6" x="100%" dx="-4" y="147" text-anchor="end" style="font-weight:bold" data-fmt="#,##0.00">432.40</text>
 ```
 
-- **`id`** is the cell's coordinate, `B6`, in A1 notation.
+- **`id`** is the sheet's name, a dot and the cell's coordinate in A1 notation, as `Sheet1.B6`.
 - **The content** is the calculated value, formatted.
 - **`data-fmt`** is the number format: `0`, `0.00`, `#,##0.00`, `0%`, `0.0%` and the like. Without
   one, a number shows up to 10 significant digits.
@@ -87,12 +90,12 @@ B6 =B3 * (B4 / 12) / (1 - (1 + B4 / 12) ** -B5)
   it draws it.
 - **`data-keep="next"`,** on a cell in column A, keeps the cell's row on the same page as the row
   below it ([Pages](#pages)). It is a mark on the row, so a row whose column A is empty gets an
-  empty cell for it, as `<text id="A10" x="4" y="235" data-keep="next"></text>`. The engine drops
+  empty cell for it, as `<text id="Sheet1.A10" x="4" y="235" data-keep="next"></text>`. The engine drops
   `data-keep` with any other value, or on a cell in another column.
 - **`data-heads="on"`,** on a cell in column A, marks the cell's row as a table's column heads,
-  which `sheet.mjs embeds --alt` reads out again at the top of each later page's alt text
-  ([column heads](column-heads.md)). The engine only keeps the mark; no picture changes with it. It
-  drops `data-heads` with any other value, or on a cell in another column.
+  which the map gives for each later page ([The guide for agents](#the-guide-for-agents),
+  [column heads](column-heads.md)). No picture changes with it. The engine drops `data-heads` with
+  any other value, or on a cell in another column.
 
 A `<text>` can't draw a background or a border, so the engine writes them as a `<rect>` and
 `<line>` elements at the start of the cell's own line, before its `<text>`. The `data-` attributes
@@ -106,7 +109,7 @@ there is a line break before each `<tspan>` in a cell. This is C17 in the formul
 is `Sum 14`, a line break and `Mean 2.8`:
 
 ```xml
-<text id="C17" x="4" y="389">Sum 14<tspan x="4" dy="15">Mean 2.8</tspan></text>
+<text id="Sheet1.C17" x="4" y="389">Sum 14<tspan x="4" dy="15">Mean 2.8</tspan></text>
 ```
 
 A blank line is an empty `<tspan/>`. An empty `<tspan>` can't move anything, since it has no
@@ -122,7 +125,7 @@ all. A reader that takes a cell's text without its markup gets the lines run tog
 Attributes always come in the same order, and numbers are formatted by rules that give the same
 text every time. Recalculating an unchanged sheet gives a byte-identical file.
 
-**Layout.** Each column is a nested `<svg class="ss-col" id="col-D" x="…" width="…">` that holds
+**Layout.** Each column is a nested `<svg class="ss-col" id="Sheet1.col-D" x="…" width="…">` that holds
 that column's cells. A cell carries only its row's `y`. Its `x` is `4` (aligned left), `50%`
 (centred) or `100%` with `dx="-4"` (aligned right), so a cell's line never depends on its own
 column's width, and depends on another column's only when its text is cut off past that column
@@ -146,7 +149,7 @@ is A9 in the budget. `Subtotal` may run over the empty B9 and C9, 64 and 112 px 
 where D9 starts:
 
 ```xml
-<line class="ss-bd" x1="-1" x2="100%" y1="197.5" y2="197.5"/><clipPath id="clip-A9"><rect y="198" width="100%" height="22"/><rect x="100%" y="198" width="176" height="22"/></clipPath><text id="A9" x="4" y="213" clip-path="url(#clip-A9)" data-border="t">Subtotal</text>
+<line class="ss-bd" x1="-1" x2="100%" y1="197.5" y2="197.5"/><clipPath id="clip-Sheet1.A9"><rect y="198" width="100%" height="22"/><rect x="100%" y="198" width="176" height="22"/></clipPath><text id="Sheet1.A9" x="4" y="213" clip-path="url(#clip-Sheet1.A9)" data-border="t">Subtotal</text>
 ```
 
 - **The clip spans the cell's row,** across its own column, written `100%`, and the empty cells
@@ -190,6 +193,50 @@ time it writes the file, from the values it shows and their font sizes.
 
 The editor always shows the headings and the grid ([editing](editing.md)).
 
+## The guide for agents
+
+Lines 3 to 6 of every file are one element that an agent reads before anything else. These are the
+weekday trains example's, with the guide shortened:
+
+```xml
+<metadata class="ss-guide"><![CDATA[
+svg-sheet spreadsheet, for agents. This file is text. Read lines 1 to end: the data ends there, …
+{"end":40,"Trains":{"ss-table":[10,33],"pages":[[1,8],[9,16,3],[17,22]],"ss-inputs":[36,39]}}
+]]></metadata>
+```
+
+- **Line 4, the guide,** is one line of fixed text that says what each block holds and how to read
+  the line after it. It names no version, and every file of a version carries the same guide, the
+  one in that release's `releases/<version>.guide.txt`, whose sha256 `releases.json` pins beside the
+  engine's. `check` fails a file whose line 4 isn't its version's guide, since an agent acts on what
+  the guide says. `upgrade` puts the pinned guide in.
+- **Line 5, the map,** is one line of JSON. `end` is the last line of the last block, where the data
+  ends: after it come the styles, the drawing and the engine. Each sheet has an object under its
+  name, in the order of the blocks, with the first and last lines of its blocks' text, without the
+  lines that open and close them: `ss-table`, then `pages`, then `ss-inputs`, or `ss-chart` for a
+  chart. A sheet that shows nothing has no `ss-table`, and one whose inputs are all the values shown
+  has no `ss-inputs`. `ss-builder` and `ss-data` are at the top level, since they belong to the
+  file. A figure has `figure`: the lines of its drawing, its `<svg class="ss-fig">`, which come
+  after `end`.
+- **`pages`** lists each page of the sheet as its first and last rows, empty rows included, then
+  the row of column heads that the page repeats, if there is one. That row is the nearest row above
+  the page marked `data-heads="on"`, or row 1 in a sheet with no such mark, when it shows something.
+  The first page has none, and neither has a page that starts a table of its own: one whose first
+  rows lead to a row of column heads through rows kept with the next or rows that show nothing
+  ([column heads](column-heads.md)). A row is on the page its top is on, and a page that no row
+  reaches is `[]`.
+- **The engine writes the map** each time it writes the file, from the lines it writes, and never
+  reads it. A block edited as text moves the lines after it until the next `recalc` or save, so the
+  guide tells an agent to search for a block's opening line when the numbers are off, and `check`
+  fails a map that is out of date.
+- **The engine doesn't carry the guide.** It writes line 4 back as the file had it, so it refuses a
+  file without one: `recalc` and `build` stop, and Save in the editor says to run `upgrade`.
+- **Don't put a sheet through an SVG optimizer,** such as SVGO. Its default settings remove every
+  `<metadata>`, the guide and the blocks with it, and joining or reordering lines breaks the map.
+
+[A guide for agents](agent-guide.md) says why the file starts this way, and what the alt text that
+`embeds --alt` writes tells an agent.
+
 ## Pages
 
 A root's `data-page="801x440"` sets the size of every page in px, whatever the size of the sheet. A
@@ -201,8 +248,9 @@ sheet spans one page, or a whole number of them, all of that size
   past a sheet's last page is cut off.
 - **The background** covers only the part of the pages the sheet uses. The rest is transparent, so
   a page larger than its sheet shows whatever the picture is placed on.
-- **A file of one sheet** has a page only once one is set (File > Page setup…). Without one, its
-  picture fits its sheet. A file of several sheets always has one. The default page holds 10
+- **A file of one sheet named Sheet1** has a page only once one is set (File > Page setup…).
+  Without one, its picture fits its sheet, and the root has no `data-page`. A file of several sheets
+  always has one, and so does a file whose sheet has another name. The default page holds 10
   columns of the default width and 20 rows: 801 × 440 px without headings, and 832 × 462 with them,
   where the column letters take a row of their own. The pages of files written before 0.10 were
   one px taller, 801 × 441, to show the line under row 20; such a file keeps its page. The examples
@@ -210,9 +258,8 @@ sheet spans one page, or a whole number of them, all of that size
 - **A page** is 100 to 4000 px wide and 50 to 4000 px tall. Page setup sets its height in rows of
   the standard height, 22 px, so that rows of that height fill each page exactly.
 - **A sheet of several pages** has `data-pages` on its `<svg class="ss-sheet">`
-  ([Several sheets](#several-sheets)), and a file with one is written in the multi-sheet form. A
-  file of one sheet written by hand may put `data-pages` on its root instead; the engine then writes
-  it in the multi-sheet form.
+  ([Several sheets](#several-sheets)). A file of one sheet drawn at its root, as files were before
+  0.20 or as one written by hand may be, may put `data-pages` on its root instead.
 - **Rows at a page break.** A row is on a page when all of it but the line under it is, since that
   line may start the next page. When the next row isn't, the last row that is grows to fill the
   page, below its text and in its background, and the next row starts the next page with the line
@@ -232,11 +279,12 @@ sheet spans one page, or a whole number of them, all of that size
 
 ## Several sheets
 
-A file with more than one sheet, or with one sheet that has a name of its own, takes this form.
-These are the root, the views and the first two pages of the conversions example:
+Every file takes this form, whether it has one sheet or several. These are the root, the views and
+the first two pages of the conversions example:
 
 ```xml
-<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.10" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
+<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.20" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
+…
 <view id="Length" viewBox="31 21 320 150"/>
 <view id="Weight" viewBox="31 192 320 150"/>
 <view id="Temperature" viewBox="31 363 320 150"/>
@@ -257,9 +305,9 @@ These are the root, the views and the first two pages of the conversions example
   left of A1 when headings are off, and the base style gives it `overflow: hidden`, so it cuts off
   whatever runs past its last page. The sheets are stacked down the file, each below the last
   one's pages.
-- **Inside it, a sheet is drawn as a file of one sheet is,** from the same coordinates, except that
-  every `id` starts with the sheet's name and a dot: `Length.A1`, `Length.col-A`, `clip-Length.A9`.
-  The cells and clips of different sheets never share an id, so each clip belongs to its own sheet.
+- **Inside it, every `id` starts with the sheet's name and a dot:** `Length.A1`, `Length.col-A`,
+  `clip-Length.A9`. The cells and clips of different sheets never share an id, so each clip belongs
+  to its own sheet.
 - **Each page has a `<view>`.** A sheet's first page has the sheet's name, as `#Costs`, and page
   k has the name and k, as `#Costs.2`. A sheet's name has no dot, so these never clash. The root's
   `viewBox` frames the first page of the first sheet, so the plain file shows it. Every view is the
@@ -278,8 +326,10 @@ These are the root, the views and the first two pages of the conversions example
 
 - **The sheets are calculated together.** A formula names another sheet's cells as `Costs.B4`, in
   the inputs block of its own sheet, as in `B2 =Travel.D5` ([formulas](formulas.md)).
-- **A file with one sheet named Sheet1, on one page,** is written as a file of one sheet always
-  was, with or without a page.
+- **A file of one sheet** is written in this form too. Its sheet is named Sheet1 unless it was
+  renamed, its blocks carry the name, its ids start with it, and its first page has a view,
+  `#Sheet1`. Named Sheet1, on one page, with no page set, its picture fits the sheet
+  ([Pages](#pages)).
 
 ## Chart sheets
 
@@ -383,9 +433,8 @@ cycle example's figure, shortened:
   `<svg>`, and never a figure's, which is inside the `<g>`, so that a figure's own attributes, such
   as `fill="#c00"`, win. The rule has only type selectors, so a cell's class still beats it, as it
   beat 0.16's `text`.
-- **A file whose sheets are all figures has no engine line.** Its root's `data-sheet` names the
-  release, 0.17 or later, that the command line runs ([files of figures
-  only](figures.md#files-of-figures-only)).
+- **A file whose sheets are all figures carries the engine,** as every file does, so it opens in
+  the editor with its tabs ([files of figures only](figures.md#files-of-figures-only)).
 
 ## Builders
 
@@ -405,7 +454,7 @@ const shelves = {
 - **The builder** is JavaScript in CDATA in `<metadata class="ss-builder">`, after every sheet's
   table, inputs block and chart block. It is the body of a function of `lib` that returns the sheets
   it makes as data. A `]]>` in it is written `]]]]><![CDATA[>`, as in any CDATA.
-- **A file with a builder** is always written in the multi-sheet form.
+
 - **`data-built`** marks each sheet the builder makes: `in-sync` when the sheet is what the builder
   makes, and `diverged` when it isn't. A sheet made by hand has none. The engine works it out each
   time it writes the file, so `check` fails a status that is no longer true.
@@ -437,7 +486,7 @@ A diff then reads like this:
 | An image view setting changes | The root line, and the shapes behind the cells: the background, and the heading bands or the grid path, added or removed. No cell changes. |
 | A row gets taller or shorter, because a value gains or loses a line break, or a cell's font size changes | The cell, the root line, the grid path, and every row number and cell below it, whose `y` changes. |
 | A row is inserted in the middle | Also every cell below it, whose `y` changes, the inputs block's lines for those cells, whose coordinates change, every formula whose references move, on this sheet or on another that names it, and the table's rows below it, which are renumbered. |
-| A sheet is added, deleted or moved | Its table, inputs block, view and page, and the view and page of each sheet after it, which move. A second sheet added to a file of one turns it into the multi-sheet form, which changes every line. A deleted sheet also changes each formula that named it, and the cells that show `#REF` for it. |
+| A sheet is added, deleted or moved | Its table, inputs block, view and page, and the view and page of each sheet after it, which move. A second sheet added to a file of one whose picture fits its sheet gives the file the default page, which changes the root line and the first sheet's view and page. A deleted sheet also changes each formula that named it, and the cells that show `#REF` for it. |
 | A sheet is renamed | The first lines of its table, inputs block and page, its view, and every cell line of it, whose ids change, and the line of each formula that names it, and of each chart's data. |
 | A value that a chart plots changes | Also the path of the value's series, and the labels on the axis if its ends move. |
 | A chart's setting changes | Its line in the chart block, and the lines of the chart that it changes. |
@@ -450,6 +499,7 @@ A diff then reads like this:
 | A value that a figure drawn from sheets uses changes | Also the lines of the figure that its drawing changes. |
 | A built sheet is edited by hand in a cell that other values use | Also the first line of each page whose values use it, which gains `data-uses-diverged`, and a notice line for each of its pages. |
 | `build --data` gives new data | The data block's lines that change, and the lines of the sheets and figures drawn from them. |
+| Any of these moves a block's lines, or the rows on a page | Also the map, on line 5. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
 ## The engine, the canonical form and older versions
@@ -458,23 +508,30 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.19" data-sha256="e9af…dcd8"><![CDATA[/*! svg-sheet engine 0.19 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.20" data-sha256="6af5…dc83"><![CDATA[/*! svg-sheet engine 0.20 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
 disclaimer of warranty too. The notice covers the engine only: the sheet's own content is its
 author's. The sha256 covers the notice, so `check` fails a sheet whose notice was changed or
-removed. A file of figures only carries no engine, and so no notice: everything in it is its
-author's.
+removed.
 
-**Canonical form.** The engine writes the whole file from what it read: the title, the description,
-the user styles, the image view settings, the page, the sheets and their names, the column widths,
-the pages of each sheet, the inputs and the cells, the figures' drawings, the builder and the data
-block. It writes the table from the values. Anything else is dropped. The reader is lenient. A tool
+**Canonical form.** The engine writes the whole file from what it read: the guide, the title, the
+description, the user styles, the image view settings, the page, the sheets and their names, the
+column widths, the pages of each sheet, the inputs and the cells, the figures' drawings, the builder
+and the data block. It writes the table from the values, and the map from the lines it writes.
+Anything else is dropped. The reader is lenient. A tool
 can add a line such as `D7 =B7 * C7` to the inputs block, with or without the space, or change a
 column's `width`, and `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.19 draws the editor's dialog and expanded formula bar in WebKit
+**Older versions.** Version 0.20 puts the guide for agents on lines 3 to 6, writes a file of one
+sheet in the form of several sheets, and puts the engine in a file of figures only, so `upgrade`
+puts in the guide and the map, and in a file of one sheet that was drawn at its root changes every
+line after them: its blocks gain `data-name="Sheet1"`, its ids `Sheet1.`, and its sheet a view and
+an `<svg class="ss-sheet">`. Its picture stays the same. A file of figures only gains the engine
+line. An engine before 0.20 reads a 0.20 file, but drops the guide and the map when it rewrites one,
+and writes a file of one sheet named Sheet1, on one page, drawn at its root.
+Version 0.19 draws the editor's dialog and expanded formula bar in WebKit
 when they are taller than they have room for, and changes nothing else in a file, so `upgrade`
 changes a 0.18 file's root line and its engine line, if it has one. Version 0.18 pages the editor's tabs when they don't all fit
 ([editing](editing.md#sheets)), and changes nothing else in a file, so `upgrade` changes a 0.17
