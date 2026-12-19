@@ -107,7 +107,7 @@ async function main() {
   fs.mkdirSync(path.join(HERE, 'releases'), { recursive: true });
   fs.writeFileSync(path.join(HERE, 'releases', version.split('/')[1] + '.min.js'), code);
   fs.writeFileSync(path.join(HERE, 'releases.json'), JSON.stringify(pins, null, 2) + '\n');
-  console.log(`${version}: ${code.length} bytes (from ${src.length}), sha256 ${hash}` +
+  console.log(`${version}: ${Buffer.byteLength(code)} bytes (from ${Buffer.byteLength(src)}), sha256 ${hash}` +
               (same === null ? '; acorn not found, token check skipped' : '; tokens unchanged'));
   if (sheets.length) {
     const { upgrade } = await import('./sheet.mjs');
