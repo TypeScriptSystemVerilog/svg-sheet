@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Build the engine: minify engine.js to one line, pin it by its sha256 in releases.json, and
-// optionally put it into sheets (the same as `sheet.mjs upgrade`).
+// Build the engine: minify engine.js to one line, pin it by its sha256 in releases.json with the
+// guide for agents that every file of its version carries, and optionally put both into sheets (the
+// same as `sheet.mjs upgrade`).
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -11,9 +12,10 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const USAGE = `Usage: node build.mjs [--repin] [name.sheet.svg ...]
 
-Minifies engine.js to releases/<version>.min.js and pins its sha256 in releases.json, then
-upgrades the sheets named, if any. A version already pinned to other bytes is refused: raise
-VERSION in engine.js. --repin overwrites the pin, only for a version not yet pushed.`;
+Minifies engine.js to releases/<version>.min.js, copies guide.txt to releases/<version>.guide.txt,
+and pins the sha256 of each in releases.json, then upgrades the sheets named, if any. A version
+already pinned to other bytes is refused: raise VERSION in engine.js. --repin overwrites the pins,
+only for a version not yet in main.`;
 
 // A whitespace and comment stripper that knows strings, template literals and regex literals.
 // It keeps a /*! comment, the licence notice, as written. It relies on engine.js ending every
@@ -80,6 +82,16 @@ async function sameTokens(a, b) {
 
 export const sha256 = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
+// The guide for agents, from guide.txt: one line of text, which a file carries as line 4, inside
+// CDATA, and which a markdown image's alt text never holds. Its release file ends with a line break.
+function readGuide() {
+  const text = fs.readFileSync(path.join(HERE, 'guide.txt'), 'utf8');
+  if (!/^[^\n]+\n$/.test(text)) throw new Error('guide.txt must be one line, ending with a line break');
+  if (/[\x00-\x1f\x7f]/.test(text.slice(0, -1))) throw new Error('guide.txt must hold no tab or control character');
+  if (text.includes(']]>')) throw new Error('guide.txt must not hold the CDATA end marker, ]]>');
+  return text;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args.includes('-h') || args.includes('--help')) { console.log(USAGE); return; }
@@ -98,17 +110,22 @@ async function main() {
   execFileSync(process.execPath, ['--check', tmp]);
   const same = await sameTokens(src, code);
   if (typeof same === 'string') throw new Error(`minifying changed the code: ${same}`);
-  const hash = sha256(code);
+  const hash = sha256(code), guide = readGuide(), guideHash = sha256(guide);
   const pins = JSON.parse(fs.readFileSync(path.join(HERE, 'releases.json'), 'utf8'));
-  if (pins[version] && pins[version] !== hash && !repin) {
-    throw new Error(`${version} is already pinned to other bytes; raise VERSION in engine.js (or --repin if it was never pushed)`);
+  for (const [key, h, what] of [[version, hash, 'engine'], [version + ' guide', guideHash, 'guide']]) {
+    if (pins[key] && pins[key] !== h && !repin) {
+      throw new Error(`${version}'s ${what} is already pinned to other bytes; raise VERSION in engine.js (or --repin if it isn't in main)`);
+    }
   }
   pins[version] = hash;
+  pins[version + ' guide'] = guideHash;
   fs.mkdirSync(path.join(HERE, 'releases'), { recursive: true });
   fs.writeFileSync(path.join(HERE, 'releases', version.split('/')[1] + '.min.js'), code);
+  fs.writeFileSync(path.join(HERE, 'releases', version.split('/')[1] + '.guide.txt'), guide);
   fs.writeFileSync(path.join(HERE, 'releases.json'), JSON.stringify(pins, null, 2) + '\n');
   console.log(`${version}: ${Buffer.byteLength(code)} bytes (from ${Buffer.byteLength(src)}), sha256 ${hash}` +
-              (same === null ? '; acorn not found, token check skipped' : '; tokens unchanged'));
+              (same === null ? '; acorn not found, token check skipped' : '; tokens unchanged') +
+              `\n${version} guide: ${Buffer.byteLength(guide)} bytes, sha256 ${guideHash}`);
   if (sheets.length) {
     const { upgrade } = await import('./sheet.mjs');
     await upgrade(sheets);

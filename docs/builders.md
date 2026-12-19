@@ -87,8 +87,7 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
   tooltip says that the builder makes it, so that built sheets and sheets made by hand can be told
   apart. The icon is the engine's own drawing.
 - **A built sheet carries `data-built`** on its `<svg class="ss-sheet">`: `in-sync` or `diverged`.
-  A file with a builder is always written in the multi-sheet form, so that every sheet has that
-  element ([the file format](file-format.md#several-sheets)).
+  Every sheet has that element ([the file format](file-format.md#several-sheets)).
 - **Building** replaces each built sheet with what the builder returns, adds a sheet it returns that
   the file lacks, after the others, and removes a sheet marked built that it no longer returns. When
   the builder gives a page, the file takes it. The order of the tabs is left as it is. A file made by

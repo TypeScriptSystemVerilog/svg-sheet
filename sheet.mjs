@@ -13,7 +13,8 @@ const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
 
   recalc <name.sheet.svg>...   recompute every cell and rewrite the static values in place
   check <name.sheet.svg>...    fail if a static value is stale, the file is not in canonical form,
-                               a style could load something, or the engine is not a pinned release
+                               a style could load something, the engine is not a pinned release,
+                               or the guide for agents on line 4 is not its release's
   new <name.sheet.svg> [--title T] [--cols N] [--rows N]
                                make an empty sheet with the latest engine, 10 columns and 20 rows
                                unless told otherwise
@@ -23,8 +24,9 @@ const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
   build <name.sheet.svg>... [--data <data.json>]
                                run each file's builder and rebuild the sheets and figures it makes;
                                with --data, keep that JSON in the file first
-  upgrade <name.sheet.svg>...  replace the engine with the latest release, then recalc; in a
-                               file with a builder, rebuild the sheets that were in sync
+  upgrade <name.sheet.svg>...  replace the engine and the guide for agents with the latest
+                               release's, then recalc; in a file with a builder, rebuild the sheets
+                               that were in sync
   show <name.sheet.svg> [--inputs] [--sheet NAME]
                                print the values (or the inputs) as a grid
   csv <name.sheet.svg> [--sheet NAME]
@@ -33,14 +35,16 @@ const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
                                check each stack of pages in a markdown document against its sheet:
                                every page in order, a blank line before, <br clear="all"> after;
                                with --write, rewrite each stack to match; with --alt, also check
-                               that each image's alt text says what its page holds, and rewrite it
+                               that each image's alt text says what it shows and where the guide
+                               to the file's data is, and rewrite it
 
 show and csv print the first sheet of a document with several, or the one --sheet names.
 
 recalc and check refuse a sheet whose engine is not a pinned release: run upgrade, after reading
-its formulas. check fails a file whose built sheets differ from what its builder makes, and a page
-that uses their changed cells. A file of figures only has no engine line: its root names the
-release, 0.17 or later, that these commands run.
+its formulas. From 0.20, recalc and build refuse a file with no guide for agents: run upgrade.
+check fails a file whose built sheets differ from what its builder makes, and a page that uses
+their changed cells. A file of figures only from 0.17 to 0.19 has no engine line: its root names
+the release that these commands run.
 Exit status: 0 good, 1 check failed, 2 usage or setup error.`;
 
 const ENGINE_LINE = /^<script data-engine="([^"]*)" data-sha256="([0-9a-f]{64})"><!\[CDATA\[(.*)\]\]><\/script>$/;
@@ -48,31 +52,59 @@ const HOST = 'https://svg-sheet.invalid/';
 // The page that computes: as strict as the sandbox, so the engine itself cannot fetch either.
 const HOST_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:";
 
+// releases.json pins each release's engine under its version, as svg-sheet/0.20, and from 0.20 its
+// guide for agents under the version and " guide".
 const pins = () => JSON.parse(fs.readFileSync(path.join(HERE, 'releases.json'), 'utf8'));
 const vnum = v => v.split('/')[1].split('.').map(Number);
-export const latest = () => Object.keys(pins()).sort((a, b) => {
+export const latest = () => Object.keys(pins()).filter(k => /^svg-sheet\/[0-9.]+$/.test(k)).sort((a, b) => {
   const x = vnum(a), y = vnum(b);
   for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
   return 0;
 }).pop();
 
-// A pinned release's code, checked against its pin.
+// A pinned release's code, checked against its pin, and from 0.20 its guide for agents: the text
+// of line 4 of every file of that version, and the element on lines 3 to 6 that holds it, whose map
+// on line 5 the engine writes.
 function release(version) {
   const want = pins()[version];
   if (!want) throw new Error(`${version} is not a pinned release`);
   const code = fs.readFileSync(path.join(HERE, 'releases', version.split('/')[1] + '.min.js'), 'utf8');
   if (sha256(code) !== want) throw new Error(`releases/ holds other bytes for ${version} than releases.json pins`);
-  return { version, code, line: `<script data-engine="${version}" data-sha256="${want}"><![CDATA[${code}]]></script>` };
+  let guide = null;
+  if (!older(version, GUIDED)) {
+    const text = fs.readFileSync(path.join(HERE, 'releases', version.split('/')[1] + '.guide.txt'), 'utf8');
+    if (sha256(text) !== pins()[version + ' guide']) throw new Error(`releases/ holds another guide for ${version} than releases.json pins`);
+    guide = text.replace(/\n$/, '');
+  }
+  return { version, code, guide, line: `<script data-engine="${version}" data-sha256="${want}"><![CDATA[${code}]]></script>`,
+           guideLines: guide === null ? [] : [GUIDE_OPEN, guide, '{}', GUIDE_CLOSE] };
+}
+// The first release whose files carry the guide, and the lines of its element.
+const GUIDED = 'svg-sheet/0.20', GUIDE_OPEN = '<metadata class="ss-guide"><![CDATA[', GUIDE_CLOSE = ']]></metadata>';
+// The file's lines with its guide element taken out, if it has one, where the engine writes it.
+function withoutGuide(lines) {
+  const at = lines.indexOf(GUIDE_OPEN), end = at < 0 ? -1 : lines.indexOf(GUIDE_CLOSE, at);
+  return end < 0 ? lines : [...lines.slice(0, at), ...lines.slice(end + 1)];
+}
+// What is wrong with a file's guide for agents: from 0.20, line 4 is its release's guide, inside the
+// element on lines 3 to 6. Each is a problem that upgrade fixes.
+// A file with none isn't run at all, since its engine refuses it.
+function guideProblems(text, version) {
+  if (older(version, GUIDED)) return { problems: [] };
+  const lines = text.split('\n'), guide = release(version).guide;
+  if (!lines.includes(GUIDE_OPEN)) return { problems: [`it has no guide for agents, which every file of ${version} carries on its line 4; run upgrade`], missing: true };
+  if (lines[2] !== GUIDE_OPEN || lines[3] !== guide || lines[5] !== GUIDE_CLOSE) return { problems: [`its line 4 isn't the guide for agents that ${version} pins; run upgrade`] };
+  return { problems: [] };
 }
 
-// The tables, the inputs blocks, the chart blocks and the builder are CDATA, so a value, a formula or
-// the builder's code may hold text such as
+// The guide, the tables, the inputs blocks, the chart blocks and the builder are CDATA, so a value, a
+// formula or the builder's code may hold text such as
 // "<script" or ' style="'. The scans below leave them out, but only when they are well formed: their
 // own first and last lines, and no "]]>" in them except where the writer splits one. Anything else
 // stays in, and the comparison with the canonical form catches what the scans miss. A document with
 // several sheets has a table and an inputs block for each, marked with the sheet's data-name.
 function withoutBlocks(text) {
-  const block = /\n<metadata class="ss-(table|inputs|chart|builder|data)"(?: data-name="[A-Za-z][A-Za-z0-9_-]*")?><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>(?=\n)/g;
+  const block = /\n<metadata class="ss-(guide|table|inputs|chart|builder|data)"(?: data-name="[A-Za-z][A-Za-z0-9_-]*")?><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>(?=\n)/g;
   return text.replace(block, (m, kind, body) => body.split(']]]]><![CDATA[>').join('').includes(']]>') ? m : '');
 }
 
@@ -80,8 +112,9 @@ const older = (a, b) => { const x = vnum(a), y = vnum(b); for (let i = 0; i < Ma
 // Whether every sheet of the file is a figure, which needs no engine.
 const figuresOnly = text => { const sheets = [...withoutBlocks(text).matchAll(/^<svg class="ss-sheet" data-name="[^"]*"([^>]*)>$/gm)]; return sheets.length > 0 && sheets.every(x => / data-figure="/.test(x[1])); };
 
-// The sheet's engine line, and what is wrong with it. A file of figures only has none: its root's
-// data-sheet names the release that runs it, 0.17 or later, whose line this gives, with none: true.
+// The sheet's engine line, and what is wrong with it. A file of figures only from 0.17 to 0.19 has
+// none: its root's data-sheet names the release that runs it, whose line this gives, with none: true.
+// From 0.20, every file carries the engine.
 export function engineOf(text) {
   const problems = [];
   const lines = text.split('\n').filter(l => l.startsWith('<script'));
@@ -93,6 +126,7 @@ export function engineOf(text) {
     if (!version) return { problems: [...problems, 'it has no engine line, and its root names no version'] };
     if (!pins()[version]) return { problems: [...problems, `${version} is not a pinned release`] };
     if (older(version, 'svg-sheet/0.17')) return { problems: [...problems, `it has no engine line, which ${version} needs; a file of figures only names 0.17 or later`] };
+    if (!older(version, GUIDED)) return { problems: [...problems, `it has no engine line, which every file of ${version} carries; run upgrade`] };
     return { line: release(version).line, version, problems, none: true };
   }
   if (!m) return { problems: [...problems, 'it has no engine line'] };
@@ -197,11 +231,12 @@ export async function check(files) {
   let failed = 0;
   await withEngine(async e => {
     for (const f of files) {
-      const text = fs.readFileSync(f, 'utf8'), eng = engineOf(text), problems = [...eng.problems, ...styleProblems(text)];
+      const text = fs.readFileSync(f, 'utf8'), eng = engineOf(text), guide = eng.problems.length ? { problems: [] } : guideProblems(text, eng.version);
+      const problems = [...eng.problems, ...guide.problems, ...styleProblems(text)];
       let errors = [], warnings = [];
       const syntax = builderSyntax(text);
       if (syntax) problems.push(`line ${syntax.line}: ${syntax.message}`);
-      if (!eng.problems.length && !syntax) {
+      if (!eng.problems.length && !guide.missing && !syntax) {
         let r;
         try { r = await e.recalc(text, eng.version, eng.line); } catch (x) { problems.push(x.message.split('\n')[0].replace(/^Error: /, '')); }
         if (r) {
@@ -222,18 +257,24 @@ export async function check(files) {
   return failed;
 }
 
+// The guide for agents goes in after the root's start tag, where the engine writes it as lines 3 to
+// 6 when it writes the file in its new form.
 export async function upgrade(files) {
   const r = release(latest());
   for (const f of files) {
-    const text = fs.readFileSync(f, 'utf8');
-    const lines = text.split('\n').filter(l => !l.startsWith('<script'));
+    const text = fs.readFileSync(f, 'utf8'), had = text.split('\n').filter(l => l.startsWith('<script'));
+    const lines = withoutGuide(text.split('\n').filter(l => !l.startsWith('<script')));
     const end = lines.lastIndexOf('</svg>');
     if (end < 0) throw new Error(`${f}: no closing </svg> line`);
     lines.splice(end, 0, r.line);
+    const root = lines.findIndex(l => /^<svg\b/.test(l)), open = root < 0 ? -1 : lines.findIndex((l, i) => i >= root && l.includes('>'));
+    if (open < 0) throw new Error(`${f}: no root <svg> start tag`);
+    const old = text.split('\n'), at = old.indexOf(GUIDE_OPEN), guide = at < 0 ? null : old[at + 1];
+    lines.splice(open + 1, 0, ...r.guideLines);
     const next = lines.join('\n');
     if (next !== text) fs.writeFileSync(f, next);
-    // A file of figures only gets the engine just long enough to be rebuilt, which drops it again.
-    console.log(figuresOnly(text) ? `${f}: a file of figures only, rebuilt by the pinned ${latest()}` : `${f}: ${next !== text ? 'engine replaced by' : 'already has'} the pinned ${latest()}`);
+    const engine = !had.length ? 'engine added, the pinned' : had.length === 1 && had[0] === r.line ? 'already has the pinned' : 'engine replaced by the pinned';
+    console.log(`${f}: ${engine} ${latest()}${guide === r.guide ? '' : guide === null ? ', and its guide for agents' : ', and its guide for agents replaced'}`);
   }
   // A file with a builder is rebuilt, but only its sheets that were in sync, so that a change in what
   // the new engine's lib makes doesn't leave them out of sync; a sheet that had diverged stays as it is.
@@ -267,20 +308,23 @@ export async function build(files, opts = {}) {
   });
 }
 
+// A file's first line, so that the guide for agents is on its line 4 from the start.
+const XML = '<?xml version="1.0" encoding="UTF-8"?>';
+
 export async function create(file, { title = '', cols = 10, rows = 20, builder = null, data = null } = {}) {
   if (fs.existsSync(file)) throw new Error(`${file} exists`);
   if (builder) {
     // A file of only a builder, and its data: build then makes its sheets.
     const r = release(latest()), esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'), code = fs.readFileSync(builder, 'utf8').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
     const cdata = s => s.split(']]>').join(']]]]><![CDATA[>'), json = data ? readJson(data) : null;
-    fs.writeFileSync(file, ['<svg xmlns="http://www.w3.org/2000/svg">', title ? `<title>${esc(title)}</title>` : '',
+    fs.writeFileSync(file, [XML, '<svg xmlns="http://www.w3.org/2000/svg">', ...r.guideLines, title ? `<title>${esc(title)}</title>` : '',
       '<metadata class="ss-builder"><![CDATA[', cdata(code), ']]></metadata>', ...(json === null ? [] : ['<metadata class="ss-data"><![CDATA[', cdata(json), ']]></metadata>']),
       r.line, '</svg>', ''].filter(l => l !== '').join('\n'));
     return build([file]);
   }
   const r = release(latest()), esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const columns = Array.from({ length: cols }, (_, c) => `<svg class="ss-col" id="col-${String.fromCharCode(65 + c)}" width="80"/>`);
-  fs.writeFileSync(file, [`<svg xmlns="http://www.w3.org/2000/svg" data-rows="${rows}">`, title ? `<title>${esc(title)}</title>` : '',
+  fs.writeFileSync(file, [XML, `<svg xmlns="http://www.w3.org/2000/svg" data-rows="${rows}">`, ...r.guideLines, title ? `<title>${esc(title)}</title>` : '',
                           ...columns, r.line, '</svg>', ''].join('\n'));
   await recalc([file]);
 }
@@ -312,7 +356,8 @@ async function csv(file, sheet) {
 // where WebKit clears only the first float and sets the text after the stack beside the later pages;
 // and text straight after the <br> would be read as HTML, since the stack is an HTML block.
 // This reads each sheet's pages from its file, with no engine: the <svg class="ss-sheet"> of each
-// sheet, with data-pages when it has several. A file of one sheet drawn at its root has one page.
+// sheet, with data-pages when it has several. A file of one sheet drawn at its root, as before 0.20,
+// has one page.
 
 const attrOf = (tag, name) => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag); return m ? m[1] ?? m[2] ?? m[3] : null; };
 const htmlAttr = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -322,56 +367,6 @@ const mdAlt = s => s.replace(/\[/g, '(').replace(/\]/g, ')');
 const BR = /^<br\s+clear\s*=\s*["']?(all|both)["']?\s*\/?>$/i;
 const FENCE = /^(`{3,}|~{3,})/;
 
-// What each page of a sheet holds, for --alt: each row's values, as its table block shows them, with
-// empty cells and empty rows left out, and the page each row starts on, from where the engine drew its
-// row number. on(k) lists the rows with values on page k. headsFor(k) is the row of column heads to
-// read out again at the top of page k, or null: the nearest row above the page that is marked as
-// column heads, or row 1 in a sheet with no such mark. A page that starts a table of its own gets
-// none: one whose first rows lead to a row of column heads through rows kept with the next, or
-// empty rows.
-const pageRowsCache = new Map();
-function pageRows(file, name) {
-  const key = file + '#' + (name ?? '');
-  if (pageRowsCache.has(key)) return pageRowsCache.get(key);
-  const head = fs.readFileSync(file, 'utf8').split('\n').filter(l => !l.startsWith('<script')).join('\n'), drawn = withoutBlocks(head);
-  const root = /<svg [^>]*data-sheet="svg-sheet\/[^>]*>/.exec(head)[0], size = / data-page="(\d+)x(\d+)"/.exec(root);
-  const y0 = / data-headings="on"/.test(root) ? 0 : 21, h = size ? +size[2] : Infinity;
-  const block = new RegExp(`\\n<metadata class="ss-table"${name ? ` data-name="${name}"` : ''}><!\\[CDATA\\[\\n([\\s\\S]*?)\\n\\]\\]><\\/metadata>`).exec(head);
-  const rows = new Map();
-  for (const line of block ? block[1].split(']]]]><![CDATA[>').join(']]>').split('\n').slice(2) : []) {
-    const cells = line.replace(/^\|\s?/, '').replace(/\s?\|$/, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|').replace(/<br>/g, ' '));
-    const values = cells.slice(1).filter(Boolean);
-    if (+cells[0] && values.length) rows.set(+cells[0], values);
-  }
-  // The sheet's drawing: its <svg class="ss-sheet">, up to the next, or the whole file of one sheet.
-  let part = drawn;
-  if (name) {
-    const at = drawn.indexOf(`\n<svg class="ss-sheet" data-name="${name}"`), next = drawn.indexOf('\n<svg class="ss-sheet"', at + 1);
-    part = drawn.slice(at, next < 0 ? undefined : next);
-  }
-  const gutter = /<svg class="ss-gutter"[^>]*>([\s\S]*?)<\/svg>/.exec(part)?.[1] ?? '';
-  const pageOf = new Map([...gutter.matchAll(/<text class="ss-hd" x="50%" y="(\d+)">(\d+)<\/text>/g)].map(m => [+m[2], Math.floor((+m[1] - 15 - y0) / h) + 1]));
-  // Each row's marks, from the attributes of its cell in column A.
-  const marks = new Map([...part.matchAll(/<text id="(?:[A-Za-z][A-Za-z0-9_-]*\.)?A(\d+)"([^>]*)>/g)]
-    .map(m => [+m[1], { keep: / data-keep="next"/.test(m[2]), heads: / data-heads="on"/.test(m[2]) }]));
-  const anyHeads = [...marks.values()].some(x => x.heads), pageAt = r => pageOf.get(r) ?? 1;
-  const headsFor = k => {
-    const first = Math.min(...[...pageOf].filter(([, p]) => p === k).map(([r]) => r));
-    if (k === 1 || !Number.isFinite(first)) return null;
-    for (let r = first; pageAt(r) === k; r++) {
-      const x = marks.get(r) ?? {};
-      if (x.heads) return null;
-      if (!x.keep && rows.has(r)) break;
-    }
-    if (!anyHeads) return rows.has(1) ? 1 : null;
-    for (let r = first - 1; r >= 1; r--) if (marks.get(r)?.heads) return rows.has(r) ? r : null;
-    return null;
-  };
-  const value = { rows, on: k => [...rows.keys()].filter(r => pageAt(r) === k), headsFor };
-  pageRowsCache.set(key, value);
-  return value;
-}
-
 // A figure's alt text, from the <desc> its frame starts with, or null when the sheet isn't a figure.
 function figureAlt(file, name) {
   if (!name) return null;
@@ -380,13 +375,18 @@ function figureAlt(file, name) {
   return m ? unAttr(m[1].replace(/&#(\d+);/g, (x, n) => String.fromCharCode(+n))) : at < 0 ? null : '';
 }
 
-// The sheets of a file, in order, as [name, pages]; a file of one sheet drawn at its root is [[null, 1]].
+// The sheets of a file, in order, as [name, pages, kind], where kind is sheet, chart or figure; a file
+// of one sheet drawn at its root, as before 0.20, is [[null, 1, 'sheet']].
 function sheetsIn(file) {
   const text = fs.readFileSync(file, 'utf8'), head = text.split('\n').filter(l => !l.startsWith('<script')).join('\n');
   if (!/<svg [^>]*data-sheet="svg-sheet\//.test(head)) return null;
-  const sheets = [...head.matchAll(/^<svg class="ss-sheet" data-name="([A-Za-z][A-Za-z0-9_-]*)"([^>]*)>$/gm)].map(m => [m[1], Math.max(1, +(/ data-pages="(\d+)"/.exec(m[2])?.[1] ?? 1))]);
-  return sheets.length ? sheets : [[null, 1]];
+  const sheets = [...withoutBlocks(head).matchAll(/^<svg class="ss-sheet" data-name="([A-Za-z][A-Za-z0-9_-]*)"([^>]*)>$/gm)]
+    .map(m => [m[1], Math.max(1, +(/ data-pages="(\d+)"/.exec(m[2])?.[1] ?? 1)), / data-figure="/.test(m[2]) ? 'figure' : / data-chart="/.test(m[2]) ? 'chart' : 'sheet']);
+  return sheets.length ? sheets : [[null, 1, 'sheet']];
 }
+// The end of every alt text --alt writes: the first 16 KB of a file hold its guide and its map, and
+// in every example all of its data.
+const FOR_AGENTS = 'in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.';
 
 export function embeds(docs, write, alt) {
   let left = 0;
@@ -403,24 +403,23 @@ export function embeds(docs, write, alt) {
       if (!sheets) return null;
       const m = /^([A-Za-z][A-Za-z0-9_-]*)(?:\.([1-9][0-9]*))?$/.exec(frag), at = frag ? sheets.findIndex(([n]) => n === m?.[1]) : 0;
       if (frag && (!m || at < 0)) return { ref, rel, why: `${rel} has no sheet ${frag.split('.')[0]}` };
-      const [name, n] = sheets[at], page = m?.[2] ? +m[2] : 1;
+      const [name, n, kind] = sheets[at], page = m?.[2] ? +m[2] : 1;
       if (page > n) return { ref, rel, why: `sheet ${name} of ${rel} has ${n} page${n > 1 ? 's' : ''}, so there is no page ${page}` };
-      return { ref, rel, file, name, n, page };
+      return { ref, rel, file, name, n, page, kind };
     };
-    // With --alt, the alt text of page k of t's sheet: the title, then what the page holds, row by row,
-    // each row's values joined by commas and the rows by semicolons. On a page after the first, the
-    // column heads come first again (pageRows). Row 1 is left out when it reads the same as the title.
+    // With --alt, the alt text of page k of t's sheet: the title, then what the image is a picture of,
+    // and where an agent finds the guide to the file's data. A figure's starts with its description,
+    // the <desc> its drawing starts with, instead, since nothing else describes it to a person.
     const altFor = (t, k, title) => {
-      const fig = figureAlt(t.file, t.name);
-      if (fig !== null) return fig;
-      const p = pageRows(t.file, t.name), name = title || t.name, h = p.headsFor(k);
-      const what = [...(h ? [h] : []), ...p.on(k)].filter(r => r !== 1 || p.rows.get(1).join(', ') !== name).map(r => p.rows.get(r).join(', ')).join('; ');
-      return `${name}${t.n > 1 ? `, page ${k} of ${t.n}` : ''}${what ? ': ' + what : ''}`;
+      const name = t.name ?? 'Sheet1';
+      if (t.kind === 'figure') { const desc = figureAlt(t.file, t.name); return `${desc ? desc + ' ' : ''}A picture of the figure ${name} ${FOR_AGENTS}`; }
+      return `${title || name}${t.n > 1 ? `, page ${k} of ${t.n}` : ''}: a picture of the ${t.kind} ${name} ${FOR_AGENTS}`;
     };
-    // The title in an alt text: what comes before ", page k of n", or with --alt before the first colon.
+    // The title in an alt text: what comes before ", page k of n" or ": a picture of the", or with
+    // --alt before the first colon.
     const titleOf = a => {
       a = (a ?? '').trim();
-      const m = /^([\s\S]*?),? page \d+ of \d+/.exec(a);
+      const m = /^([\s\S]*?)(?:,? page \d+ of \d+|: a picture of the (?:sheet|chart) )/.exec(a);
       return (m ? m[1] : alt && a.includes(': ') ? a.slice(0, a.indexOf(': ')) : a).trim();
     };
     // The lines of a stack of every page of t's sheet, as --write writes it.
@@ -454,7 +453,7 @@ export function embeds(docs, write, alt) {
           const indent = /^\s*/.exec(lines[i])[0], out = stack(first, titleOf(imgs[0].alt), imgs[0].width, indent);
           edits.push({ from: i, to: br ? j + 1 : j, lines: [...(i > 0 && lines[i - 1].trim() !== '' ? [''] : []), ...out, ...(after || !br && j < lines.length && lines[j].trim() !== '' ? [''] : [])] });
         } else if (alt && imgs.some((x, k) => x.alt !== altFor(first, k + 1, titleOf(imgs[0].alt)))) {
-          problems.push({ text: `${where(i)}: the alt text of the stack of ${first.name} in ${first.rel} doesn't say what its pages hold`, fixed: true });
+          problems.push({ text: `${where(i)}: the alt text of the stack of ${first.name} in ${first.rel} isn't the one --alt writes`, fixed: true });
           edits.push({ from: i, to: j, lines: stack(first, titleOf(imgs[0].alt), imgs[0].width, /^\s*/.exec(lines[i])[0]).slice(0, -1) });
         }
         i = br ? j : j - 1;
@@ -476,7 +475,7 @@ export function embeds(docs, write, alt) {
         // With --alt, the alt text of an image of a sheet's only page, or of one later page alone.
         const want = alt ? altFor(tg, tg.page, titleOf(x.alt)) : null;
         if (!alt || (x.html ? x.alt : x.alt) === (x.html ? want : mdAlt(want))) continue;
-        problems.push({ text: `${where(i)}: the alt text of an image of sheet ${tg.name} in ${tg.rel} doesn't say what its page holds`, fixed: true });
+        problems.push({ text: `${where(i)}: the alt text of an image of ${tg.kind} ${tg.name ?? 'Sheet1'} in ${tg.rel} isn't the one --alt writes`, fixed: true });
         const fixedTag = x.html ? (/\salt\s*=/i.test(x.tag) ? x.tag.replace(/(\salt\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'>]+)/i, `$1"${htmlAttr(want)}"`) : x.tag.replace(/^<img/i, `<img alt="${htmlAttr(want)}"`))
           : `![${mdAlt(want)}]` + x.tag.slice(x.tag.indexOf(']') + 1);
         line = line.replace(x.tag, () => fixedTag);

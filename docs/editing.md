@@ -92,9 +92,9 @@ on a border edge counts as two clicks on the edge.
   copy the mark, and inserting or deleting rows moves it with its row.
 - **Column heads row** marks each row of the selection as a table's column heads, or clears the
   mark when every row of the selection has it, and is ticked then. A marked row has a small H
-  beside its number, which the picture doesn't show. `sheet.mjs embeds --alt` reads a marked row
-  out again at the top of each later page's alt text ([column heads](column-heads.md)). Fill
-  doesn't copy the mark, and inserting or deleting rows moves it with its row.
+  beside its number, which the picture doesn't show. The file's map gives a marked row for each
+  later page, as the row of column heads it repeats ([column heads](column-heads.md)). Fill doesn't
+  copy the mark, and inserting or deleting rows moves it with its row.
 - **On a Mac,** the keys use ⌘ in place of Ctrl, and Redo is ⇧⌘Z. Ctrl+Shift+Z is Redo too.
 
 **Borders.** Format > Borders draws the selection as 2 × 2 cells, and each of the six lines of
@@ -238,8 +238,9 @@ tools to draw one.
 - **The items for cells are off,** as on a chart sheet, and so are Export CSV and Rename sheet: a
   figure's name is the builder's, and its ids start with it. Delete sheet removes a figure, and the
   builder's next build puts it back. File > Builder rebuilds a figure as it rebuilds a sheet.
-- **A file of figures only** has no engine, so it opens as a picture, and there is no editor to
-  open ([files of figures only](figures.md#files-of-figures-only)).
+- **A file of figures only** opens in the editor as any file does, with a tab for each figure
+  ([files of figures only](figures.md#files-of-figures-only)). A figure's step controls work in the
+  editor's view too.
 
 ## Copy and paste, undo, the image view and saving
 
@@ -274,6 +275,11 @@ browser:
 - **Download a copy** downloads the updated sheet under its own name.
 - **Export CSV** downloads the values of the sheet shown, as shown, with standard CSV quoting. It
   names the file after the sheet's: `budget.sheet.svg` gives `budget.csv`, and the sheet Costs of
-  `report.sheet.svg` gives `report-Costs.csv`.
+  `report.sheet.svg` gives `report-Costs.csv`. A file of one sheet named Sheet1 is named after the
+  file alone.
+- **A file with no guide for agents** on its line 4 opens, and can be edited, but Save, Save as…
+  and Download a copy refuse it, with the notice "not saved: the file has no guide for agents; run
+  node sheet.mjs upgrade on it". The engine writes the guide back as the file had it, and doesn't
+  carry it, so `upgrade` puts it in ([the guide for agents](file-format.md#the-guide-for-agents)).
 
 Run `check` ([commands](../README.md#commands)) on a saved sheet before you commit it.

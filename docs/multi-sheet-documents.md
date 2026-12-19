@@ -13,10 +13,9 @@ A markdown document often holds several tables, and later charts. Today each is 
 several sheets, shown as tabs in the editor, while markdown still embeds each sheet as its own
 image. The engine and the data are then in the file once.
 
-A file with one sheet stays as it is today: its picture fits its table, and a plain markdown
-image shows it at its exact size. Self-contained single-sheet files remain the baseline. A file
-with several sheets is an option for sheets that share a size, such as a table and the chart drawn
-from it.
+A file with one sheet keeps a picture that fits its table, and a plain markdown image shows it at
+its exact size. Self-contained single-sheet files remain the baseline. A file with several sheets
+is an option for sheets that share a size, such as a table and the chart drawn from it.
 
 ## How an embed picks a sheet
 
@@ -106,8 +105,11 @@ export any other sheet by the `id` of the group that draws it, as `rsvg-convert 
 - **A view's name is its sheet's name**, as in `#Costs`, which reads well in markdown. Renaming a
   sheet therefore changes the URL that embeds it, as renaming a file would. Names are a letter,
   then up to 30 letters, digits, `-` or `_`, so that they need no escaping in a URL or an SVG id.
-- **A file of one sheet named Sheet1 keeps the one-sheet form**, so the files written before 0.7
-  don't change. Adding a sheet, or naming the only one, turns a file into the multi-sheet form.
+- **Every file is written in this form,** a file of one sheet too, from 0.20. From 0.7 to 0.19, a
+  file of one sheet named Sheet1, on one page, kept a form of its own, drawn at the root with ids
+  such as `A1`, so that the files written before 0.7 didn't change. Then the guide for agents
+  would have needed a rule for each form, and its map a shape for each, so the form went
+  ([a guide for agents](agent-guide.md#every-sheet-has-a-name)). Such a file keeps its picture.
 - **`check` warns, and doesn't fail,** when content is larger than its pages: cutting it off may be
   what the author wants.
 - **A long sheet spans pages of the file's one size** (engine 0.10), rather than having a page

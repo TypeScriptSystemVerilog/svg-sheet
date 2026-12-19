@@ -1,21 +1,26 @@
 # Column heads
 
-Status: built in engine 0.14. It builds on [pages per sheet](pages-per-sheet.md) and
+Status: built in engine 0.14, for the alt texts that `embeds --alt` wrote. From engine 0.20 the
+file's map gives the row of column heads for each page ([a guide for agents](agent-guide.md)), and
+the alt text no longer lists a page's values. It builds on [pages per sheet](pages-per-sheet.md) and
 [keep with next](keep-with-next.md).
 
 ## Goal
 
-A table's column heads are the row that names its columns, such as "Item, Monthly, Yearly". With
-`--alt`, `sheet.mjs embeds` writes each page's alt text from the page's rows, so that a screen reader
-can read the table. A page after the first goes on with a table that started on an earlier page, so
-its alt text starts with that table's column heads, and a listener hears what each value is.
+A table's column heads are the row that names its columns, such as "Item, Monthly, Yearly". A page
+after the first goes on with a table that started on an earlier page, so whoever reads that page
+needs the table's column heads to know what each value is. The map on line 5 of every file gives
+each page of a sheet as its rows and the row of column heads it repeats
+([the guide for agents](file-format.md#the-guide-for-agents)), so an agent that reads page 2 reads
+the heads with it. From 0.14 to 0.19, `sheet.mjs embeds --alt` read that row out at the top of each
+later page's alt text instead, for a screen reader.
 
 In engine 0.13, `--alt` always took row 1 as the column heads. Many sheets start with a title and a
 note, with the column heads in row 3, and some hold a second table further down, with heads of its
 own. The alt text of each later page then started with the title again and never named the columns.
 
-With this design, the author marks the row of column heads, and `--alt` reads that row out again
-at the top of each later page.
+With this design, the author marks the row of column heads, and the map gives that row for each
+later page.
 
 ## An example
 
@@ -25,32 +30,33 @@ row 3 the timetable's column heads. Row 17 is the title of the fares, and row 18
 Rows 3 and 18 are marked as column heads. The titles, the note and both rows of heads are also kept
 with the next row.
 
-`embeds --write --alt` wrote the alt texts of the stack below:
+The map gives the sheet's pages as `[[1,8],[9,16,3],[17,22]]`:
 
-- **Page 1** starts with the note. Row 1 reads the same as the title of the alt text, so it is left
-  out.
-- **Page 2** goes on with the timetable, so it starts with row 3, the timetable's column heads.
-- **Page 3** starts the fares, which have column heads of their own, so no row is repeated.
+- **Page 1** is rows 1 to 8, and repeats no row.
+- **Page 2** is rows 9 to 16. It goes on with the timetable, so it repeats row 3, the timetable's
+  column heads.
+- **Page 3** is rows 17 to 22. It starts the fares, which have column heads of their own, so it
+  repeats no row.
 
-<img align="left" src="../examples/weekday-trains.sheet.svg#Trains" alt="Weekday trains to the city, page 1 of 3: Monday to Friday. Platforms can change.; Train, Arrives, Platform; 06:05 stopping, 06:52, 2; 06:20 fast, 06:44, 1; 06:35 stopping, 07:22, 2; 06:50 fast, 07:14, 1; 07:05 stopping, 07:52, 2">
-<img align="left" src="../examples/weekday-trains.sheet.svg#Trains.2" alt="Weekday trains to the city, page 2 of 3: Train, Arrives, Platform; 07:15 fast, 07:39, 1; 07:30 stopping, 08:17, 2; 07:45 fast, 08:09, 1; 08:00 stopping, 08:47, 2; 08:15 fast, 08:39, 3; 08:30 stopping, 09:17, 2; 08:50 fast, 09:14, 1">
-<img align="left" src="../examples/weekday-trains.sheet.svg#Trains.3" alt="Weekday trains to the city, page 3 of 3: Fares; Ticket, Price; Single, 4.20; Return, 7.56; Off-peak return, 5.67; Weekly season, 30.24">
+The stack below has the alt texts that `embeds --write --alt` wrote.
+
+<img align="left" src="../examples/weekday-trains.sheet.svg#Trains" alt="Weekday trains to the city, page 1 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
+<img align="left" src="../examples/weekday-trains.sheet.svg#Trains.2" alt="Weekday trains to the city, page 2 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
+<img align="left" src="../examples/weekday-trains.sheet.svg#Trains.3" alt="Weekday trains to the city, page 3 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
 <br clear="all">
 
 ## The rule
 
-- **A marked row holds column heads.** The author marks it; `--alt` doesn't guess which row is
+- **A marked row holds column heads.** The author marks it; the engine doesn't guess which row is
   which.
-- **On a page after the first, the nearest marked row above the page comes first,** then the rows
-  of the page itself.
+- **A page after the first repeats the nearest marked row above it.**
 - **A page that starts a table of its own repeats no row.** Such a page's first rows lead to a
-  marked row, through rows kept with the next and empty rows. Page 3 of the example starts with the
-  title Fares, kept with the next row, and then the fares' heads.
-- **A sheet with no marked row** repeats row 1 on each later page, as 0.13 did.
-- **Row 1 is left out when it reads the same as the title** of the alt text, whether on page 1 or
-  as the row repeated on a later page.
-- **The pictures don't change.** Each page's picture shows only its own rows. Only the alt texts
-  repeat the heads.
+  marked row, through rows kept with the next and rows that show nothing. Page 3 of the example
+  starts with the title Fares, kept with the next row, and then the fares' heads.
+- **A sheet with no marked row** repeats row 1 on each later page, as 0.13 did, when row 1 shows
+  something.
+- **The pictures don't change.** Each page's picture shows only its own rows. Only the map names
+  the heads.
 
 ## In the file
 
@@ -58,10 +64,9 @@ with the next row.
   its other formatting such as `data-keep`. A cell's attribute moves with its row when rows are
   inserted or deleted above it, as the mark to keep a row with the next does.
 - **The engine drops `data-heads`** with any other value, or on a cell in another column.
-- **`embeds --alt` reads the mark** from the sheet's drawing, as it reads where each row falls, so
-  it still runs no engine.
-- **An older engine** drops the attribute when it rewrites the file. `embeds --alt` then repeats
-  row 1, as 0.13 did.
+- **The engine works out each page's row of heads** each time it writes the file, and writes it
+  into the map, after the page's first and last rows.
+- **An engine before 0.14** drops the attribute when it rewrites the file.
 
 ## In a builder
 
@@ -82,10 +87,10 @@ same.
 
 ## Tests
 
-- The example's alt texts, written by `embeds --write --alt`, pass `embeds --alt`: page 1 leaves out
-  the title, page 2 starts with row 3, and page 3 repeats nothing.
-- With the marks taken out, each later page would repeat row 1, but row 1 reads the same as the
-  title, so no row is repeated. With row 1 changed, it is repeated.
+- The example's map gives page 2 row 3 as its heads, and pages 1 and 3 none, and its alt texts,
+  written by `embeds --write --alt`, pass `embeds --alt`.
+- With the marks taken out, each later page repeats row 1. With only the timetable's heads marked,
+  page 3 no longer starts a table of its own, and repeats row 3.
 - `data-heads` on a cell outside column A, or with another value, is dropped. A builder's
   `heads: true` writes the mark, and a mark added by hand makes the built sheet differ from its
   builder.
@@ -101,8 +106,8 @@ same.
   [grouped-expenses.sheet.svg](../examples/grouped-expenses.sheet.svg) with a title added. And the
   marks at the top of a sheet have no effect on where the page breaks fall, so an author has no
   other reason to set them.
-- **Repeating the title and the note with the heads.** It makes each alt text longer, and adds
-  little after the title that starts every alt text.
+- **Repeating the title and the note with the heads.** It made each alt text longer, and added
+  little after the title that started every alt text.
 - **A list of rows of heads on the sheet's element,** such as `data-heads="3 18"`. Every row
   inserted or deleted above one would have to renumber the list, as with
   [keep with next](keep-with-next.md).
@@ -111,9 +116,11 @@ same.
 
 - The mark is `data-heads="on"` on the row's cell in column A, set with Format > Column heads row
   or a builder's `heads: true`.
-- On a page after the first, `--alt` reads out the nearest marked row above the page first, unless
-  the page starts a table of its own. A sheet with no mark repeats row 1.
-- Row 1 is left out of an alt text when it reads the same as the alt text's title.
+- A page after the first repeats the nearest marked row above it, unless the page starts a table
+  of its own. A sheet with no mark repeats row 1.
+- From 0.20 the map gives that row, and the alt text that `--alt` writes no longer lists a page's
+  values. From 0.14 to 0.19, `--alt` read the row out at the top of each later page's alt text,
+  and left row 1 out when it read the same as the alt text's title.
 
 ## Open points
 

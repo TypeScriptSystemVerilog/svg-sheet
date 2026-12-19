@@ -12,11 +12,11 @@ pages, which a markdown document shows as a stack of images
 ([Embedding in markdown](#embedding-in-markdown)). A file can also carry the script that makes its
 sheets, its builder, and then knows whether its sheets still match it ([builders](docs/builders.md)).
 The builder can also draw figures, such as a block diagram or the steps of a process, each a sheet
-of the file, and a file of figures alone carries no engine at all ([figures](docs/figures.md)).
-Formulas are plain JavaScript expressions. Read as text, the file opens with a markdown table of
-the values as shown and then the formulas, so a person or an AI agent can read the sheet without the
-markup that draws it. The file keeps one cell per line, so a diff shows the cells that changed, and
-tools and agents can edit a sheet as text.
+of the file ([figures](docs/figures.md)). Formulas are plain JavaScript expressions. Read as text,
+the file opens with a one-line guide for AI agents and a map of where each block is, then a
+markdown table of the values as shown and then the formulas, so a person or an agent can read the
+sheet without the markup that draws it. The file keeps one cell per line, so a diff shows the cells
+that changed, and tools and agents can edit a sheet as text.
 
 [![A home office budget. Rows 3 to 12 list five items with quantity, unit price, line total and share of the subtotal, then a subtotal of 1,246.48, a 10% discount, 8.25% sales tax and a total of 1,214.38.](examples/home-office-budget.sheet.svg)](examples/home-office-budget.sheet.svg)
 
@@ -30,7 +30,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.19. It is young: the file format may still change between versions, but every
+This is version 0.20. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 
@@ -53,7 +53,7 @@ everywhere; what differs is whether its script can run.
 | View | What you see | Where you see it |
 | --- | --- | --- |
 | **Picture** | The calculated table, drawn. | A markdown image, on GitHub or anywhere else. A file's page on GitHub, and its Raw link. librsvg and other converters. |
-| **Text** | The markdown table of the values, the inputs block, then the markup that draws the picture. | The file's Code view and diffs on GitHub. An editor, a terminal, an AI agent. |
+| **Text** | The guide for agents and its map, the markdown table of the values, the inputs block, then the markup that draws the picture. | The file's Code view and diffs on GitHub. An editor, a terminal, an AI agent. |
 | **Spreadsheet** | The sheet, recalculated, ready to edit. | The file opened from disk in Chrome, Edge or Firefox. |
 
 **The picture needs no script.** The file stores every value as calculated, as well as the formula
@@ -63,9 +63,11 @@ are, because nothing in it runs. It is also why `check` fails a sheet whose stor
 stale: its picture would be wrong. Two settings choose whether the picture shows the headings and
 the grid ([editing](docs/editing.md)).
 
-**The text is for reading and for tools.** The file opens with a markdown table of the values as
-shown and then the inputs, so a person or an AI agent can read the sheet without the markup, and a
-diff shows the cells that changed ([the file format](docs/file-format.md)).
+**The text is for reading and for tools.** The file opens with a guide for AI agents, one line that
+says how to read the file, and a map of the lines where each sheet's blocks are. Then come a
+markdown table of the values as shown and the inputs, so a person or an agent can read the sheet
+without the markup, and a diff shows the cells that changed ([the file format](docs/file-format.md),
+[a guide for agents](docs/agent-guide.md)).
 
 **The spreadsheet needs the engine,** the script at the end of the file. The engine recalculates
 the sheet, draws the editor and saves. A browser runs it only when it opens the file as a page
@@ -124,7 +126,7 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [weekday-trains.sheet.svg](examples/weekday-trains.sheet.svg) | A timetable, then fares, over three pages of 8 rows, each table under a title and a row of column heads. Both rows of heads are marked as column heads, so the alt text of page 2 starts with the timetable's heads, and that of page 3, which starts the fares, repeats none. [Column heads](docs/column-heads.md) shows it as a stack. |
 | [pantry-stock.sheet.svg](examples/pantry-stock.sheet.svg) | A file with a builder: a script in the file makes a sheet for each shelf of a pantry, Baking, Tins and Spices, and a Summary whose formulas name each shelf's total, as `=Baking.D7`. A fifth sheet, Notes, is made by hand, and the builder leaves it alone. Edit a count by hand and the sheet is marked out of sync with its builder. |
 | [camping-kit.sheet.svg](examples/camping-kit.sheet.svg) | A file whose builder makes its sheets with `lib.table`: Kit lists a camping kit's items under four groups, with a total for each and one for the whole kit, over two pages; Summary sums the weight by group. The builder leaves the column widths, the page counts and the page's width to fit, and gives the file's styles. [Builder tables](docs/builder-tables.md) shows Kit as a stack. Packing is a figure drawn from Summary's values, so a weight edited on Kit reaches it, and marks it as using data out of sync with the builder. |
-| [wash-cycle.sheet.svg](examples/wash-cycle.sheet.svg) | A figure alone, with no engine in the file: a washing machine's cycle in four steps, which plays as a loop. Opened as a page of its own, as GitHub's Raw view opens it, its controls pause the loop and hold a step. |
+| [wash-cycle.sheet.svg](examples/wash-cycle.sheet.svg) | A figure alone: a washing machine's cycle in four steps, which plays as a loop. Opened as a page of its own, as GitHub's Raw view opens it, or in the editor, its controls pause the loop and hold a step. |
 | [rail-line.sheet.svg](examples/rail-line.sheet.svg) | A figure drawn from the file's data block, as a model's output would be: a rail line's stations placed by distance, with the running time between each two. `build --data` redraws it from new data. |
 | [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 440. Download it to start a sheet of your own. |
 
@@ -183,8 +185,7 @@ Safari, views of different sizes come out at the wrong scale.
 line, after a blank line, then `<br clear="all">` and another blank line. The pages then read as one
 table, with no gap between them, on GitHub and in Safari too. Format > Keep with next row keeps a
 row, such as a group's label, on the same page as the row below it. Format > Column heads row marks
-a table's column heads, which `embeds --alt` reads out again at the top of each later page's alt
-text.
+a table's column heads, which the file's map gives for each later page.
 
 ```html
 <img align="left" src="examples/savings-plan.sheet.svg#Plan" alt="Plan, page 1 of 3">
@@ -252,14 +253,16 @@ node test.mjs                         # the tests
 In a file with several sheets, `show` and `csv` print the first sheet, or the one `--sheet` names.
 `embeds` checks each stack of a sheet's pages in a markdown document, and exits 1 if one is missing
 a page, is out of order, or lacks the blank lines or the `<br clear="all">` it needs; `--write`
-rewrites such stacks. With `--alt`, it also checks that each image's alt text lists what its page
-holds, row by row, for screen readers, and `--write --alt` writes it.
+rewrites such stacks. With `--alt`, it also checks that each image's alt text names what it shows
+and tells an agent where the guide to the file's data is, and `--write --alt` writes it
+([a guide for agents](docs/agent-guide.md#the-alt-text)).
 
 `check` reads a sheet without running its script. It fails when one of these is true:
 
-- the engine line is missing, or is not a pinned release. A file of figures only has none, and its
-  root names a release, 0.17 or later, that the commands run; such a file fails when it does carry
-  the engine;
+- the engine line is missing, or is not a pinned release. A file of figures only from 0.17 to 0.19
+  has none, and its root names the release that the commands run;
+- line 4 isn't the guide for agents that the file's release pins, or the map on line 5 is out of
+  date. `recalc` and `build` refuse a file with no guide, and `upgrade` puts it in;
 - there is another script element. Text in a well-formed table or inputs block, such as `<script`
   inside a formula's string or a value, is not an element and doesn't count;
 - a static value is stale, or the file is not in canonical form, which also catches event

@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.19 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.20 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.19';
+  const VERSION = '0.20';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const XLINK = 'http://www.w3.org/1999/xlink', XML = 'http://www.w3.org/XML/1998/namespace', XMLNS = 'http://www.w3.org/2000/xmlns/';
@@ -68,15 +68,16 @@
   // chart: its settings as read from its chart block ({type, data, series, ...}, all text). A figure
   // has no cells either, and instead a figure: {w, h, alt, svg}, its size, its alt text and its
   // drawing as the engine writes it (the figures section). data is the text of the document's data
-  // block, which its builder reads as lib.data, or null.
-  // A document with one sheet named Sheet1, on one page, is written as one sheet always was. Any
-  // other document is written in its multi-sheet form: each sheet on pages of its own, with a view
-  // for each page, named after the sheet. builder is the code of the document's builder, or null;
-  // a sheet its builder makes has built, in-sync or diverged (the builders section).
+  // block, which its builder reads as lib.data, or null. guide is the guide for agents that the file
+  // carries, or null: the engine writes it back as it was, and refuses to write a file without one.
+  // Every document is written in its multi-sheet form: each sheet on pages of its own, with a view
+  // for each page, named after the sheet. A document with one sheet named Sheet1, on one page, with
+  // no page set, has a picture that fits its sheet (multi below says when). builder is the code of
+  // the document's builder, or null; a sheet its builder makes has built, in-sync or diverged (the
+  // builders section).
 
   // data-keep="next" on a row's cell in column A keeps the row on the same page as the row below it.
-  // data-heads="on" there marks the row as column heads, which sheet.mjs embeds --alt reads out again
-  // at the top of each later page; the engine only keeps the mark.
+  // data-heads="on" there marks the row as column heads, which the map gives for each later page.
   const ATTRS = [['class', 'cls'], ['style', 'style'], ['data-fmt', 'fmt'], ['data-align', 'align'], ['data-bg', 'bg'], ['data-border', 'border'], ['data-keep', 'keep'], ['data-heads', 'heads']];
   const SHEET1 = 'Sheet1', NAME = /^[A-Za-z][A-Za-z0-9_-]{0,30}$/;
   // A formula names another sheet's cells as Costs.B4 and Costs.B4_B8, so a sheet that formulas can
@@ -100,6 +101,8 @@
   // How many pages a sheet spans: 1 to MAX_PAGES.
   const MAX_PAGES = 999;
   const pagesOf = sh => Math.min(Math.max(Math.floor(+sh.pages) || 1, 1), MAX_PAGES);
+  // Whether a document has pages: every document but one sheet named Sheet1, on one page, which was
+  // written in a form of its own before 0.20, and whose picture still fits it when no page is set.
   const multi = d => d.sheets.length > 1 || d.sheets[0].name !== SHEET1 || !!d.sheets[0].chart || !!d.sheets[0].figure || pagesOf(d.sheets[0]) > 1 || !!d.builder || d.data != null;
   // A sheet with no cells: a chart or a figure.
   const cellless = sh => !!(sh.chart || sh.figure);
@@ -120,10 +123,12 @@
 
   function parseDoc(root) {
     const d = { title: '', desc: '', css: '', headings: root.getAttribute('data-headings') === 'on', grid: root.getAttribute('data-grid') !== 'off',
-      page: pageOf(root.getAttribute('data-page')), sheets: [], builder: null, data: null };
+      page: pageOf(root.getAttribute('data-page')), sheets: [], builder: null, data: null, guide: null };
     const block = k => { const b = root.querySelector('metadata.ss-' + k); return b && b.textContent.replace(/\r\n?/g, '\n').replace(/^\n/, '').replace(/\n$/, '') || null; };
     d.builder = block('builder');
     d.data = block('data');
+    // The guide is the first line of its block; the map, the second, is written afresh every time.
+    d.guide = (block('guide') || '').split('\n')[0] || null;
     for (const el of root.children) {
       if (el.localName === 'title') d.title = el.textContent;
       else if (el.localName === 'desc') d.desc = el.textContent;
@@ -443,60 +448,98 @@
   // letters and beside the numbers frame the table; the letters and numbers stay in the file, out
   // of view, so that turning headings on or off changes only the root line and the shapes around it.
 
-  // The multi-sheet form puts each sheet in an <svg class="ss-sheet"> as tall as its pages, which cuts
-  // off whatever runs past the last one, and stacks the sheets down the file. Each page has a <view>
+  // Every file puts each sheet in an <svg class="ss-sheet"> as tall as its pages, which cuts off
+  // whatever runs past the last one, and stacks the sheets down the file. Each page has a <view>
   // that frames it: the first page's is named after the sheet, and page k's after the sheet and k, as
   // in Costs.2. The root frames the first page of the first sheet, so the plain file shows it,
   // "file.sheet.svg#Costs" shows sheet Costs, and "#Costs.2" its second page. Every view is the
   // root's size: Safari gives every image of a file the root's shape, so views of other sizes come out
-  // at the wrong scale. vals holds the values of each sheet in turn.
+  // at the wrong scale. A document with no page set and one sheet named Sheet1 (multi) has one page,
+  // the size of its sheet, and no data-page. vals holds the values of each sheet in turn.
+  // Lines 3 to 6 are the guide for agents: the guide on line 4, as the file carried it, and on line 5
+  // the map, which says where each block's text is (the guide). A file without the guide is refused,
+  // since the engine doesn't carry it: upgrade puts it in.
 
   function serialize(d, vals, engineLine) {
+    if (!d.guide) throw new Error('the file has no guide for agents, on its line 4; run node sheet.mjs upgrade on it');
     const heads = !!d.headings, grid = d.grid !== false, [x0, y0] = origin(d), out = ['<?xml version="1.0" encoding="UTF-8"?>'];
     const flags = `${heads ? ' data-headings="on"' : ''}${grid ? '' : ' data-grid="off"'}`;
-    const top = () => {
-      if (d.title) out.push(`<title>${escText(d.title)}</title>`);
-      if (d.desc) out.push(`<desc>${escText(d.desc)}</desc>`);
-    };
-    const styles = () => {
-      out.push(`<style class="ss-base">${BASE_CSS}</style>`);
-      if (d.css) out.push(`<style class="ss-user">`, escText(d.css).replace(/&#10;/g, '\n'), '</style>');
-    };
-    const blocks = (sh, v, name) => sh.figure ? 0 : sh.chart ? out.push(...chartBlock(sh)) : out.push(...tableBlock(sh, v, name), ...inputsBlock(sortedIds(sh).map(id => [id, sh.cells[id].input]).filter(([id, t]) => t !== display(v[id], sh.cells[id].fmt)), name));
-    if (!multi(d)) {
-      const sh = d.sheets[0], v = vals[0], g = laidOut(d, sh, v), page = d.page;
-      const w = page ? page.w : g.W - x0, h = page ? page.h : g.H - y0;
-      out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-rows="${g.rows}"${page ? ` data-page="${page.w}x${page.h}"` : ''}${flags} width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">`);
-      top();
-      blocks(sh, v, '');
-      styles();
-      out.push(...drawSheet(d, sh, v, '', !!page));
-    } else {
-      const page = pageFor(d), at = [];
-      out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}" data-page="${page.w}x${page.h}"${flags} width="${page.w}" height="${page.h}" viewBox="${x0} ${y0} ${page.w} ${page.h}">`);
-      top();
-      d.sheets.forEach((sh, i) => blocks(sh, vals[i], sh.name));
-      const cdata = s => s.split(']]' + '>').join(']]]]' + '><![CDATA[>');
-      if (d.builder) out.push('<metadata class="ss-builder"><![CDATA[', cdata(d.builder), ']]' + '></metadata>');
-      if (d.data != null) out.push('<metadata class="ss-data"><![CDATA[', cdata(d.data), ']]' + '></metadata>');
-      styles();
-      // Each sheet takes y0 above its first page and then its pages, so that its own drawing starts at 0.
-      d.sheets.reduce((y, sh) => { at.push(y); return y + y0 + pagesOf(sh) * page.h; }, 0);
-      d.sheets.forEach((sh, i) => { for (let k = 1; k <= pagesOf(sh); k++) out.push(`<view id="${sh.name}${k > 1 ? '.' + k : ''}" viewBox="${x0} ${at[i] + y0 + (k - 1) * page.h} ${page.w} ${page.h}"/>`); });
-      // A page that uses a diverged sheet's changed cells names those sheets in data-uses-diverged.
-      d.sheets.forEach((sh, i) => {
-        const n = pagesOf(sh), uses = sh.uses && sh.uses.length ? ' data-uses-diverged="' + sh.uses.join(' ') + '"' : '';
-        const kind = sh.figure ? ` data-figure="${sh.figure.w}x${sh.figure.h}"` : sh.chart ? ` data-chart="${esc(sh.chart.type)}"` : ` data-rows="${laidOut(d, sh, vals[i]).rows}"`;
-        out.push(`<svg class="ss-sheet" data-name="${sh.name}"${kind}${n > 1 ? ` data-pages="${n}"` : ''}${sh.built ? ` data-built="${sh.built}"` : ''}${uses}${at[i] ? ` y="${at[i]}"` : ''} width="${x0 + page.w}" height="${y0 + n * page.h}">`);
-        out.push(...(sh.figure ? figureLines(d, sh) : sh.chart ? drawChart(d, vals, i, sh.name + '.') : drawSheet(d, sh, vals[i], sh.name + '.', true)));
-        if (sh.built === 'diverged' || uses) for (let k = 0; k < n; k++) out.push(driftNotice(x0 + page.w, y0 + k * page.h, sh.built === 'diverged' ? DRIFT : USES));
-        out.push('</svg>');
-      });
-    }
-    // A file of figures only carries no engine: the command line runs the release its root names.
-    if (engineLine && !d.sheets.every(sh => sh.figure)) out.push(engineLine);
+    const cdata = s => s.split(']]' + '>').join(']]]]' + '><![CDATA[>'), map = { end: 0 };
+    // How many lines out holds so far, which is the number of its last line.
+    let counted = 0, lines = 0;
+    const lineNo = () => { for (; counted < out.length; counted++) lines += out[counted].split('\n').length; return lines; };
+    // Push a block, and give the lines of its text, if it has any.
+    const block = b => { const at = lineNo(); out.push(...b); return b.length ? [at + 2, lineNo() - 1] : null; };
+    const page = pageFor(d) || (g => ({ w: g.W - x0, h: g.H - y0 }))(laidOut(d, d.sheets[0], vals[0])), at = [];
+    out.push(`<svg xmlns="${NS}" data-sheet="svg-sheet/${VERSION}"${pageFor(d) ? ` data-page="${page.w}x${page.h}"` : ''}${flags} width="${page.w}" height="${page.h}" viewBox="${x0} ${y0} ${page.w} ${page.h}">`);
+    out.push('<metadata class="ss-guide"><![CDATA[', cdata(d.guide), '', ']]' + '></metadata>');
+    if (d.title) out.push(`<title>${escText(d.title)}</title>`);
+    if (d.desc) out.push(`<desc>${escText(d.desc)}</desc>`);
+    d.sheets.forEach((sh, i) => {
+      if (sh.figure) return;
+      const v = vals[i], m = map[sh.name] = {};
+      if (sh.chart) { m['ss-chart'] = block(chartBlock(sh)); return; }
+      const t = block(tableBlock(sh, v, sh.name));
+      if (t) m['ss-table'] = t;
+      m.pages = pageRows(d, sh, v);
+      const n = block(inputsBlock(sortedIds(sh).map(id => [id, sh.cells[id].input]).filter(([id, t]) => t !== display(v[id], sh.cells[id].fmt)), sh.name));
+      if (n) m['ss-inputs'] = n;
+    });
+    if (d.builder) map['ss-builder'] = block(['<metadata class="ss-builder"><![CDATA[', ...cdata(d.builder).split('\n'), ']]' + '></metadata>']);
+    if (d.data != null) map['ss-data'] = block(['<metadata class="ss-data"><![CDATA[', ...cdata(d.data).split('\n'), ']]' + '></metadata>']);
+    map.end = lineNo();
+    out.push(`<style class="ss-base">${BASE_CSS}</style>`);
+    if (d.css) out.push('<style class="ss-user">', ...escText(d.css).split('&#10;'), '</style>');
+    // Each sheet takes y0 above its first page and then its pages, so that its own drawing starts at 0.
+    d.sheets.reduce((y, sh) => { at.push(y); return y + y0 + pagesOf(sh) * page.h; }, 0);
+    d.sheets.forEach((sh, i) => { for (let k = 1; k <= pagesOf(sh); k++) out.push(`<view id="${sh.name}${k > 1 ? '.' + k : ''}" viewBox="${x0} ${at[i] + y0 + (k - 1) * page.h} ${page.w} ${page.h}"/>`); });
+    // A page that uses a diverged sheet's changed cells names those sheets in data-uses-diverged. A
+    // figure's drawing is its <svg class="ss-fig">, which starts on the second line of the figure's.
+    d.sheets.forEach((sh, i) => {
+      const n = pagesOf(sh), uses = sh.uses && sh.uses.length ? ' data-uses-diverged="' + sh.uses.join(' ') + '"' : '';
+      const kind = sh.figure ? ` data-figure="${sh.figure.w}x${sh.figure.h}"` : sh.chart ? ` data-chart="${esc(sh.chart.type)}"` : ` data-rows="${laidOut(d, sh, vals[i]).rows}"`;
+      out.push(`<svg class="ss-sheet" data-name="${sh.name}"${kind}${n > 1 ? ` data-pages="${n}"` : ''}${sh.built ? ` data-built="${sh.built}"` : ''}${uses}${at[i] ? ` y="${at[i]}"` : ''} width="${x0 + page.w}" height="${y0 + n * page.h}">`);
+      if (sh.figure) { const f = block(figureLines(d, sh)); map[sh.name] = { figure: [f[0], f[1] + 1] }; }
+      else out.push(...(sh.chart ? drawChart(d, vals, i, sh.name + '.') : drawSheet(d, sh, vals[i], sh.name + '.', true)));
+      if (sh.built === 'diverged' || uses) for (let k = 0; k < n; k++) out.push(driftNotice(x0 + page.w, y0 + k * page.h, sh.built === 'diverged' ? DRIFT : USES));
+      out.push('</svg>');
+    });
+    out[4] = JSON.stringify(map);
+    if (engineLine) out.push(engineLine);
     out.push('</svg>', '');
     return out.join('\n');
+  }
+  // One sheet as the editor draws it: at the root, with ids that have no sheet's name, and no blocks.
+  function soleSheet(d, sh, v) {
+    const [x0, y0] = origin(d), g = laidOut(d, sh, v), w = g.W - x0, h = g.H - y0, out = [];
+    out.push(`<svg xmlns="${NS}" data-rows="${g.rows}" width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}">`);
+    if (d.title) out.push(`<title>${escText(d.title)}</title>`);
+    if (d.desc) out.push(`<desc>${escText(d.desc)}</desc>`);
+    out.push(`<style class="ss-base">${BASE_CSS}</style>`);
+    if (d.css) out.push('<style class="ss-user">', ...escText(d.css).split('&#10;'), '</style>');
+    out.push(...drawSheet(d, sh, v, '', false), '</svg>');
+    return out.join('\n');
+  }
+  // The rows on each page of sheet sh, as the map gives them: [first, last], then the row of column
+  // heads that the page repeats, if one does. That is the nearest row above the page that is marked
+  // as column heads, or row 1 in a sheet with no such mark, when the row shows something. The first
+  // page has none, and neither has a page that starts a table of its own: one whose first rows lead to
+  // a row marked as column heads through rows kept with the next, or rows that show nothing. A row is
+  // on the page its top is on, and a page that no row reaches is [].
+  function pageRows(d, sh, v) {
+    const g = laidOut(d, sh, v), pg = paging(d, sh), n = pg ? pg.n : 1, on = Array.from({ length: n }, () => []);
+    for (let r = 1; r <= g.rows; r++) { const k = pg ? Math.floor((g.tops[r] - pg.y0) / pg.h) : 0; if (k < n) on[k].push(r); }
+    const mark = (r, k) => !!(sh.cells[cellId(r, 0)] && sh.cells[cellId(r, 0)][k]);
+    const shows = r => { for (let c = 0; c < g.cols; c++) { const cell = sh.cells[cellId(r, c)]; if (cell && strip(display(v[cellId(r, c)], cell.fmt)).trim()) return true; } return false; };
+    const marked = Object.keys(sh.cells).some(id => sh.cells[id].heads);
+    const headsFor = (rows, k) => {
+      if (!k || !rows.length) return 0;
+      for (const r of rows) { if (mark(r, 'heads')) return 0; if (!mark(r, 'keep') && shows(r)) break; }
+      if (!marked) return shows(1) ? 1 : 0;
+      for (let r = rows[0] - 1; r >= 1; r--) if (mark(r, 'heads')) return shows(r) ? r : 0;
+      return 0;
+    };
+    return on.map((rows, k) => { const h = headsFor(rows, k); return rows.length ? [rows[0], rows[rows.length - 1], ...(h ? [h] : [])] : []; });
   }
   // A sheet's cells, column by column, as they are written.
   const sortedIds = sh => Object.keys(sh.cells).sort((a, b) => { const p = where(a), q = where(b); return p.c - q.c || p.r - q.r; });
@@ -2025,9 +2068,9 @@
 
   if (document.documentElement.localName !== 'svg') {
     let calc = null;
-    // Errors name their cell, and in the multi-sheet form its sheet too, as in Costs.B4.
+    // Errors name their sheet and cell, as in Costs.B4.
     const errorsOf = (d, vals) => [...d.sheets.flatMap((sh, i) => Object.keys(vals[i]).filter(id => vals[i][id] && typeof vals[i][id] === 'object')
-      .map(id => [(multi(d) ? sh.name + '.' : '') + id, vals[i][id].e])), ...chartErrors(d, vals)];
+      .map(id => [sh.name + '.' + id, vals[i][id].e])), ...chartErrors(d, vals)];
     const recalc = async text => {
       calc = calc || sandbox(document.body);
       const d = parse(text), vals = await calc(d.sheets);
@@ -2300,16 +2343,16 @@
     fitTabs();
   }
 
-  // Draw the sheet from its canonical text, so what is shown is what Save writes, except that the
-  // headings and the grid always show here: editing needs them, whatever the picture shows.
-  // Only the sheet being edited is drawn, as a document of that one sheet would draw it.
+  // Draw the sheet from text, with the lines that Save writes for its cells, except that the headings
+  // and the grid always show here: editing needs them, whatever the picture shows. Only the sheet
+  // being edited is drawn, at the root, with ids that don't start with its name (soleSheet).
   // A chart sheet is drawn as Save writes it, on its page, with its form above it, and a figure as
   // Save writes it.
   function render() {
     const view = { ...doc, headings: true, grid: true, page: null, paging: paging(doc, model), builder: null, sheets: [{ ...model, name: SHEET1, pages: 1 }] };
     const css = doc.css ? `<style class="ss-user">${escText(doc.css)}</style>` : '';
     const own = model.chart ? drawChart(doc, allVals, doc.sheets.indexOf(model), '') : model.figure ? figureLines(doc, model) : null;
-    const svg = own ? `<svg xmlns="${NS}"><style class="ss-base">${BASE_CSS}</style>${css}${own.join('')}</svg>` : serialize(view, [vals], '');
+    const svg = own ? `<svg xmlns="${NS}"><style class="ss-base">${BASE_CSS}</style>${css}${own.join('')}</svg>` : soleSheet(view, view.sheets[0], vals);
     const fresh = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
     for (const n of [...root.childNodes]) if (n !== me && n !== ui) n.remove();
     for (const n of [...fresh.childNodes]) root.insertBefore(document.importNode(n, true), me);
@@ -2776,8 +2819,12 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
+  // The engine writes the guide for agents back as the file carried it, so a file without one can't
+  // be saved: upgrade puts it in.
+  const NO_GUIDE = 'not saved: the file has no guide for agents; run node sheet.mjs upgrade on it';
   async function downloadCopy() {
     await pending;
+    if (!doc.guide) return say(NO_GUIDE);
     if (!await confirmDrift()) return say('not saved');
     download(text(), fileName(), 'image/svg+xml');
     say(`downloaded ${fileName()}`);
@@ -2794,6 +2841,7 @@
   async function saveTo(pick) {
     await pending;
     if (!window.showSaveFilePicker) return say('saving to a file needs Chrome or Edge; use Download a copy');
+    if (!doc.guide) return say(NO_GUIDE);
     if (!await confirmDrift()) return say('not saved');
     try {
       if (pick || !handle) {

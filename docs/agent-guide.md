@@ -1,8 +1,8 @@
 # A guide for agents
 
-Status: a design for engine 0.20, not built yet. It changes the file format: every file gets a
-guide and a map on its first lines, every file carries the engine, and every sheet has a name. It
-also changes what `sheet.mjs embeds --alt` writes.
+Status: built in engine 0.20. It changed the file format: every file has a guide and a map on its
+first lines, every file carries the engine, and every sheet has a name. It also changed what
+`sheet.mjs embeds --alt` writes.
 
 ## Goal
 
@@ -12,15 +12,15 @@ document's source and the files it names as text. An agent doesn't look at an im
 to, and reading a table off a picture is slow and inexact. A sheet's file, though, is text, and it
 holds its values and formulas as plain text near its start.
 
-Today `embeds --alt` writes each page's values into its alt text, row by row: the cells of a row
-joined by commas, and the rows by semicolons. An agent can't always tell where one cell ends. In
-the camping kit's alt text, the note "Counts and weights are blue inputs; the totals are formulas."
-splits into two rows at its semicolon. "Shelter in all, 1,768" has two values for four column
-heads, since empty cells are left out, so nothing says that 1,768 is under Total (g). The alt text
-has no formulas, so it can't tell an input from a total. A person with a screen reader, for their
-part, hears the whole table in one breath.
+Until 0.20, `embeds --alt` wrote each page's values into its alt text, row by row: the cells of a
+row joined by commas, and the rows by semicolons. An agent couldn't always tell where one cell
+ended. In the camping kit's alt text, the note "Counts and weights are blue inputs; the totals are
+formulas." split into two rows at its semicolon. "Shelter in all, 1,768" had two values for four
+column heads, since empty cells were left out, so nothing said that 1,768 was under Total (g). The
+alt text had no formulas, so it couldn't tell an input from a total. A person with a screen reader,
+for their part, heard the whole table in one breath.
 
-With this design, an agent reads the data from the file itself:
+Now an agent reads the data from the file itself:
 
 - **The file says where its data is.** Line 4 of every file is a guide: one line of plain words
   that says how the file is laid out and how to read each kind of block. Line 5 is a map: one line
@@ -29,7 +29,7 @@ With this design, an agent reads the data from the file itself:
   and the sheet, and that the file's first 16 KB hold a guide to its data.
 - **Every file has the same layout.** Every file carries the engine, so that a file of figures can
   be browsed by its tabs as any file can, and every sheet has a name, as in a file of several
-  sheets today. The guide then describes one layout.
+  sheets. The guide then describes one layout.
 
 An agent that reads the document from disk and one that reads it from the web follow the same
 path, and the document's author makes no choices for them.
@@ -46,19 +46,19 @@ These findings, from trying the options, shaped the design.
   both kinds of agent see.
 - **Agents read files by lines.** Their tools search with line numbers and read a range of lines,
   as `grep -n` and `sed -n` do. A line number survives a checkout that converts line endings, and
-  characters of more than one byte; a byte offset survives neither. The weekday trains file is
-  153,650 bytes, which a web fetch counted as 153,547 characters.
+  characters of more than one byte; a byte offset survives neither. The weekday trains file, under
+  0.19, was 153,650 bytes, which a web fetch counted as 153,547 characters.
 - **Agents get the start of a file most reliably.** One agent's web fetch of the raw weekday trains
   file returned its first 39,881 characters exactly, then a summary of the rest written by a model.
   The summary said, wrongly, that the table block wasn't there. Other tools differ, but the start of
   a file is what an agent most reliably gets.
 - **The data is near the start already.** In every example, with the guide and map added, the
   blocks of data and code end by 14.5 KB, and in all but one by 7 KB. The engine's line is
-  140 KB, so an agent mustn't read the whole file.
+  142 KB, so an agent mustn't read the whole file.
 
 ## The first lines of a file
 
-The weekday trains example would start:
+The weekday trains example starts:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -72,12 +72,12 @@ svg-sheet spreadsheet, for agents. This file is text. …
 <metadata class="ss-table" data-name="Trains"><![CDATA[
 ```
 
-Lines 1 and 2 are the XML declaration and the root, as in every file today. Lines 3 to 6 are one
+Lines 1 and 2 are the XML declaration and the root, as in every file before. Lines 3 to 6 are one
 `<metadata class="ss-guide">` element, which nothing draws. It has the same shape as every block:
 the line that opens it, its text, and the line that closes it. Its text is two lines, the guide on
 line 4 and the map on line 5. Each is on a line of its own, without tags, so an agent reads the
 guide as it is and parses the map as it is. The title and description follow, then the blocks, the
-styles, the drawing and the engine, as today.
+styles, the drawing and the engine, as before.
 
 ### The guide
 
@@ -118,7 +118,8 @@ The map is line 5, one line of JSON:
   - **`pages`:** for each page in order, its first and last rows, empty rows included, then the row
     of column heads that applies to it, if one does. That row is the nearest one above the page that
     is marked as column heads, or row 1 in a sheet with no such mark. A page that starts a table of
-    its own has none. This is the rule `--alt` follows today ([column heads](column-heads.md)).
+    its own has none. This is the rule `--alt` followed until 0.20
+    ([column heads](column-heads.md)).
   - **`ss-chart`:** for a chart sheet, the lines of its settings.
   - **`figure`:** for a figure, the lines of its drawing, from its `<svg class="ss-fig">` to that
     element's end. A figure's drawing is in the drawing part of the file, after `end`.
@@ -136,7 +137,7 @@ This is the camping kit's map, with two sheets of cells, a builder and a figure:
   Its line numbers are right as of the last save. A text edit before the next save may move them,
   so the guide says to search for a block's opening line when the line before a range isn't it, and
   `check` fails a map that is out of date.
-- **The map is short:** from 59 to 342 bytes in the examples. It holds only names, numbers and
+- **The map is short:** from 37 to 342 bytes in the examples. It holds only names, numbers and
   brackets, so it can't hold the CDATA end marker.
 
 ### SVG optimizers
@@ -160,7 +161,7 @@ wasn't tried either.
 > spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line
 > guide to its data.
 
-- **The title** comes first, as today: what the image's alt text has before ", page" or before its
+- **The title** comes first, as before: what the image's alt text has before ", page" or before its
   first colon, or else the sheet's name. ", page 2 of 3" is there only for a sheet of several pages.
 - **A chart** is "a picture of the chart Channels".
 - **A figure** keeps its description, the `<desc>` that its drawing starts with, since nothing else
@@ -175,7 +176,7 @@ wasn't tried either.
   so the sentence doesn't change when the data does.
 - **The sentence has no brackets,** so a markdown image, `![…](…)`, holds it as written, and
   `--write` no longer rewrites one as an `<img>`. In an `<img>`, its quotes and ampersands are
-  escaped, as today.
+  escaped, as before.
 - **It changes only when the title, the number of pages or the sheet's name does,** so `--alt`
   rarely rewrites it.
 - **It replaces the page's values.** `--alt` no longer lists them. `embeds` without `--alt` doesn't
@@ -195,36 +196,38 @@ whose start a web fetch returns exactly.
 
 ## Every file carries the engine
 
-Today a file whose sheets are all figures has no engine line ([files of figures
-only](figures.md#files-of-figures-only)). With this design, every file carries the engine. A file
-of figures then opens in a browser with its tabs, as any file does, and the guide's "on the last
-line, the spreadsheet's program" is always true.
+From 0.17 to 0.19 a file whose sheets were all figures had no engine line ([files of figures
+only](figures.md#files-of-figures-only)). Now every file carries the engine. A file of figures
+opens in a browser with its tabs, as any file does, and the guide's "on the last line, the
+spreadsheet's program" is always true.
 
-- **Size.** The rail line example grows from 5.6 KB to about 147 KB, and the wash cycle from
-  31.5 KB to about 173 KB, with the guide and map.
+- **Size.** The rail line example grew from 5.6 KB to 149 KB, and the wash cycle from 31.5 KB to
+  175 KB, with the guide and map.
 - **Security.** Opening a file of figures runs its script, as opening any sheet does, so run
   `check` on one from outside before opening it. It carries the engine's licence notice with the
   engine.
 - **Figure controls.** A figure's step controls are links to SMIL triggers, which work where the
   file is opened as a page of its own. GitHub's raw view runs no script, since its content security
   policy includes `sandbox`, so they keep working there. Opened from disk, the file starts the
-  editor, and the controls need a test in the editor's view of the figure ([tests](#tests)).
-- **`check` turns around.** It no longer fails a file of figures that holds an engine, and it fails
-  one without.
+  editor, and the controls work in the editor's view of the figure too, in Chrome and Firefox
+  ([tests](#tests)).
+- **`check` turned around.** It no longer fails a file of figures that holds an engine, and it
+  fails one of 0.20 without. A file of figures only from 0.17 to 0.19 still passes without one.
 
 ## Every sheet has a name
 
-Today the engine writes a file in the one-sheet form when it has one sheet, named Sheet1, on one
-page, with no builder or data block, and no chart or figure. The sheet is drawn at the root, its
-blocks have no `data-name`, and its cells' ids are `A1`, `B2` and so on. Every other file is written
-in the form of several sheets ([several sheets](file-format.md#several-sheets)). With this design,
-every file is written in that form:
+Until 0.20 the engine wrote a file in the one-sheet form when it had one sheet, named Sheet1, on
+one page, with no builder or data block, and no chart or figure. The sheet was drawn at the root,
+its blocks had no `data-name`, and its cells' ids were `A1`, `B2` and so on. Every other file was
+written in the form of several sheets ([several sheets](file-format.md#several-sheets)). Now every
+file is written in that form:
 
 - **The sheet has a name,** Sheet1 unless it was renamed. Its blocks carry it, it is drawn in an
   `<svg class="ss-sheet">`, its cells' ids start with it, as `Sheet1.A1`, and its first page has a
   view, `#Sheet1`.
 - **Errors are named with the sheet,** as `Sheet1.C20`, in what `recalc` and `check` print.
-- **A file of one sheet with no page set** keeps a picture fitted to its sheet, as today.
+- **A file of one sheet with no page set** keeps a picture fitted to its sheet, as before, and no
+  `data-page`.
 - **Export CSV** still names the file of a file of one sheet after the file alone, as
   `budget.csv`.
 - **An image of the file with no `#`** shows its first page, as before.
@@ -235,7 +238,7 @@ The guide then has one rule for every block, and the map one shape for every fil
 
 - **It writes the map on every write:** Save in the browser, and `recalc`, `build` and `upgrade` on
   the command line. It knows each line as it writes it, and each sheet's pages and their rows. The
-  rule for a page's column heads moves from `sheet.mjs` into the engine.
+  rule for a page's column heads moved from `sheet.mjs` into the engine.
 - **It reads the guide from line 4 of the file,** and writes it back as it was. It doesn't read the
   map on line 5.
 - **A file with no guide** is refused. `recalc` and `build` stop and say to run `upgrade`. In a
@@ -253,7 +256,7 @@ The guide then has one rule for every block, and the map one shape for every fil
 ## On the command line
 
 - **`upgrade`** puts the guide element in as lines 3 to 6, with the release's guide on line 4. The
-  engine then reads the file in its old form, as it reads every older version today, and writes it
+  engine then reads the file in its old form, as it reads every older version, and writes it
   in the new one: with every sheet named, the map, and the engine line. This works from every
   version from 0.2 on, and a file of figures from 0.17 to 0.19 gains the engine.
 - **`check`** fails a file with no guide or a changed guide, a map that is missing or out of date,
@@ -264,15 +267,15 @@ The guide then has one rule for every block, and the map one shape for every fil
 
 ## Size
 
-- **Each file grows by its guide and map:** about 1.3 to 1.5 KB in the examples.
-- **A file of figures gains the engine,** about 140 KB.
-- **The engine gains the code that writes the map,** and carries no guide. The proposal to compress
-  the engine line would shrink every file's engine, the files of figures' included, and leaves the
-  guide true, since the last line is still a long script.
+- **Each file grows by its guide and map:** 1.2 to 1.5 KB in the examples.
+- **A file of figures gains the engine,** 142 KB.
+- **The engine gained 1.9 KB,** mostly the code that writes the map, and carries no guide. The
+  proposal to compress the engine line would shrink every file's engine, the files of figures'
+  included, and leaves the guide true, since the last line is still a long script.
 
-## Documents that change
+## Documents that changed
 
-When this is built:
+In 0.20:
 
 - [the file format](file-format.md): the first six lines, the form of several sheets for every
   file, the engine in every file, a warning not to put a sheet through an SVG optimizer, and
@@ -298,16 +301,16 @@ When this is built:
   whose guide was changed or removed.
 - **The map:** in every example, line 5 parses as JSON as it stands, and the lines that it gives
   hold exactly each block's text, read
-  as `sed -n` would, and each figure's drawing. Its pages and column heads agree with what `--alt`
-  works out today.
+  as `sed -n` would, and each figure's drawing. In the camping kit it is the map above.
 - **A stale map:** a block edited as text, with a row added, makes `check` fail, and `recalc`
   writes the map again.
 - **No guide:** `recalc` and `build` refuse the file and name `upgrade`, and `upgrade` puts the
   guide back. In Chrome, Firefox and WebKit, Save refuses it with its notice.
-- **`upgrade` from every older version:** the result passes `check`, keeps its values, and draws
-  the same pixels in Chrome and in librsvg. A file of figures from 0.17 to 0.19 gains the engine.
-- **A file of one sheet:** its sheet is Sheet1 and its ids start with it, a file with no page keeps
-  its fitted picture, and Export CSV names the file as before.
+- **`upgrade` from every older version:** the result passes `check` and keeps its values. A file
+  of figures from 0.17 to 0.19 gains the engine and the guide, and is then the example byte for
+  byte.
+- **A file of one sheet:** its sheet is Sheet1 and its ids start with it, and a file with no page
+  keeps its fitted picture, which draws the same pixels as 0.19's in Chrome and in librsvg.
 - **Files of figures:** they carry the engine and open in the editor, and a figure's step controls
   are tried in the editor's view in Chrome and Firefox.
 - **`embeds --alt`:** it writes the sentence for a sheet of cells, a chart and a figure, in a
@@ -318,8 +321,8 @@ fetch above, whose limit is one tool's.
 
 ## Dropped options
 
-- **The page's values in the alt text,** as `--alt` writes today. They lose the cells' columns and
-  the formulas, and a screen reader reads them all out.
+- **The page's values in the alt text,** as `--alt` wrote until 0.20. They lose the cells' columns
+  and the formulas, and a screen reader reads them all out.
 - **The data in the markdown document,** as an HTML comment or a `<details>` block after each
   picture. GitHub removes the comment from the page, so an agent reading the web never sees it,
   while `<details>` shows on the page. Either way the author has to choose, per document, who can
@@ -361,10 +364,13 @@ fetch above, whose limit is one tool's.
 
 ## Open points
 
+Two points are left, as [open items](open-items.md) 38 and 39:
+
 1. **Data past 16 KB.** Whether `embeds` or `check` should say when a file's data runs past the
    first 16 KB, so that the author knows the alt text's number doesn't cover it.
 2. **Character offsets.** One web fetch continues at a character offset that the agent names. The
    map could also give each block's first character, for tools that read in pieces that way. Line
    numbers are enough for the tools seen so far.
-3. **Figure controls in the editor.** If the tests show that the controls don't work in the
-   editor's view of a figure, the editor needs a way to show such a figure as the plain picture.
+
+Whether a figure's controls work in the editor's view was the third. They do, in Chrome and
+Firefox, so the editor shows a figure as it is.

@@ -34,9 +34,9 @@ person edits a built sheet by hand, every page whose values use the changed cell
 and charts whose formulas or data read another sheet, as well as figures
 ([out of sync through data](#out-of-sync-through-data)).
 
-A file whose sheets are all figures carries no engine, so its size is its drawing, its builder and
-its data. A figure drawn by hand in a drawing tool stays a plain SVG: this design is for figures
-that a program draws.
+A file whose sheets are all figures carries the engine, as every file does from 0.20, so it opens
+in the editor with its tabs ([files of figures only](#files-of-figures-only)). A figure drawn by
+hand in a drawing tool stays a plain SVG: this design is for figures that a program draws.
 
 ## A figure sheet
 
@@ -127,8 +127,7 @@ const packing = { name: 'Packing', figure: {
 - **When a figure shows what a sheet shows,** draw it from that sheet's cells, not from the data
   the builder made the sheet from. Then an edit to the sheet reaches the figure, and the figure's
   status says so. A figure drawn with `svg` doesn't change when a sheet is edited.
-- **A figure drawn from sheets needs sheets of cells,** so its file has the engine
-  ([files of figures only](#files-of-figures-only)).
+- **A figure drawn from sheets needs sheets of cells** in its file.
 
 ## Out of sync through data
 
@@ -247,7 +246,7 @@ result that breaks a rule, naming the figure and what broke it, as
 These would be the lines of the wash cycle, in a file of that figure alone:
 
 ```xml
-<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.17" data-page="520x80" width="520" height="80" viewBox="31 21 520 80">
+<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.20" data-page="520x80" width="520" height="80" viewBox="31 21 520 80">
 …
 <view id="Cycle" viewBox="31 21 520 80"/>
 <svg class="ss-sheet" data-name="Cycle" data-figure="520x80" width="551" height="101">
@@ -269,7 +268,9 @@ These would be the lines of the wash cycle, in a file of that figure alone:
   lies outside it. The frame holds the alt text as its `<desc>`, then a `<g>` with no attributes,
   which holds the drawing ([text in a figure](#text-in-a-figure)).
 - **A figure has no table and no inputs block.** Its drawing is its only record, and the reader
-  takes a sheet as a figure by its `data-figure`.
+  takes a sheet as a figure by its `data-figure`. The map on the file's line 5 gives the lines of
+  its frame, from `<svg class="ss-fig">` to its end, as `"Cycle":{"figure":[…]}`
+  ([the map](agent-guide.md#the-map)).
 - **The engine writes the drawing in one form,** whatever form the builder gave it:
   - each element is a line, in the builder's order, with its attributes in the builder's order;
   - a `<text>` and everything in it are one line, as a cell's text is;
@@ -289,7 +290,8 @@ These would be the lines of the wash cycle, in a file of that figure alone:
   `check` in Chrome.
 - **On the command line,** `show --sheet Cycle` prints the figure's size and alt text, and `csv`
   refuses a figure, as it has no values. `embeds` treats a figure as a stack of one page, and
-  `embeds --alt` makes the image's alt text the figure's alt text.
+  `embeds --alt` writes the figure's alt text, then a sentence that tells an agent where the guide
+  to the file's data is ([a guide for agents](agent-guide.md#the-alt-text)).
 
 ## Pages
 
@@ -306,26 +308,26 @@ figure is one page.
   as they do of a sheet wider than its page.
 - **Figures of one size share a file,** such as the steps of a sequence drawn one figure a step. A
   figure of a size of its own goes in a file of its own. A small figure on a large page shows the
-  page's empty space around it, in the markdown document too. A file of figures carries no engine
-  ([files of figures only](#files-of-figures-only)), so a file for each figure costs only its
-  drawing, builder and data.
+  page's empty space around it, in the markdown document too. Each file carries the engine
+  ([files of figures only](#files-of-figures-only)), so a file for each figure costs about 140 KB
+  more than its drawing, builder and data.
 - **A builder that gives a figure `pages`** other than 1 is refused.
 
 ## Files of figures only
 
-- **A file whose sheets are all figures has no engine line.** Its root's `data-sheet` names its
-  version, as `svg-sheet/0.17`, and the command line runs that release from `releases/`, as it
-  already does for every file ([how formulas run](security.md)). `check` accepts a file without an
-  engine line only when every sheet is a figure and its version is a pinned release, 0.17 or later.
-- **Opening it in a browser shows its first figure,** as any SVG shows, and runs no script. There
-  is no editor to open, and none is needed, since only the builder changes a figure.
-- **It carries no code but its builder,** which runs only in the command line's sandbox. With no
-  engine, it carries no licence notice: everything in it is its author's.
-- **The engine comes and goes with the other sheets.** When a build makes a sheet of cells or a
-  chart, the file gets the engine. When the last of them goes, whether a build removes it or it is
-  deleted in the editor, the engine goes when the file is next written. This follows from the
-  sheets, so it is part of the canonical form, and `check` fails a file that holds an engine it
-  shouldn't, or lacks one it needs.
+- **A file whose sheets are all figures carries the engine,** as every file does from 0.20, with
+  its licence notice. Opened from disk in a browser, it starts the editor, which shows each figure
+  under its tab, so a file of several figures can be browsed by its tabs. Only the builder changes
+  a figure, so the editor's items for cells are off ([editing](editing.md#figures)).
+- **Opened where no script runs,** as an image or in GitHub's Raw view, it shows its first figure,
+  as any SVG does.
+- **Opening it from disk runs its script,** as opening any sheet does, so run `check` on a file
+  from outside before you open it ([how formulas run](security.md)).
+- **From 0.17 to 0.19, such a file had no engine line.** Its root's `data-sheet` named its version,
+  and the command line ran that release from `releases/`. The engine came and went with the other
+  sheets: a build that made a sheet of cells or a chart added it, and one that removed the last of
+  them removed it. `check` still accepts such a file when its root names 0.17, 0.18 or 0.19, and
+  `upgrade` gives it the engine.
 
 ## Data from outside the file
 
@@ -373,8 +375,8 @@ where no script runs.
   figure.
 - **The controls are links to SMIL triggers,** as `<a href="#Cycle_hold2">`, with no script and no
   SMIL click events. They respond only where the file is opened as a page of its own, such as
-  GitHub's Raw view of the file, in Chrome and Firefox. Inside an `<img>` the loop plays and the
-  controls do nothing.
+  GitHub's Raw view of the file or the editor, in Chrome and Firefox. Inside an `<img>` the loop
+  plays and the controls do nothing.
 - **A figure with controls is its file's only sheet.** Where the controls work, the file shows its
   root's frame, which is its first sheet, and a control's link replaces the fragment that would
   name a view. `recalc` and `check` warn of a figure with controls in a file of several sheets.
@@ -411,10 +413,11 @@ that use their changed cells ([out of sync through data](#out-of-sync-through-da
   elements and attributes a figure may use, take 9.3 KB; the helpers in `lib`, with the step loop,
   5.2 KB; and the record of what each formula reads, with the marks it drives, 2.5 KB. The rest is
   figures in the builder's result, the worker, the command line's results and the editor. Every
-  file with an engine pays for it; a file of figures only pays for no engine.
-- **A file of figures** is its drawing, its builder and its data. The rail line is 5.6 KB, and the
-  wash cycle 31.5 KB, most of it the SMIL of its loop. A figure program of 300 to 500 lines makes a
-  builder of about 10 to 20 KB, beside a drawing of 10 to 60 KB.
+  file pays for it, and from 0.20 a file of figures only too.
+- **A file of figures** is its drawing, its builder and its data, and from 0.20 the engine and the
+  guide for agents. The rail line is 149 KB, and the wash cycle 175 KB; under 0.19, without the
+  engine, they were 5.6 KB and 31.5 KB, most of the wash cycle the SMIL of its loop. A figure
+  program of 300 to 500 lines makes a builder of about 10 to 20 KB, beside a drawing of 10 to 60 KB.
 
 ## Upgrades and older engines
 
@@ -426,12 +429,14 @@ that use their changed cells ([out of sync through data](#out-of-sync-through-da
 - **An engine before 0.17** reads a figure as an empty sheet, drops its drawing when it writes the
   file, and refuses a builder that returns a figure. A file of figures only has no engine to run
   before 0.17, and `check` fails one whose `data-sheet` names an earlier version.
+- **0.20 puts the engine in a file of figures only,** and `upgrade` adds it to one from 0.17 to
+  0.19, with the guide for agents.
 
 ## Examples
 
-- **`examples/wash-cycle.sheet.svg`** is one animated figure with step controls, and no engine.
+- **`examples/wash-cycle.sheet.svg`** is one animated figure with step controls.
 - **`examples/rail-line.sheet.svg`** is a figure of a rail line's stations and running times,
-  drawn from a data block as a model's output would be, with no engine.
+  drawn from a data block as a model's output would be.
 - **`examples/camping-kit.sheet.svg`** gains a figure, Packing, drawn from the values of its
   Summary sheet, whose formulas read its Kit sheet: a figure in a file with sheets of cells, and so
   with the engine. It is also the example of a status that follows the data, two steps from Kit.
@@ -450,13 +455,15 @@ that use their changed cells ([out of sync through data](#out-of-sync-through-da
 - `check` fails a file whose stored drawing was edited by hand, and one whose builder changed
   without a `build`. `build` makes both pass. A builder that throws leaves the drawing as it was,
   and `recalc` reports the error.
-- A file of figures only has no engine line and passes `check`. A build that adds a table adds the
-  engine, and one that removes it removes the engine. `check` fails a file with the engine wrongly
-  present or missing.
+- A file of figures only carries the engine and passes `check`, and a build that removes a file's
+  last sheet of cells keeps the engine. `check` fails a file without the engine, and accepts a
+  file of figures only from 0.19 without one, which `upgrade` gives the engine and the guide.
+- Opened from disk in Chrome and Firefox, the wash cycle starts the editor, with its tab, and in the
+  editor's view pause holds the step, a step's name holds that step, and play goes on.
 - A page of `'fit'` takes the largest figure's exact size in a file of figures only, and whole rows
   in a file with sheets of cells. A figure wider than `maxWidth` is refused, naming the figure.
-- `embeds` and `embeds --alt` check a document that embeds the examples' figures, and `--write --alt`
-  writes each figure's alt text.
+- `embeds` and `embeds --alt` check a document that embeds the examples' figures, and
+  `--write --alt` writes each figure's alt text, then the sentence for agents.
 - `build --data` keeps the JSON as written and the builder reads it as `lib.data`. JSON that
   doesn't parse is refused, and a builder can't change `lib.data`.
 - The wash cycle's loop plays through an `<img>` in Chrome, Firefox and WebKit. Opened as a page
@@ -500,7 +507,7 @@ Summary.B7, and a hand-made chart of Summary:
   releases, `check`, `build`, `upgrade`, views, `embeds`, page fit and the text widths, all of
   which svg-sheet has, so it would copy them or depend on svg-sheet anyway. A document's tables,
   charts and figures would then follow two sets of rules. Its one advantage, a file without a
-  spreadsheet's engine, comes from files of figures only carrying none.
+  spreadsheet's engine, came from files of figures only carrying none, from 0.17 to 0.19.
 - **A drawing editor.** Figures are drawn by programs. An edit by hand would only make a figure
   differ from its program, which would then have to be changed anyway, as with a diverged sheet.
   An editor that draws is also a large program of its own.
@@ -518,8 +525,7 @@ Summary.B7, and a hand-made chart of Summary:
 - **Marking only built pages.** A hand-made sheet or chart that uses a diverged sheet's values
   shows numbers that the builder doesn't make, as much as a built one does, and would carry no
   notice.
-- **The engine in every file, figures only included.** That is 113 KB a file for an editor that
-  can't change a figure.
+
 - **Keeping the drawing as the builder wrote it.** Comments, CDATA sections and the builder's own
   line breaks would then reach the file unchecked, a diff would follow the builder's layout, and
   numbers from `Math.sin` could differ between browsers.
@@ -552,7 +558,11 @@ Summary.B7, and a hand-made chart of Summary:
   files.
 - A figure always has a white background of its own size, so it reads the same in GitHub's dark
   mode as in its light mode. A figure doesn't follow the reader's theme.
-- A file of figures only has no engine. The command line runs the release its root names.
+- From 0.20 every file carries the engine, a file of figures only too, so that it opens with its
+  tabs, and the guide's "on the last line, the spreadsheet's program" holds for every file
+  ([a guide for agents](agent-guide.md#every-file-carries-the-engine)). From 0.17 to 0.19 a file of
+  figures only had none, which saved the engine's size in each such file but left it without tabs;
+  the command line ran the release its root named.
 - A file may hold one block of JSON data, which the builder reads as `lib.data`, and
   `build --data` writes it.
 - `lib` gains `el`, `text`, `esc`, `num` and `stepLoop`. A figure with step controls is its file's
