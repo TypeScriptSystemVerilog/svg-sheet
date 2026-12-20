@@ -19,6 +19,7 @@ detail:
 | [Figures](figures.md) | Figures that the builder draws, each a sheet: what a drawing may hold, figures drawn from sheets, files of figures only, the data block, animated figures, and the status that follows a sheet's data to every page that uses it. |
 | [A guide for agents](agent-guide.md) | The guide and the map on the first lines of every file, which tell an agent where the data is, and the alt text that points to them. |
 | [Compressing the engine line](engine-compression.md) | A proposal, not built yet: carrying the engine compressed, at about half its size, with a loader that decompresses it in the browser. |
+| [Object sheets](object-sheets.md) | A proposal in two phases, not built yet: JSON data as a sheet of its own, edited as text and read by formulas and figures by its path; then laid out in rows from a schema that a sheet of cells holds. |
 | [What was verified](verification.md) | What the tests check, in which browsers, and what isn't verified. |
 | [Open items](open-items.md) | What is missing or could be better. |
 

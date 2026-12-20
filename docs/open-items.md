@@ -124,3 +124,9 @@ engine version that closed it, and a new item goes at the end.
     rule, but would send an agent on another branch to the wrong file. A reader can paste the raw
     file's URL, which the rule allows ([a guide for
     agents](agent-guide.md#what-the-design-relies-on)).
+42. **Open:** A sheet holds only a table of cells. Data shaped as records, lists and dictionaries,
+    as JSON is, reaches a file only as a builder's data block, which only the builder reads and the
+    editor doesn't edit. [Object sheets](object-sheets.md) proposes a design in two phases. In the
+    first, the JSON is a sheet of its own, edited as text in the browser and read by formulas and
+    figures by its path. In the second, JSON that has a schema, which a sheet of cells holds, is
+    laid out in rows and edited through that layout.
