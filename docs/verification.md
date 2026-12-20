@@ -157,9 +157,8 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 480 of the checks it ran for 0.20. One of them, a builder's syntax error
-named by its line, needs acorn, and was run on its own once acorn was installed. The WebKit checks
-were skipped, as Playwright wasn't installed. The checks:
+**`test.mjs`** passes all 484 of the checks it ran, with acorn installed. The WebKit checks were
+skipped, as Playwright wasn't installed. The checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -476,12 +475,18 @@ were skipped, as Playwright wasn't installed. The checks:
   and Save as… refuse it, saying to run `upgrade`. In Firefox, Download a copy refuses it.
 - **`sheet.mjs embeds --alt`.** On a copy of the savings plan's page, with images of the monthly
   sales' chart and the wash cycle added, it finds the alt texts that aren't the ones it writes: the
-  stack of Plan, the image of
-  Summary, one of Plan's page 2 alone, two of the chart and two of the figure. `--write --alt`
-  writes the title, the page, what the image is a picture of and where an agent finds the guide; a
-  figure's starts with its description. A second run changes nothing, and then `embeds` passes with
-  and without `--alt`. A changed value leaves every alt text as it was. `embeds` passes every
-  markdown document in the repository.
+  stack of Plan, the image of Summary, one of Plan's page 2 alone, two of the chart and two of the
+  figure. `--write --alt` writes the title, the page, what the image is a picture of and where an
+  agent finds the guide; a figure's starts with its description. A second run changes nothing, and
+  then `embeds` passes with and without `--alt`. A changed value leaves every alt text as it was.
+  `embeds` passes every markdown document in the repository.
+- **The documents in `examples/markdown-embed/`.** `embeds` passes each, and `embeds --alt` the
+  catering quote's, the sales review's and the packing list's, whose alt texts it wrote. The
+  catering quote's file holds the formula of its serving staff, B7, on line 27 and that of its
+  service charge, D10, on line 37, inside its inputs block; with its guests set to 100 it gives 5
+  staff, and with 60 a total of 3,813.75, the answers that
+  [trying it on an agent](agent-guide.md#trying-it-on-an-agent) gives. Neither its document nor its
+  title and description gives either rule.
 - **Column heads, on the command line.** The weekday trains' alt texts, written by
   `embeds --write --alt`, still pass `embeds --alt`. The map gives page 1 no row of column heads;
   page 2 row 3, the timetable's heads; and page 3, which starts the fares with heads of their own,
@@ -608,7 +613,8 @@ were skipped, as Playwright wasn't installed. The checks:
 11. A real trackpad's sideways swipe, or Shift and a mouse wheel, over the editor's tabs. The tests
     send a sideways wheel event, in Chrome only.
 12. How a given agent uses the guide for agents and the map. The tests check what the file holds,
-    not what an agent does with it.
+    not what an agent does with it. [Trying it on an agent](agent-guide.md#trying-it-on-an-agent)
+    says how to try one by hand, with the catering quote; that hasn't been done yet.
 13. How much of a file each agent's tools read. One tool's web fetch was tried
     ([a guide for agents](agent-guide.md#what-the-design-relies-on)); the 16 KB in the alt text
     comes from it and from the examples.

@@ -60,7 +60,7 @@ taller, so the rows above a break may not end on it.
   editor, `sheet.mjs` and any program or agent that writes a `.sheet.svg` through the engine all
   get the same pages. No writer computes the breaks itself.
 
-The [savings plan example](../examples/savings-plan.md) shows a break that a row fills: in month 25
+The [savings plan example](../examples/markdown-embed/savings-plan.md) shows a break that a row fills: in month 25
 a note on two lines makes a row taller, so the last row on page 2 grows to fill the page.
 
 ## Views

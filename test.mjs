@@ -26,7 +26,7 @@ const TRIP = path.join(HERE, 'examples/trip-budget.sheet.svg');
 const SALES = path.join(HERE, 'examples/monthly-sales.sheet.svg'), STOP = path.join(HERE, 'examples/stopping-distance.sheet.svg');
 // The example of pages per sheet: Plan, which spans three 801 x 440 pages, then Summary; and the
 // markdown page that embeds Plan as a stack of its pages.
-const PLAN = path.join(HERE, 'examples/savings-plan.sheet.svg'), PLAN_MD = path.join(HERE, 'examples/savings-plan.md');
+const PLAN = path.join(HERE, 'examples/savings-plan.sheet.svg'), PLAN_MD = path.join(HERE, 'examples/markdown-embed/savings-plan.md');
 // The example of rows kept with the next: Expenses, on three 801 x 440 pages, whose label rows are marked.
 const GROUPS = path.join(HERE, 'examples/grouped-expenses.sheet.svg');
 // The example of a builder: Summary, Baking, Tins and Spices are built, and Notes is made by hand.
@@ -696,6 +696,27 @@ function mapProblems(text) {
   ok('new writes the guide and the map, and its one sheet is Sheet1, with its view, its blocks named and its ids starting with its name',
      same(made.slice(2, 4), GUIDE_LINES.slice(0, 2)) && made[4] === '{"end":6,"Sheet1":{"pages":[[1,2]]}}' && made.includes('<view id="Sheet1" viewBox="31 21 161 45"/>') &&
      made.includes('<svg class="ss-sheet" data-name="Sheet1" data-rows="2" width="192" height="66">') && made.includes('<svg class="ss-col" id="Sheet1.col-B" x="112" width="80">'), made.slice(1, 12).join('\n'));
+}
+
+console.log('# markdown documents that embed sheets');
+{
+  // The documents in examples/markdown-embed. All but the savings plan's use the alt texts that
+  // --alt writes; the savings plan's are written by hand for people.
+  const dir = path.join(HERE, 'examples/markdown-embed'), docs = fs.readdirSync(dir).filter(n => n.endsWith('.md')).sort();
+  const forAgents = ['catering-quote.md', 'packing-list.md', 'sales-review.md'];
+  const all = cli('embeds', ...docs.map(n => path.join(dir, n))), alt = cli('embeds', '--alt', ...forAgents.map(n => path.join(dir, n)));
+  ok(`every document in examples/markdown-embed passes embeds (${docs.length}), and the three whose alt texts --alt writes pass embeds --alt`,
+     all.status === 0 && alt.status === 0 && forAgents.every(n => docs.includes(n)) && docs.includes('savings-plan.md'), all.out + alt.out);
+  // The catering quote is for trying an agent: two rules that only its formulas show, on the lines
+  // the agent guide gives, and the answers that guide gives for 100 and 60 guests.
+  const QUOTE = path.join(HERE, 'examples/catering-quote.sheet.svg'), q = read(QUOTE).split('\n'), md = read(path.join(dir, 'catering-quote.md'));
+  const guests = n => { const g = copy(`quote-${n}.svg`, tmp, QUOTE); edit(g, /(<text id="Quote\.B4"[^>]*>)48</, `$1${n}<`); cli('recalc', g); return cli('show', g).out; };
+  const cell = (shown, row, col) => shown.split('\n').find(l => l.startsWith(row + ' ')).trim().split(/\s{2,}/)[col];
+  const at100 = guests(100), at60 = guests(60), told = [md, ...q.filter(l => /^<(title|desc)>/.test(l))].join('\n');
+  ok('the catering quote holds the staff rule on line 27 and the service charge on line 37, in its inputs block; 100 guests take 5 staff and 60 guests come to 3,813.75',
+     q[26] === 'B7 =MAX(2, ROUNDUP(B4 / 20, 0))' && q[36] === 'D10 =(D5 + D6) * 0.125 + 40' && JSON.parse(q[4]).Quote['ss-inputs'][0] < 27 &&
+     JSON.parse(q[4]).Quote['ss-inputs'][1] > 37 && cell(at100, 7, 2) === '5' && cell(at60, 11, 2) === '3,813.75', at100 + at60);
+  ok('neither its document, nor its title and description, gives either rule', !/12\.5|0\.125|\b20\b|ROUNDUP|fewer than/.test(told), told);
 }
 
 // ---- the static view, in Chrome ---------------------------------------------------------------------
@@ -1567,7 +1588,7 @@ console.log('# pages per sheet');
   fs.mkdirSync(altDir);
   for (const f of [PLAN, SALES, WASH]) fs.copyFileSync(f, path.join(altDir, path.basename(f)));
   const altMd = path.join(altDir, 'plan.md');
-  fs.writeFileSync(altMd, read(PLAN_MD) + '\nPage 2 alone: ![Plan](savings-plan.sheet.svg#Plan.2)\n\nA chart: <img src="monthly-sales.sheet.svg#Channels" alt="Sales by channel">\n\n' +
+  fs.writeFileSync(altMd, read(PLAN_MD).replaceAll('../savings-plan.sheet.svg', 'savings-plan.sheet.svg') + '\nPage 2 alone: ![Plan](savings-plan.sheet.svg#Plan.2)\n\nA chart: <img src="monthly-sales.sheet.svg#Channels" alt="Sales by channel">\n\n' +
     'The same chart: ![Channels](monthly-sales.sheet.svg#Channels)\n\nA figure: <img src="wash-cycle.sheet.svg" alt="The cycle">\n\nThe same figure: ![The cycle](wash-cycle.sheet.svg#Cycle)\n');
   let a = cli('embeds', '--alt', altMd);
   const stale = [a.status, a.out];
@@ -1646,7 +1667,8 @@ console.log('# column heads');
      same(pagesOf(t), [[1, 8], [9, 16, 3], [17, 22]]) && alts.length === 3 &&
      alts[1] === 'Weekday trains to the city, page 2 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.',
      JSON.stringify(pagesOf(t)) + '\n' + alts.join('\n'));
-  const mds = ['README.md', ...fs.readdirSync(path.join(HERE, 'docs')).filter(n => n.endsWith('.md')).map(n => 'docs/' + n), ...fs.readdirSync(path.join(HERE, 'examples')).filter(n => n.endsWith('.md')).map(n => 'examples/' + n)];
+  const mds = ['README.md', ...fs.readdirSync(path.join(HERE, 'docs')).filter(n => n.endsWith('.md')).map(n => 'docs/' + n),
+               ...fs.readdirSync(path.join(HERE, 'examples/markdown-embed')).filter(n => n.endsWith('.md')).map(n => 'examples/markdown-embed/' + n)];
   let r = cli('embeds', ...mds.map(n => path.join(HERE, n)));
   ok(`embeds passes every markdown document in the repository (${mds.length})`, r.status === 0, r.out);
   // Copies of the example, changed one way each, and recalculated.

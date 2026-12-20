@@ -41,11 +41,12 @@ that recalculates and checks it without a browser window. Three parts make that 
 ## Commands
 
 ```bash
-node test.mjs                              # every test; several minutes
-node sheet.mjs check examples/*.sheet.svg  # every example is current and allowed
-node sheet.mjs embeds README.md docs/*.md  # every stack of pages in the docs is whole
-npm run check:dco                          # every commit on the branch is signed off
-node build.mjs examples/*.sheet.svg        # build and pin the engine, then upgrade the examples
+node test.mjs                                       # every test; several minutes
+node sheet.mjs check examples/*.sheet.svg           # every example is current and allowed
+node sheet.mjs embeds README.md docs/*.md           # every stack of pages in the docs is whole
+node sheet.mjs embeds examples/markdown-embed/*.md  # and in the example documents
+npm run check:dco                                   # every commit on the branch is signed off
+node build.mjs examples/*.sheet.svg                 # build and pin the engine, then upgrade the examples
 ```
 
 `test.mjs` prints `ok` or `FAIL` for each check and ends with a count. It prints `skip` for a

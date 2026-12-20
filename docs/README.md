@@ -34,7 +34,7 @@ detail:
 | `chrome.mjs` | A small driver for headless Chrome over the DevTools protocol, with no dependencies. The command line and the tests use it. |
 | `firefox.mjs` | A small driver for headless Firefox over WebDriver BiDi, with no dependencies. The tests use it. |
 | `test.mjs` | The tests ([verification](verification.md)). They use Chrome, and Firefox, librsvg and Playwright's WebKit where they are installed. |
-| `examples/` | The example sheets ([Examples](../README.md#examples)). |
+| `examples/` | The example sheets ([Examples](../README.md#examples)), and in `examples/markdown-embed/`, markdown documents that embed them. |
 | `docs/` | These documents. |
 | `tools/render-librsvg.py` | Renders a sheet to PNG and PDF with librsvg, to check the static view outside a browser. |
 | `AGENTS.md` | How to build, test and send a change, for AI coding agents and the people who run them. |
