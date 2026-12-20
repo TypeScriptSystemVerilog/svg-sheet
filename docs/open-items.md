@@ -134,7 +134,15 @@ engine version that closed it, and a new item goes at the end.
     it gives an element a layer of its own, as it does for a box that scrolls or a positioned box
     (WebKit bug 23113, open since 2009). So none of the editor's boxes scrolls itself. The tabs move
     with buttons and the wheel. The object sheet's box and the expanded formula bar move with the
-    wheel and the caret, and show no scrollbar, or anything else to say they hold more. The menu's
-    lists are unpositioned for the same reason. WebKit's layer-based SVG engine draws these cases
-    right, but it is behind a setting. Once a Safari release turns it on, these workarounds can be
-    looked at again, though older Safari keeps the bug.
+    wheel and the caret, and show nothing to say they hold more (item 44). The menu's lists are
+    unpositioned for the same reason. WebKit's layer-based SVG engine draws these cases right, but
+    it is behind a setting. Once a Safari release turns it on, these workarounds can be looked at
+    again, though older Safari keeps the bug.
+44. **Open:** The object sheet's box and the expanded formula bar show nothing to say they hold
+    more than fits, only text cut off at an edge, and a cut that falls between two lines hides even
+    that. They could show a thin scrollbar drawn in SVG over the box, since WebKit draws SVG in the
+    right place even where it misplaces HTML (item 43): at the right edge, and at the bottom edge
+    for the object sheet's long lines. It would show only when there is more, its size and place
+    would say how much there is and where the box is in it, and it would drag. It might add 0.5 to
+    1 KB to the engine. A fade at the edge where more lies, or a count of lines in the status line,
+    would cost less, but say less.
