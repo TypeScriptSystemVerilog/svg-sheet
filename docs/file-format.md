@@ -11,8 +11,11 @@ A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.21"`, the imag
 3. **The inputs block** holds what was typed into each sheet's cells.
 4. **The drawing** is the styles, the grid and one `<text>` element per cell. It makes the picture.
 
-The title and description come after the guide, and the last line is the engine. To read a sheet,
-read the first three parts. Everything after them only draws.
+The title and description come after the guide. The engine is the line before the last, and the
+last line closes the root. To read a sheet, read the first three parts. Everything after them only
+draws.
+
+![A file's lines from top to bottom, in three parts. The data, which an agent reads from line 1 to the line the map calls end: the XML declaration and the root on lines 1 and 2, the guide on line 4 and the map on line 5, the title and description, each sheet's table of values and inputs, the charts' settings and object sheets' JSON, and the builder. Then the drawing, which the picture shows: the styles, the views, and for each sheet an svg element with a text element for each cell, a chart or a figure. Then the engine, the spreadsheet's program, on one long line pinned by its sha256, which runs only when the file is opened from disk; the last line closes the root. A picture of the figure Layout in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.](sheets/files.sheet.svg#Layout)
 
 **The file name** ends in `.sheet.svg`, as in `budget.sheet.svg`. The double extension tells people
 and tools that the picture is a sheet, which opens for editing, as draw.io's `.drawio.svg` does for

@@ -26,6 +26,8 @@ detail:
 
 ## Files
 
+![How a release of the engine reaches a file. build.mjs minifies engine.js, keeping its licence notice, and copies guide.txt, into releases/<v>.min.js and releases/<v>.guide.txt, and pins the sha256 of both in releases.json, where a pin never changes once it is in main. sheet.mjs runs the pinned release in headless Chrome for recalc, build and check. upgrade writes the engine and the guide into a .sheet.svg file, whose line 4 holds the guide and whose engine line names its version and sha256. check compares the file's engine line with the pins, and accepts only a pinned one. A picture of the figure Release in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.](sheets/files.sheet.svg#Release)
+
 | File | What it is |
 | --- | --- |
 | `engine.js` | The engine's source: the parser, the sandboxed evaluator, the canonical writer and the editing layer with its menu. |
