@@ -30,7 +30,8 @@ that recalculates and checks it without a browser window. Three parts make that 
   for agents that every file carries on its line 4, to `releases/<version>.guide.txt`, and pins
   both sha256s in `releases.json`.
 
-[docs/README.md](docs/README.md#files) lists every file.
+[docs/README.md](docs/README.md#files) lists every file, and draws how a release of the engine
+reaches a sheet.
 
 ## Setup
 

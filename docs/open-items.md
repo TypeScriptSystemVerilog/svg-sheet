@@ -149,3 +149,9 @@ engine version that closed it, and a new item goes at the end.
     would say how much there is and where the box is in it, and it would drag. It might add 0.5 to
     1 KB to the engine. A fade at the edge where more lies, or a count of lines in the status line,
     would cost less, but say less.
+45. **Open:** The guide on line 4 says that the engine is "on the last line", and
+    [a guide for agents](agent-guide.md#every-file-carries-the-engine) and [figures](figures.md)
+    say that this holds for every file. The engine is on the line before the last; the last line is
+    the root's `</svg>`. An agent that drops a file's last line to leave out the engine still reads
+    it. The next version that changes `guide.txt` should say "on the line before the last", and
+    those two documents should follow.

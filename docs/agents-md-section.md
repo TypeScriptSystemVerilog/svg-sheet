@@ -52,8 +52,8 @@ needs Node 22 or later, and Chrome or Chromium. svg-sheet's documents are in
 `tools/svg-sheet/docs/`.
 
 **Reading a file.** The file is text. Line 4 is a one-line guide to its data, and line 5 is a map of
-the lines each block takes. Read from line 1 to the line the map gives as `end`. Don't read the last
-line: it is the spreadsheet's engine, a script of about 150 KB. To print a sheet:
+the lines each block takes. Read from line 1 to the line the map gives as `end`. Don't read the line
+before the last: it is the spreadsheet's engine, a script of about 150 KB. To print a sheet:
 
 ```bash
 node tools/svg-sheet/sheet.mjs show FILE [--sheet NAME]   # its values, as a grid
@@ -82,9 +82,9 @@ node tools/svg-sheet/sheet.mjs check FILE    # exits 1 if the file is out of dat
 ```
 
 Don't edit anything else by hand: not the table of values (`ss-table`), the drawing, the map on
-line 5, the guide on line 4, or the engine on the last line. `recalc` and `build` write them. Don't
-put a file through an SVG optimizer or a formatter: they remove its data or join its lines. Keep
-its line endings as LF.
+line 5, the guide on line 4, or the engine on the line before the last. `recalc` and `build` write
+them. Don't put a file through an SVG optimizer or a formatter: they remove its data or join its
+lines. Keep its line endings as LF.
 
 **New files.** `node tools/svg-sheet/sheet.mjs new FILE --title "Title" --cols 6 --rows 10` makes a
 file with one empty sheet, Sheet1, and no blocks. Add an inputs block on the line after its

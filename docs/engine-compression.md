@@ -6,9 +6,10 @@ the 0.19 release with Node's zlib, and the loader below was written only to meas
 
 ## Goal
 
-Every file with sheets of cells or charts carries the engine on its last line, and from 0.20 every
-file does ([the engine line](file-format.md#the-engine-the-canonical-form-and-older-versions)). In
-0.19 that line holds 140,236 bytes of minified code. In the weekday trains example, which is
+Every file with sheets of cells or charts carries the engine on the line before its last, and from
+0.20 every file does
+([the engine line](file-format.md#the-engine-the-canonical-form-and-older-versions)). In 0.19 that
+line holds 140,236 bytes of minified code. In the weekday trains example, which is
 153,650 bytes in all, that is 91% of the file: its data and its picture take 13,276 bytes.
 
 This proposal carries the engine compressed. Compressing here means deflate, the method that zip
