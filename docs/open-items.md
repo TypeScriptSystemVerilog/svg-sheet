@@ -21,14 +21,15 @@ engine version that closed it, and a new item goes at the end.
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([editing](editing.md)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 142.1 KB to every file, 29.0 KB more than 0.16's: 25.1 KB in 0.17,
+10. **Open:** The engine adds 153.2 KB to every file, 40.1 KB more than 0.16's: 25.1 KB in 0.17,
     for figures and the status that follows the data, then 1.7 KB in 0.18, for paging the tabs,
-    0.3 KB in 0.19, and 1.9 KB in 0.20, for the map of the file's lines. Each example is 147 to
-    175 KB in all, and the savings plan, with 50 rows of formulas, 187 KB. A minifier that renames
+    0.3 KB in 0.19, 1.9 KB in 0.20, for the map of the file's lines, and 11.1 KB in 0.21, for
+    object sheets. Each example is 159 to 186 KB in all, and the savings plan, with 50 rows of
+    formulas, 199 KB. A minifier that renames
     identifiers and rewrites code, terser, makes the engine 18% smaller; compressing it would make
     it 53% smaller (item 37). A file with several sheets carries the engine once for all of them.
     From 0.20 a file of figures only carries it too, so that it opens with its tabs: the rail line,
-    5.6 KB under 0.19, is 149 KB.
+    5.6 KB under 0.19, is 161 KB.
 11. **Open:** A save from Firefox may, rarely, differ from `recalc` in Chrome. Number formatting is
     exact in both, but `Math` functions may differ in the last bit. `check` would flag such a file.
 12. **Open:** A formula that uses `Date.now()` or `Math.random()` makes `check` fail every time.
@@ -124,9 +125,8 @@ engine version that closed it, and a new item goes at the end.
     rule, but would send an agent on another branch to the wrong file. A reader can paste the raw
     file's URL, which the rule allows ([a guide for
     agents](agent-guide.md#what-the-design-relies-on)).
-42. **Open:** A sheet holds only a table of cells. Data shaped as records, lists and dictionaries,
-    as JSON is, reaches a file only as a builder's data block, which only the builder reads and the
-    editor doesn't edit. [Object sheets](object-sheets.md) proposes a design in two phases. In the
-    first, the JSON is a sheet of its own, edited as text in the browser and read by formulas and
-    figures by its path. In the second, JSON that has a schema, which a sheet of cells holds, is
-    laid out in rows and edited through that layout.
+42. **Open:** An object sheet holds JSON data, which formulas, figures and the builder read by its
+    path, but the editor shows it only as text. Phase 1 of [object sheets](object-sheets.md), built
+    in 0.21, made JSON a sheet of its own, edited as text in the browser, and the builder's data one
+    such sheet. Phase 2, a proposal, would lay out JSON that has a schema, which a sheet of cells
+    holds, in rows, and edit it through that layout.

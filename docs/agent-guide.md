@@ -112,18 +112,20 @@ The guide is this text, on line 4:
 > and after it come the drawing and, on the last line, the spreadsheet's program, a long script. The
 > next line is JSON. It gives end, then for each sheet the first and last lines of each of its
 > blocks' text, and its pages, each as [first row, last row, the row of column heads repeated on
-> it]. A block's text follows the line `<metadata class="CLASS" data-name="SHEET"><![CDATA[`, or
-> `<metadata class="CLASS"><![CDATA[` for ss-builder and ss-data; if the numbers are off, search
-> for that line. ss-table: values as shown, a markdown table whose first column is the row numbers
-> and whose head row is the column letters. ss-inputs: a line for each cell whose input isn't the
-> value shown: name, space, input; a formula is = then a JavaScript expression, where B4_B8 is a
-> range and Costs.B4 is cell B4 of the sheet Costs. ss-chart: a chart's settings, one a line.
-> figure: the lines, after end, of an SVG drawing that the builder wrote. ss-builder: JavaScript
-> that writes sheets from ss-data, which is JSON. This file#S.2 is a picture of page 2 of the sheet
-> S.
+> it]. A block's text follows its start line, `<metadata class="CLASS" data-name="SHEET"><![CDATA[`,
+> in which other attributes may follow the name, and which for ss-builder has no name; if the
+> numbers are off, search for that line. ss-table: values as shown, a markdown table whose first
+> column is the row numbers and whose head row is the column letters. ss-inputs: a line for each
+> cell whose input isn't the value shown: name, space, input; a formula is = then a JavaScript
+> expression, where B4_B8 is a range and Costs.B4 is cell B4 of the sheet Costs. ss-chart: a chart's
+> settings, one a line. ss-object: a JSON value, kept as typed; a formula reads it by its path, as
+> Cafe.orders[0].qty; with data-readonly="on", the editor doesn't change it. figure: the lines,
+> after end, of an SVG drawing that the builder wrote. ss-builder: JavaScript that writes sheets,
+> and reads as lib.data the object sheet that its data-reads names. This file#S.2 is a picture of
+> page 2 of the sheet S.
 
 - **It is the same in every file of a version,** and it names no version, so it changes only when
-  the format does. It is 1,144 bytes.
+  the format does. It is 1,359 bytes.
 - **It is written for agents,** so it is terse, and on one line. It says enough to read every block
   without another document.
 - **It only describes.** It gives no commands, and asks an agent to run nothing.
@@ -146,10 +148,11 @@ The map is line 5, one line of JSON:
     its own has none. This is the rule `--alt` followed until 0.20
     ([column heads](column-heads.md)).
   - **`ss-chart`:** for a chart sheet, the lines of its settings.
+  - **`ss-object`:** for an object sheet, the lines of its JSON. It has no `pages`
+    ([object sheets](object-sheets.md)).
   - **`figure`:** for a figure, the lines of its drawing, from its `<svg class="ss-fig">` to that
     element's end. A figure's drawing is in the drawing part of the file, after `end`.
-- **`ss-builder`** and **`ss-data`** are at the top level, since they belong to the file, not to a
-  sheet.
+- **`ss-builder`** is at the top level, since it belongs to the file, not to a sheet.
 
 The keys are the blocks' classes, as the file writes them, so an agent searches for what it read.
 This is the camping kit's map, with two sheets of cells, a builder and a figure:
@@ -169,7 +172,7 @@ This is the camping kit's map, with two sheets of cells, a builder and a figure:
 
 A sheet must not be put through an SVG optimizer, and this design doesn't change that. The default
 settings of SVGO 4.1, a common optimizer, remove every `<metadata>` element: the tables, the
-formulas, the chart settings, the builder and the data block, as well as the guide and the map.
+formulas, the chart settings, the objects' JSON and the builder, as well as the guide and the map.
 They also remove the XML declaration and write the whole file on one line. They rename ids only in
 a file with no script and no style, so a sheet's views would survive. What is left is a picture
 whose formulas and builder are gone, and `check` fails it, since it has no guide. This comes from
@@ -189,7 +192,8 @@ wasn't tried either.
 
 - **The title** comes first, as before: what the image's alt text has before ", page" or before its
   first colon, or else the sheet's name. ", page 2 of 3" is there only for a sheet of several pages.
-- **A chart** is "a picture of the chart Channels".
+- **A chart** is "a picture of the chart Channels", and **an object sheet** "a picture of the
+  object sheet Cafe".
 - **A figure** keeps its description, the `<desc>` that its drawing starts with, since nothing else
   describes it to a person. The sentence follows it:
 
@@ -304,9 +308,9 @@ The guide then has one rule for every block, and the map one shape for every fil
 
 ## Size
 
-- **Each file grows by its guide and map:** 1.2 to 1.5 KB in the examples.
-- **A file of figures gains the engine,** 142 KB.
-- **The engine gained 1.9 KB,** mostly the code that writes the map, and carries no guide.
+- **Each file grows by its guide and map:** 1.5 to 1.8 KB in the examples.
+- **A file of figures gains the engine,** 153 KB.
+- **The engine gained 1.9 KB in 0.20,** mostly the code that writes the map, and carries no guide.
   [The proposal to compress the engine line](engine-compression.md) would shrink every file's
   engine, the files of figures' included, and leaves the guide true, since the last line is still
   a long script.
@@ -459,7 +463,7 @@ it to the route that works, after the fetch tool had failed, as the sentence exp
 - The guide is fixed text, the same for every file of a version and naming no version. It is kept
   in `releases/` and pinned, copied from the file by the engine, and checked by `check`.
 - The map is JSON: `end`, each sheet's blocks and pages under its name, keyed by the blocks'
-  classes, each figure's drawing, and the builder and data blocks at the top level. A page's rows
+  classes, each figure's drawing, and the builder at the top level. A page's rows
   include its empty rows.
 - The engine writes the map on every save and ignores it when reading. It refuses a file with no
   guide: the command line says to run `upgrade`, and the editor refuses Save.

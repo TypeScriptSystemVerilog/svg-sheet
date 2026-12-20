@@ -20,10 +20,12 @@ const USAGE = `Usage: node sheet.mjs <command> <name.sheet.svg> ...
                                unless told otherwise
   new <name.sheet.svg> --builder <script.js> [--data <data.json>] [--title T]
                                make a file from a builder, which it reads once and keeps in the file,
-                               with the JSON its builder reads as lib.data
+                               with the JSON its builder reads as lib.data, in a read-only
+                               object sheet named Data
   build <name.sheet.svg>... [--data <data.json>]
                                run each file's builder and rebuild the sheets and figures it makes;
-                               with --data, keep that JSON in the file first
+                               with --data, put that JSON first into the object sheet that the
+                               builder reads, or into a new read-only one, Data
   upgrade <name.sheet.svg>...  replace the engine and the guide for agents with the latest
                                release's, then recalc; in a file with a builder, rebuild the sheets
                                that were in sync
@@ -97,14 +99,14 @@ function guideProblems(text, version) {
   return { problems: [] };
 }
 
-// The guide, the tables, the inputs blocks, the chart blocks and the builder are CDATA, so a value, a
-// formula or the builder's code may hold text such as
+// The guide, the tables, the inputs blocks, the chart blocks, the object blocks and the builder are
+// CDATA, so a value, a formula, an object's JSON or the builder's code may hold text such as
 // "<script" or ' style="'. The scans below leave them out, but only when they are well formed: their
 // own first and last lines, and no "]]>" in them except where the writer splits one. Anything else
 // stays in, and the comparison with the canonical form catches what the scans miss. A document with
 // several sheets has a table and an inputs block for each, marked with the sheet's data-name.
 function withoutBlocks(text) {
-  const block = /\n<metadata class="ss-(guide|table|inputs|chart|builder|data)"(?: data-name="[A-Za-z][A-Za-z0-9_-]*")?><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>(?=\n)/g;
+  const block = /\n<metadata class="ss-(guide|table|inputs|chart|object|builder|data)"(?: data-(?:name|reads)="[A-Za-z][A-Za-z0-9_-]*")?(?: data-format="json")?(?: data-readonly="on")?><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>(?=\n)/g;
   return text.replace(block, (m, kind, body) => body.split(']]]]><![CDATA[>').join('').includes(']]>') ? m : '');
 }
 
@@ -175,13 +177,15 @@ async function withEngine(fn) {
 }
 
 const errorsLine = errors => errors.length ? `; errors in ${errors.map(([id, e]) => `${id} ${e}`).join(', ')}` : '';
+// An object sheet whose JSON isn't valid, from 0.21: each formula that reads it gives #ERR.
+const brokenLine = broken => (broken ?? []).map(b => `\n  error: ${b}`).join('');
 
 // ---- builders ---------------------------------------------------------------------------------------
 // A file's builder runs only in the engine's sandbox. Here it is only parsed, with acorn when it is
 // installed, so that a syntax error names its line of the file before anything runs. An error that
 // the engine reports as "the builder, line N" is given the file's name.
 function builderSyntax(text) {
-  const lines = text.split('\n'), start = lines.findIndex(l => l.startsWith('<metadata class="ss-builder">'));
+  const lines = text.split('\n'), start = lines.findIndex(l => /^<metadata class="ss-builder"[ >]/.test(l));
   if (start < 0 || !acorn) return null;
   const end = lines.indexOf(']]></metadata>', start), code = lines.slice(start + 1, end < 0 ? undefined : end).join('\n').split(']]]]><![CDATA[>').join(']]>');
   try { acorn.parse(code, { ecmaVersion: 'latest', allowReturnOutsideFunction: true }); return null; } catch (x) {
@@ -222,7 +226,7 @@ export async function recalc(files) {
       if (syntax) throw new Error(`${f}:${syntax.line}: ${syntax.message}`);
       const r = await e.recalc(text, eng.version, eng.line).catch(x => { throw named(f, x); });
       if (r.text !== text) fs.writeFileSync(f, r.text);
-      console.log(`${f}: ${r.text === text ? 'unchanged' : 'rewritten'}${errorsLine(r.errors)}${warningsLine([...(r.drift ?? []), ...(r.uses ?? []), ...(r.warnings ?? [])])}`);
+      console.log(`${f}: ${r.text === text ? 'unchanged' : 'rewritten'}${errorsLine(r.errors)}${brokenLine(r.broken)}${warningsLine([...(r.drift ?? []), ...(r.uses ?? []), ...(r.warnings ?? [])])}`);
     }
   });
 }
@@ -243,7 +247,7 @@ export async function check(files) {
           errors = r.errors;
           warnings = r.warnings;
           for (const d of r.drift ?? []) problems.push(`${d}; change the builder to make what the sheet holds, or run build`);
-          problems.push(...(r.uses ?? []));
+          problems.push(...(r.uses ?? []), ...(r.broken ?? []));
           for (const name of r.stale ?? []) problems.push(`figure ${name} isn't what its builder draws; run build`);
           if (!eng.none && !/\n<script data-engine=/.test(r.text)) problems.push('it carries the engine, which a file of figures only doesn\'t; run recalc');
           const diff = changedLines(text, r.text);
@@ -278,13 +282,13 @@ export async function upgrade(files) {
   }
   // A file with a builder is rebuilt, but only its sheets that were in sync, so that a change in what
   // the new engine's lib makes doesn't leave them out of sync; a sheet that had diverged stays as it is.
-  const built = files.filter(f => /\n<metadata class="ss-builder">/.test(fs.readFileSync(f, 'utf8')));
+  const built = files.filter(f => /\n<metadata class="ss-builder"[ >]/.test(fs.readFileSync(f, 'utf8')));
   const rest = files.filter(f => !built.includes(f));
   if (rest.length) await recalc(rest);
   if (built.length) await build(built, { inSync: true });
 }
 
-// A JSON file's text, as a data block keeps it: its line ends as \n, without the last.
+// A JSON file's text, as an object sheet keeps it: its line ends as \n, without the last.
 function readJson(file) {
   const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   try { JSON.parse(text); } catch (x) { throw new Error(`${file} is not JSON: ${x.message}`); }
@@ -303,7 +307,7 @@ export async function build(files, opts = {}) {
       if (!r) throw new Error(`${f}: its engine, ${eng.version}, has no builders; run upgrade`);
       if (r.text !== text) fs.writeFileSync(f, r.text);
       const what = [...r.changed, ...r.removed.map(n => 'removed ' + n)];
-      console.log(`${f}: ${what.length ? what.join(', ') : r.text === text ? 'unchanged' : 'rewritten'}${errorsLine(r.errors)}${warningsLine([...r.drift, ...(r.uses ?? []), ...r.warnings])}`);
+      console.log(`${f}: ${what.length ? what.join(', ') : r.text === text ? 'unchanged' : 'rewritten'}${errorsLine(r.errors)}${brokenLine(r.broken)}${warningsLine([...r.drift, ...(r.uses ?? []), ...r.warnings])}`);
     }
   });
 }
@@ -314,11 +318,13 @@ const XML = '<?xml version="1.0" encoding="UTF-8"?>';
 export async function create(file, { title = '', cols = 10, rows = 20, builder = null, data = null } = {}) {
   if (fs.existsSync(file)) throw new Error(`${file} exists`);
   if (builder) {
-    // A file of only a builder, and its data: build then makes its sheets.
+    // A file of only a builder, and its data, as a read-only object sheet named Data that the builder
+    // reads: build then makes its sheets, before Data.
     const r = release(latest()), esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'), code = fs.readFileSync(builder, 'utf8').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
     const cdata = s => s.split(']]>').join(']]]]><![CDATA[>'), json = data ? readJson(data) : null;
     fs.writeFileSync(file, [XML, '<svg xmlns="http://www.w3.org/2000/svg">', ...r.guideLines, title ? `<title>${esc(title)}</title>` : '',
-      '<metadata class="ss-builder"><![CDATA[', cdata(code), ']]></metadata>', ...(json === null ? [] : ['<metadata class="ss-data"><![CDATA[', cdata(json), ']]></metadata>']),
+      `<metadata class="ss-builder"${json === null ? '' : ' data-reads="Data"'}><![CDATA[`, cdata(code), ']]></metadata>',
+      ...(json === null ? [] : ['<metadata class="ss-object" data-name="Data" data-format="json" data-readonly="on"><![CDATA[', cdata(json), ']]></metadata>']),
       r.line, '</svg>', ''].filter(l => l !== '').join('\n'));
     return build([file]);
   }
@@ -334,6 +340,7 @@ async function show(file, inputs, sheet) {
   if (eng.problems.length) throw new Error(`${file}: ${eng.problems.join('; ')}`);
   const grid = await withEngine(e => e.table(text, eng.version, inputs, sheet));
   if (grid.figure) { console.log(`${grid.figure.name}: a figure, ${grid.figure.w} x ${grid.figure.h} px\n${grid.figure.alt}`); return; }
+  if (grid.object) { console.log(grid.object.text); return; }
   const cols = grid[0]?.length ?? 0, head = ['', ...Array.from({ length: cols }, (_, c) => c < 26 ? String.fromCharCode(65 + c) : String.fromCharCode(64 + Math.floor(c / 26), 65 + c % 26))];
   // A cell with line breaks takes as many lines as it has, as its row does in the sheet.
   const rows = [head, ...grid.map((r, i) => [String(i + 1), ...r])].map(r => r.map(s => s.split('\n')));
@@ -375,13 +382,13 @@ function figureAlt(file, name) {
   return m ? unAttr(m[1].replace(/&#(\d+);/g, (x, n) => String.fromCharCode(+n))) : at < 0 ? null : '';
 }
 
-// The sheets of a file, in order, as [name, pages, kind], where kind is sheet, chart or figure; a file
-// of one sheet drawn at its root, as before 0.20, is [[null, 1, 'sheet']].
+// The sheets of a file, in order, as [name, pages, kind], where kind is sheet, chart, figure or object
+// sheet; a file of one sheet drawn at its root, as before 0.20, is [[null, 1, 'sheet']].
 function sheetsIn(file) {
   const text = fs.readFileSync(file, 'utf8'), head = text.split('\n').filter(l => !l.startsWith('<script')).join('\n');
   if (!/<svg [^>]*data-sheet="svg-sheet\//.test(head)) return null;
   const sheets = [...withoutBlocks(head).matchAll(/^<svg class="ss-sheet" data-name="([A-Za-z][A-Za-z0-9_-]*)"([^>]*)>$/gm)]
-    .map(m => [m[1], Math.max(1, +(/ data-pages="(\d+)"/.exec(m[2])?.[1] ?? 1)), / data-figure="/.test(m[2]) ? 'figure' : / data-chart="/.test(m[2]) ? 'chart' : 'sheet']);
+    .map(m => [m[1], Math.max(1, +(/ data-pages="(\d+)"/.exec(m[2])?.[1] ?? 1)), / data-figure="/.test(m[2]) ? 'figure' : / data-chart="/.test(m[2]) ? 'chart' : / data-object="/.test(m[2]) ? 'object sheet' : 'sheet']);
   return sheets.length ? sheets : [[null, 1, 'sheet']];
 }
 // The end of every alt text --alt writes. A web server serves the file as an image, and some agents'
@@ -420,7 +427,7 @@ export function embeds(docs, write, alt) {
     // --alt before the first colon.
     const titleOf = a => {
       a = (a ?? '').trim();
-      const m = /^([\s\S]*?)(?:,? page \d+ of \d+|: a picture of the (?:sheet|chart) )/.exec(a);
+      const m = /^([\s\S]*?)(?:,? page \d+ of \d+|: a picture of the (?:sheet|chart|object sheet) )/.exec(a);
       return (m ? m[1] : alt && a.includes(': ') ? a.slice(0, a.indexOf(': ')) : a).trim();
     };
     // The lines of a stack of every page of t's sheet, as --write writes it.

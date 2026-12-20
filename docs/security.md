@@ -26,7 +26,12 @@ and runs no engine: it reads a markdown document and the sheets it names as text
 **A file's builder** ([builders](builders.md)) is code too. It runs only in the same sandbox as
 formulas, in a browser when the file is opened and in headless Chrome on the command line, with the
 same 3 s limit, and it can do nothing that a formula can't. `sheet.mjs` never runs it in Node: it
-only parses it, with acorn when that is installed, to point at a syntax error's line.
+only parses it, with acorn when that is installed, to point at a syntax error's line. Its
+validator, which checks an edit to its data, runs there too, under the same limit.
+
+**An object sheet's JSON** ([object sheets](object-sheets.md)) is data, not code. The engine reads it
+with `JSON.parse`, which runs nothing, and a formula, a figure's `draw` or the builder gets it
+frozen, in the sandbox. The editor shows it in a text box, as text.
 
 **A figure's drawing** ([figures](figures.md)) is markup that the builder writes, or that a `draw`
 function writes from a sheet's values, so it is checked before it reaches the file or the page. The

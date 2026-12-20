@@ -6,7 +6,7 @@ detail:
 | Document | What it covers |
 | --- | --- |
 | [The file format](file-format.md) | What a sheet's file holds, line by line, and how a diff of it reads. |
-| [Formulas](formulas.md) | References, ranges, references to other sheets, functions, errors, and how references move. |
+| [Formulas](formulas.md) | References, ranges, references to other sheets, paths into an object sheet's data, functions, errors, and how references move. |
 | [Editing in a browser](editing.md) | Every menu item and key of the editor. |
 | [How formulas run](security.md) | The sandbox, the command line's browser, and what opening a sheet can do. |
 | [Documents with several sheets](multi-sheet-documents.md) | The design of multi-sheet documents, and why every page has one size. |
@@ -16,10 +16,10 @@ detail:
 | [Column heads](column-heads.md) | Marking a table's row of column heads, which a later page's alt text reads out again. |
 | [Builders](builders.md) | A script inside the file that makes some of its sheets, and how the engine keeps track of whether they still match it. |
 | [Builder tables](builder-tables.md) | Text widths, columns that fit their values, the grid under spilled text, and `lib.table`, which makes a table row by row. |
-| [Figures](figures.md) | Figures that the builder draws, each a sheet: what a drawing may hold, figures drawn from sheets, files of figures only, the data block, animated figures, and the status that follows a sheet's data to every page that uses it. |
+| [Figures](figures.md) | Figures that the builder draws, each a sheet: what a drawing may hold, figures drawn from sheets, files of figures only, data from outside the file, animated figures, and the status that follows a sheet's data to every page that uses it. |
 | [A guide for agents](agent-guide.md) | The guide and the map on the first lines of every file, which tell an agent where the data is, and the alt text that points to them. |
 | [Compressing the engine line](engine-compression.md) | A proposal, not built yet: carrying the engine compressed, at about half its size, with a loader that decompresses it in the browser. |
-| [Object sheets](object-sheets.md) | A proposal in two phases, not built yet: JSON data as a sheet of its own, edited as text and read by formulas and figures by its path; then laid out in rows from a schema that a sheet of cells holds. |
+| [Object sheets](object-sheets.md) | JSON data as a sheet of its own, edited as text and read by formulas, figures and the builder by its path, built in 0.21; and a proposal, not built yet, to lay it out in rows from a schema that a sheet of cells holds. |
 | [What was verified](verification.md) | What the tests check, in which browsers, and what isn't verified. |
 | [Open items](open-items.md) | What is missing or could be better. |
 

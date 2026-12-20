@@ -109,21 +109,23 @@ const packing = { name: 'Packing', figure: {
 
 - **`data`** is a range on a sheet of the file, or a list of them, written as in a formula, such as
   `Summary.A3_C6`. It may name any sheet of cells, built or made by hand, but not a chart or a
-  figure.
+  figure. It may also name an object sheet, by its name alone, as `'Cafe'` or
+  `['Cafe', 'Summary.A3_C6']` ([object sheets](object-sheets.md#figures)).
 - **`draw(data)`** returns the drawing, as `svg` would give it. Its `data` holds an entry for
   each range, in order. Each entry holds the range's `values`, row by row, and the same cells as
   the sheet shows them, with their number formats, in `shown`. An empty cell's value is `null`, and
-  an error's is `{ error: '#REF' }` with its code. A figure gives either `svg`, or `data` and
-  `draw`.
+  an error's is `{ error: '#REF' }` with its code. An object sheet's entry is its object itself,
+  frozen. A figure gives either `svg`, or `data` and `draw`.
 - **The engine draws it after the formulas.** Each time it writes the file, it runs the builder
   again in the sandbox and calls `draw` with the ranges' values. In the editor, it does so each time
-  a value in the ranges changes, as it redraws a chart. `draw` runs in the same sandbox, under the
+  a value in the ranges, or an object it names, changes, as it redraws a chart. `draw` runs in the same sandbox, under the
   same 3 s limit, and must give the same drawing twice, as the builder must.
 - **The ranges are all that a figure reads from the sheets,** so they are exactly what it depends
   on ([out of sync through data](#out-of-sync-through-data)).
 - **A range that names no sheet of cells** draws the reason in place of the drawing, as
   `#REF: no sheet is named Nope`, as a chart does, and `recalc` and `check` name the figure in
-  their list of errors.
+  their list of errors. So does a name alone that names no object sheet, as
+  `#REF: Summary is not an object sheet`, and an object sheet whose JSON isn't valid.
 - **When a figure shows what a sheet shows,** draw it from that sheet's cells, not from the data
   the builder made the sheet from. Then an edit to the sheet reaches the figure, and the figure's
   status says so. A figure drawn with `svg` doesn't change when a sheet is edited.
@@ -335,19 +337,20 @@ Many figures, and many tables, are drawn from the output of a model or a simulat
 large, too slow or too tied to other files to live in a builder. A builder reads nothing but its
 own file, so that output has to be in the file.
 
-- **A file may hold one data block,** `<metadata class="ss-data">`, holding JSON as text in CDATA,
-  after the builder block.
-- **`lib.data`** is the block's value, parsed, or `null` in a file without one. It is frozen, so
+- **The data is an object sheet,** read-only, which the builder block names in `data-reads`
+  ([the builder's data](builders.md#the-builders-data)).
+- **`lib.data`** is its JSON, parsed, or `null` when the builder block names none. It is frozen, so
   the builder can't change it.
-- **`build <file> --data <data.json>`** reads the JSON once, keeps it in the file and builds.
+- **`build <file> --data <data.json>`** reads the JSON once, keeps it in that sheet and builds.
   `new <file> --builder <script.js> --data <data.json>` does the same for a new file. The JSON is
   kept as it was written, once the engine has checked that it parses, so a program that writes its
   output the same way each time changes only the lines whose values changed.
 - **The model, and running it, stay outside.** The file records the model's output, not how to make
   it. The file's description is the place to say which program wrote the data.
-- **What a builder reads** becomes its own block and the data block. The rest holds: no network, no
+- **What a builder reads** becomes its own block and its data sheet. The rest holds: no network, no
   clock, no random numbers, and the same result twice.
-- **The editor keeps the data block** as it read it, and doesn't edit it.
+- **The editor shows the data sheet,** and doesn't edit it while it is read-only. A builder whose
+  data a person edits gives a validator ([the builder's data](builders.md#the-builders-data)).
 - **A table and a figure of the same data** are best made as a sheet, from `lib.data` with
   `lib.table`, and a figure drawn from that sheet
   ([figures drawn from sheets](#figures-drawn-from-sheets)), so that the two show the same numbers
@@ -436,7 +439,7 @@ that use their changed cells ([out of sync through data](#out-of-sync-through-da
 
 - **`examples/wash-cycle.sheet.svg`** is one animated figure with step controls.
 - **`examples/rail-line.sheet.svg`** is a figure of a rail line's stations and running times,
-  drawn from a data block as a model's output would be.
+  drawn from the read-only object sheet Data as a model's output would be.
 - **`examples/camping-kit.sheet.svg`** gains a figure, Packing, drawn from the values of its
   Summary sheet, whose formulas read its Kit sheet: a figure in a file with sheets of cells, and so
   with the engine. It is also the example of a status that follows the data, two steps from Kit.
@@ -465,7 +468,8 @@ that use their changed cells ([out of sync through data](#out-of-sync-through-da
 - `embeds` and `embeds --alt` check a document that embeds the examples' figures, and
   `--write --alt` writes each figure's alt text, then the sentence for agents.
 - `build --data` keeps the JSON as written and the builder reads it as `lib.data`. JSON that
-  doesn't parse is refused, and a builder can't change `lib.data`.
+  doesn't parse is refused, and a builder can't change `lib.data`. Since 0.21 the JSON is in a
+  read-only object sheet ([object sheets](object-sheets.md)).
 - The wash cycle's loop plays through an `<img>` in Chrome, Firefox and WebKit. Opened as a page
   under GitHub's policy for Raw files, `default-src 'none'; style-src 'unsafe-inline'; sandbox`,
   pause holds the step, play resumes the loop, and a step's name holds that step, in Chrome and
@@ -563,8 +567,9 @@ Summary.B7, and a hand-made chart of Summary:
   ([a guide for agents](agent-guide.md#every-file-carries-the-engine)). From 0.17 to 0.19 a file of
   figures only had none, which saved the engine's size in each such file but left it without tabs;
   the command line ran the release its root named.
-- A file may hold one block of JSON data, which the builder reads as `lib.data`, and
-  `build --data` writes it.
+- A file may hold JSON data, which the builder reads as `lib.data`, and `build --data` writes it.
+  From 0.21 it is a read-only object sheet, which the builder block names, in place of the data
+  block that 0.17 to 0.20 kept after the builder.
 - `lib` gains `el`, `text`, `esc`, `num` and `stepLoop`. A figure with step controls is its file's
   only sheet.
 

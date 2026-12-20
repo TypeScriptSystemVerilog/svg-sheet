@@ -15,6 +15,13 @@ sheet of a file is calculated together.
   is a name in the formula, and its cells are its properties. Excel writes `Costs!B4`, which isn't
   JavaScript. [trip-budget.sheet.svg](../examples/trip-budget.sheet.svg) adds up two sheets on a
   third, as in `=Travel.D5` and `=MAX(Travel.D2_D4, Stay.D2_D3)`.
+- **Object sheets.** An object sheet's name is its JSON data, which a formula reads by its path, in
+  JavaScript: `=Cafe.name`, `=Cafe.orders.length`, `=Cafe.stock['BEAN-1'].qty`, or
+  `=SUM(Cafe.orders.flatMap(o => o.lines).map(l => l.qty))`. A path names data, not a cell, so
+  `Cafe.B4` is the key `B4`. The data is frozen, so a formula can't change it. A record or a list
+  shows `#VALUE`, a key the data lacks shows nothing, and reading on past it, as `Cafe.nope.qty`,
+  shows `#ERR` ([object sheets](object-sheets.md#formulas)).
+  [cafe-orders.sheet.svg](../examples/cafe-orders.sheet.svg) sums a café's orders this way.
 - **Functions.** `SUM`, `MIN`, `MAX`, `COUNT`, `AVERAGE`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`,
   `CEILING`, `FLOOR`, `ABS`, `SQRT`, `IF`, `AND`, `OR` and `NOT` work as in Excel. Everything else
   in JavaScript is there as well, such as the `? :` in the budget's discount,

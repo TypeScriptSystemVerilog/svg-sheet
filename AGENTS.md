@@ -78,6 +78,8 @@ After `build.mjs`, run `check` on the examples.
   - WebKit draws a box that scrolls inside a `<foreignObject>` in the wrong place, or not at all.
     Don't give the editor's HTML `overflow: auto` or `overflow: scroll`. Hide the overflow, and move
     the content with buttons or a wheel handler, as the sheets' tabs do.
+  - WebKit also draws a positioned box, as one with `position: relative`, in the wrong place inside
+    a `<foreignObject>`, and takes its clicks there. Leave the editor's HTML unpositioned.
   - The static view must look the same in librsvg as in browsers. librsvg drops a rule it doesn't
     understand, such as one with `:where()`, so keep the base style's selectors plain.
   - SMIL `begin` and `end` read a `-` or a `.` in an id as part of the timing, so a figure's ids
