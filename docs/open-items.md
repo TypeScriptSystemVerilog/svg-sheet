@@ -126,6 +126,7 @@ engine version that closed it, and a new item goes at the end.
     agents](agent-guide.md#what-the-design-relies-on)).
 42. **Open:** A sheet holds only a table of cells. Data shaped as records, lists and dictionaries,
     as JSON is, reaches a file only as a builder's data block, which only the builder reads and the
-    editor doesn't edit. [Object sheets](object-sheets.md) proposes a design: the JSON as a sheet of
-    its own, laid out in rows from a schema that a sheet of cells holds, edited through that layout,
-    and read by formulas by its path.
+    editor doesn't edit. [Object sheets](object-sheets.md) proposes a design in two phases. In the
+    first, the JSON is a sheet of its own, edited as text in the browser and read by formulas and
+    figures by its path. In the second, JSON that has a schema, which a sheet of cells holds, is
+    laid out in rows and edited through that layout.

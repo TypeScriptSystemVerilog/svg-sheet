@@ -1,10 +1,10 @@
 # Object sheets
 
-Status: a proposal, not built yet, and not planned for an engine version yet. [Open
-item 42](open-items.md) tracks it. It extends the guide and the map of
+Status: a proposal in two phases, neither built yet, and not planned for an engine version yet.
+[Open item 42](open-items.md) tracks it. It extends the guide and the map of
 [a guide for agents](agent-guide.md), built in engine 0.20, to object sheets, and builds on
-[documents with several sheets](multi-sheet-documents.md), [chart sheets](chart-sheets.md),
-[builders](builders.md) and [builder tables](builder-tables.md).
+[documents with several sheets](multi-sheet-documents.md), [figures](figures.md),
+[chart sheets](chart-sheets.md), [builders](builders.md) and [builder tables](builder-tables.md).
 
 ## Goal
 
@@ -15,23 +15,28 @@ values, or a dictionary from keys to values, nested to any depth. Spreadsheets t
 through a connector: a query, set up once and run again to refresh, that flattens the data into a
 table. The table can't be edited back into the JSON.
 
-With this design, a file holds JSON as a sheet of its own, an object sheet, and shows and edits it
-as rows of cells. Its shape comes from a second kind of sheet, a schema sheet: an ordinary sheet of
-cells that lists the file's types and their fields, one field a row. From the schema the engine
-knows how to lay each value out, what a cell may hold, and what a new record starts with.
+With this design, a file holds JSON as a sheet of its own, an object sheet, which the file's other
+sheets and figures read. It comes in two phases:
+
+- **Phase 1 holds the JSON as text** ([phase 1](#phase-1-json-as-text)). The sheet's tab in the
+  editor shows the JSON in a text box, and an edit takes effect when you leave the tab. The sheet
+  has no picture.
+- **Phase 2 lays out JSON that has a schema** ([phase 2](#phase-2-a-schema-and-a-layout)). A schema
+  sheet, an ordinary sheet of cells, lists the file's types and their fields, one field a row. An
+  object sheet whose JSON has a schema is laid out from it in rows of cells, with pages, and edited
+  cell by cell. One without a schema keeps the text box of phase 1.
+
+In both:
 
 - **A formula reads the data by its path,** as `Cafe.orders[0].lines.length`. A formula is already
   JavaScript, and JSON is JavaScript's own notation for data, so there is nothing new to learn and
   nothing to set up.
-- **The JSON is the sheet's text.** The file holds the object as JSON, not as a markdown table, one
-  record a line where it fits. A diff shows the records that changed, an agent reads and edits the
-  JSON as it is, and the guide at the start of the file says where that JSON is ([a guide for
-  agents](agent-guide.md)).
-- **The layout is rows of cells,** so pages, keep with next, views and embeds work as they do for
-  any sheet.
+- **The JSON is the sheet's text.** The file holds the object as JSON, not as a markdown table. A
+  diff shows the lines that changed, an agent reads and edits the JSON as it is, and the guide at
+  the start of the file says where that JSON is ([a guide for agents](agent-guide.md)).
 
-This is a first version. It covers records, arrays and dictionaries, with no type that contains
-itself, and one layout. [Left for later](#left-for-later) lists the rest.
+Phase 1 is small, so that the data, and the formulas and figures that read it, can be used before
+the layout is built. [Left for later](#left-for-later) lists what neither phase covers.
 
 ## Terms
 
@@ -46,7 +51,137 @@ itself, and one layout. [Left for later](#left-for-later) lists the rest.
 - A **type** is a named kind of record: its name, and its fields in order. A **schema** is a list
   of types.
 
-## The schema sheet
+## Phase 1: JSON as text
+
+### The object sheet
+
+An object sheet holds one JSON value, its object: usually a JSON object or an array, but any value
+that JSON can write. Insert > Object sheet makes one after the sheet shown, named Object1, Object2
+and so on, holding `{}`.
+
+- **It is a sheet like any other** in its name, its tab and its place among the tabs: it is
+  renamed, moved and deleted as any sheet is ([editing](editing.md#sheets)). A builder never makes
+  one.
+- **It has no picture.** It has no page, so nothing draws it where no script runs, and no image in
+  a markdown document can show it. People see its data through the sheets and figures that read it.
+  [Code views](#code-views) would put the JSON itself in a document.
+
+### Editing its text
+
+The sheet's tab shows its JSON in a text box, in the space where a sheet's grid would be.
+
+- **An edit takes effect when you leave the tab:** when you show another sheet, and when you save
+  with Save, Save as… or Download a copy. Each formula that reads the object is then calculated
+  again, and each figure drawn from it is drawn again. Nothing that reads the object is on screen
+  while its tab is, so nothing needs the edit sooner, and half-typed JSON never reaches a formula.
+- **The tab can't be left while its text isn't valid JSON.** Showing another sheet and saving are
+  refused, and the status line says why, with the line and the column of the error. Escape puts the
+  text back as it was when an edit last took effect.
+- **Ctrl+Z** undoes typing in the box, as in any text box. An edit that took effect is one change
+  to the file, which Undo undoes from another sheet, as it undoes a cell's edit.
+- **The box never scrolls.** WebKit misplaces a box that scrolls inside the editor's
+  `<foreignObject>`, so the box hides what doesn't fit, and the wheel and the cursor move the text,
+  as they do in the expanded formula bar ([editing](editing.md)).
+- **The items that act on cells, rows, columns or pages are off** on an object sheet, and so is
+  File > Export CSV.
+
+### Formulas
+
+- **An object sheet's name is its object.** A formula on any sheet reads the object by its path, in
+  JavaScript: `Cafe.name`, `Cafe.orders[0].lines.length`, `Cafe.stock['BEAN-1'].qty`, or
+  `SUM(Cafe.orders.flatMap(o => o.lines).map(l => l.qty * l.price))`. A dictionary's key is data,
+  which can be any text, so it is written in brackets.
+- **The object is frozen,** so a formula can't change it.
+- **A path names data, not a cell.** An object sheet has no cells of its own, so `Cafe.B4` reads
+  the key `B4` of the object. And an edit that adds an element moves no reference:
+  `Cafe.orders[0]` is whichever order comes first.
+- **What a formula gives** follows the rules for every formula ([formulas](formulas.md)). A record
+  or an array shows `#VALUE`, as a sheet on its own does. A key that the object lacks gives nothing,
+  which shows as an empty cell, and reading on past it, as `Cafe.nope.qty`, throws and shows `#ERR`.
+- **Every formula that read the object is calculated again** when an edit to it takes effect. The
+  worker records that a formula read the object sheet, as it records the cells a formula reads.
+- **An object sheet's name** follows the rules for every sheet's name. Renaming it renames every
+  reference to it, and deleting it turns them into `REF_ERROR`, which shows `#REF`.
+- **A block that isn't valid JSON,** as one written by hand, gives no object. Each formula that
+  reads it shows `#ERR`, and `recalc` and `check` name the sheet and the line of the error.
+
+### Figures
+
+- **A figure's `data` may name an object sheet,** by its name alone, as `data: 'Cafe'`, or among
+  the ranges of a list, as `data: ['Cafe', 'Summary.A3_C6']`. Its entry in what `draw` receives is
+  the object itself, frozen, where a range's entry holds `values` and `shown`
+  ([figures drawn from sheets](figures.md#figures-drawn-from-sheets)).
+- **The figure is drawn again** when an edit to the object takes effect, as it is when a value in
+  its ranges changes.
+- **An object sheet is never built,** so a figure drawn from one never goes out of sync through it
+  ([out of sync through data](figures.md#out-of-sync-through-data)).
+- **A name with no range that names no object sheet,** or a block that isn't valid JSON, draws the
+  reason in place of the drawing, as `#REF: Summary is not an object sheet`, as a range that names
+  no sheet does.
+
+### The object block
+
+These are the lines of an object sheet named Cafe, shortened:
+
+```xml
+<metadata class="ss-object" data-name="Cafe" data-format="json"><![CDATA[
+{
+  "name": "Harbour Café",
+  "orders": [
+    { "id": 1042, "date": "2026-11-03", "lines": [{ "sku": "BEAN-1", "qty": 4, "price": 12.5 }] },
+    …
+  ],
+  "stock": {
+    "BEAN-1": { "qty": 40, "price": 12.5 },
+    "CUP-8": { "qty": 500, "price": 0.4 }
+  }
+}
+]]></metadata>
+```
+
+- **The object block is the sheet's text.** An object sheet has no table block, no inputs block and
+  no page. The block's JSON is what the engine reads, and what a person or an agent reads.
+- **The JSON is kept as it was typed,** once it parses, as the builder's data block is
+  ([figures](figures.md#data-from-outside-the-file)). The engine doesn't write it again in a form of
+  its own, so a diff shows exactly the lines that someone changed, and an agent's layout of the JSON
+  stays as it wrote it. The one exception is `]]>`, which would end the block, and which is split as
+  in the inputs block ([the file format](file-format.md)).
+- **`data-format` says what a sheet's text block holds,** so that a tool such as `embeds` reads the
+  block by its format, not by the kind of sheet. `json` is the only value in this design. A table
+  block has no `data-format` and holds a markdown table, as now, so no file changes when it is
+  upgraded. A later kind of sheet whose text is neither would give a value of its own.
+- **The reader goes by the block:** a sheet is an object sheet when an object block names it, and
+  its place among the tabs is its block's place among the sheets' blocks. So an agent makes an
+  object sheet by writing its block.
+
+### For agents and documents
+
+- **The map gives the object block's lines,** under the sheet's name, as
+  `"Cafe":{"ss-object":[12,40]}`, with no pages.
+- **The guide gains a sentence for object blocks,** in the version that brings phase 1: "ss-object:
+  a JSON value, kept as typed; a formula reads it by its path, as Cafe.orders[0].qty." An agent
+  then needs no other document to read the object, or to edit it as text. A changed guide makes
+  phase 1 an engine version of its own ([a guide for agents](agent-guide.md#releases)).
+- **A markdown document can't show an object sheet,** which has no picture. `embeds` reports an
+  image that names one, as `Cafe is an object sheet, which has no picture`.
+
+### Phase 1 on the command line
+
+- **`recalc`** calculates the formulas that read each object, and lists a block that isn't valid
+  JSON among its errors, naming the sheet and the line.
+- **`check`** fails a file with such a block, as it fails a file with any error.
+- **`show --sheet Cafe`** prints the JSON as the block holds it. **`csv`** refuses an object sheet,
+  as it refuses a figure, since nested data has no one table to print.
+- **For an agent:** edit the object block as text, as you would an inputs block, then run `recalc`
+  and `check`.
+
+## Phase 2: a schema and a layout
+
+Phase 2 adds schema sheets, and lays out the object of an object sheet whose block names a schema.
+An object sheet whose block names none keeps the text box of phase 1, so an object of any shape can
+still be kept, edited and read.
+
+### The schema sheet
 
 A schema sheet is a sheet of cells that the engine also reads as a schema. Insert > Schema sheet
 makes one after the sheet shown, named Schema1, Schema2 and so on, with its column heads in row 1.
@@ -92,7 +227,7 @@ This one, named Types, holds the types of a small café's data:
 - **The sheet stays a sheet.** It is edited, formatted, saved and embedded as any sheet is, and
   formulas on other sheets can read its cells.
 
-### Types
+#### Types
 
 | Type | What the value is |
 | --- | --- |
@@ -110,7 +245,7 @@ This one, named Types, holds the types of a small café's data:
 `B[]{}`, `B?[]` and `B[]?` are refused. To put one container in another, give the inner one a type
 of its own: a `Shop` holds `orders: Order[]`, and an `Order` holds `lines: Line[]`.
 
-### Defaults
+#### Defaults
 
 Every field has a default, which a new record takes, and which fills a key that a record lacks
 ([values that don't fit](#values-that-dont-fit)):
@@ -133,7 +268,7 @@ Every field has a default, which a new record takes, and which fills a key that 
 - **A `date` has no default of its own** because nothing in a file reads a clock: `check` and a
   builder must give the same result every time.
 
-### Errors in the schema
+#### Errors in the schema
 
 A schema cell that breaks a rule shows `#ERR`, and the formula bar still shows what was typed in
 it, as it does for a formula whose value is an error. `recalc` and `check` list the cell among
@@ -154,21 +289,21 @@ their errors. These break a rule:
 - a Format on a field that isn't `number` or `integer`, or a Format that isn't a number format;
 - a formula.
 
-## The object sheet
+### An object with a schema
 
-An object sheet holds one JSON value, its object, and shows it as rows of cells. Insert > Object
-sheet makes one after the sheet shown, named Object1, Object2 and so on. It asks for two things,
-which stay with the sheet:
+An object sheet whose block names a schema shows its object as rows of cells, laid out from the
+schema, and is edited through them. Insert > Object sheet asks for two things, which stay with the
+sheet, or for neither, which makes an object sheet of text, as in phase 1:
 
 - **its schema,** a schema sheet of the file;
 - **its root,** the type of the whole value: `T`, `T[]` or `T{}`, where `T` is a type of the
   schema.
 
 The object starts as a record of the root type's defaults, as `[]`, or as `{}`. The schema and the
-root can't be changed in the editor; to change them, edit the object block's attributes as text
-([in the file](#in-the-file)).
+root can't be changed in the editor. To change them, or to give an object sheet of text a schema,
+edit the object block's attributes as text ([the schema in the file](#the-schema-in-the-file)).
 
-### The layout
+#### The layout
 
 The engine lays the object out from its schema, in rows from column A down. Nothing in the layout is
 set by hand. This is an object sheet named Cafe, whose root is `Shop`:
@@ -215,7 +350,7 @@ set by hand. This is an object sheet named Cafe, whose root is `Shop`:
   pages as its rows need, as Fit pages to sheet gives them ([pages per sheet](pages-per-sheet.md)).
   Widths can't be set by hand, and the Format menu is off.
 
-### Editing values
+#### Editing values
 
 - **Typing over a value** sets it in the JSON. What is typed must be what the field's type takes,
   or nothing changes and the status line says why:
@@ -247,7 +382,7 @@ set by hand. This is an object sheet named Cafe, whose root is `Shop`:
 - **The name box shows the path** of the selected value, as `Cafe.orders[0].lines[1].qty`, which is
   what a formula writes to read it ([formulas](#formulas)).
 
-### Values that don't fit
+#### Values that don't fit
 
 A value fits its type when it is the kind of value the type says, when a record has exactly its
 type's fields, and when each value it holds fits in turn. What doesn't fit stays in the JSON as it
@@ -280,7 +415,7 @@ range it can't read: `#ERR: the schema Types has errors`, `#REF: no sheet is nam
 `recalc` and `check` name the sheet in their list of errors. Its values can't be edited until the
 schema is fixed, and Apply schema is off, so that a half-typed schema never drops data.
 
-### Changing the schema
+#### Changing the schema
 
 A change to the schema that can't lose data reaches the objects by itself. A change that could
 lose data leaves the data as it is, and shows where it no longer fits. Values are never converted:
@@ -309,27 +444,9 @@ Two actions make the objects fit again:
   it will reset, and asks first. It then removes each key that its type doesn't have, and sets each
   value that doesn't fit to its field's default. One Ctrl+Z undoes it.
 
-## Formulas
+### The schema in the file
 
-- **An object sheet's name is its object.** A formula on any sheet reads the object by its path, in
-  JavaScript: `Cafe.name`, `Cafe.orders[0].lines.length`, `Cafe.stock['BEAN-1'].qty`, or
-  `SUM(Cafe.orders.flatMap(o => o.lines).map(l => l.qty * l.price))`. A dictionary's key is data,
-  which can be any text, so it is written in brackets.
-- **The object is frozen,** so a formula can't change it.
-- **A path names data, not a cell.** Inserting an element moves no reference: `Cafe.orders[0]` is
-  still the first order. The layout's cells have no names, so `Cafe.B4` reads the key `B4` of the
-  object, which a `Shop` doesn't have.
-- **What a formula gives** follows the rules for every formula ([formulas](formulas.md)). A record
-  or an array shows `#VALUE`, as a sheet on its own does. A key that the object lacks gives nothing,
-  which shows as an empty cell, and reading on past it, as `Cafe.nope.qty`, throws and shows `#ERR`.
-- **Every formula that read the object is calculated again** when the object changes. The worker
-  records that a formula read the object sheet, as it records the cells a formula reads.
-- **An object sheet's name** follows the rules for every sheet's name. Renaming it renames every
-  reference to it, and deleting it turns them into `REF_ERROR`, which shows `#REF`.
-
-## In the file
-
-These are the lines of the café's object sheet, shortened:
+The café's object block names its schema sheet and its root, and the sheet has pages:
 
 ```xml
 <metadata class="ss-object" data-name="Cafe" data-format="json" data-schema="Types" data-root="Shop"><![CDATA[
@@ -346,28 +463,18 @@ These are the lines of the café's object sheet, shortened:
     },
     …
   ],
-  "stock": {
-    "BEAN-1": { "qty": 40, "price": 12.5 },
-    "CUP-8": { "qty": 500, "price": 0.4 }
-  }
+  …
 }
 ]]></metadata>
 …
 <svg class="ss-sheet" data-name="Cafe" data-object="Shop" data-rows="16" y="…" width="…" height="…">
 ```
 
-- **The object block is the sheet's text.** It holds the object as JSON, with the name of its
-  schema sheet and its root. An object sheet has no table block and no inputs block: the file's
-  text shows the JSON where a sheet of cells shows its markdown table, and the same JSON is what
-  the engine reads, and what a person or an agent reads.
-- **`data-format` says what a sheet's text block holds,** so that a tool such as `embeds` reads the
-  block by its format, not by the kind of sheet. `json` is the only value in this design. A table
-  block has no `data-format` and holds a markdown table, as now, so no file changes when it is
-  upgraded. A later kind of sheet whose text is neither would give a value of its own.
-- **The reader goes by the block:** a sheet is an object sheet when an object block names it, and
-  an object block with no page adds an object sheet after the others, as a chart block does. So an
-  agent makes an object sheet by writing its block, and `recalc` lays it out.
-- **The engine writes the JSON in one form:**
+- **`data-schema` and `data-root`** name the schema sheet and the root. A block without them
+  holds an object sheet of text.
+- **The engine writes the JSON in one form** whenever it changes the object itself: an edit
+  through the layout, a missing key that it fills, Rename field and Apply schema. Until then,
+  the JSON stays as it was typed, as in phase 1. The form:
   - two spaces of indent for each level;
   - a record's keys in its type's order, then any keys its type doesn't have, in the order they
     came, and a dictionary's keys in the order it holds them;
@@ -387,10 +494,11 @@ These are the lines of the café's object sheet, shortened:
 - **A schema sheet** is a sheet of cells whose `<svg class="ss-sheet">` carries
   `data-role="schema"`. Everything else in it is a sheet of cells' own form.
 
-## In a markdown document
+### Pages in a markdown document
 
-An object sheet's pages are embedded as any sheet's are, as `cafe.sheet.svg#Cafe` and
-`cafe.sheet.svg#Cafe.2`, and `embeds` checks their stacks ([pages per sheet](pages-per-sheet.md)).
+An object sheet with a schema has pages, which are embedded as any sheet's are, as
+`cafe.sheet.svg#Cafe` and `cafe.sheet.svg#Cafe.2`, and `embeds` checks their stacks
+([pages per sheet](pages-per-sheet.md)).
 
 - **`embeds --alt` writes the same sentence as for any sheet** ([a guide for
   agents](agent-guide.md)):
@@ -399,22 +507,37 @@ An object sheet's pages are embedded as any sheet's are, as `cafe.sheet.svg#Cafe
   > agents: the file is text, though served as an image; if a fetch tool fails on it, download it,
   > with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.
 
-- **The map gives an object sheet's block and its schema:** under the sheet's name, the first and
-  last lines of its object block's text as `ss-object`, and the name of its schema sheet as
-  `schema`. It gives no pages, since the layout's rows are in no block: every page shows part of
-  the one object.
-- **The guide gains a sentence for object blocks,** in the version that brings object sheets:
-  "ss-object: a JSON document, which its sheet lays out in rows; its schema is the sheet that the
-  map names. A row with a name under Type starts a type, and the rows below it are its fields, with
-  their Field, Type, Default, Format and Label; a field's type is text, number, integer, boolean,
-  date or a type's name, T[] is an array of T, T{} a dictionary of T, and T? a T or null." An
-  agent then needs no other document to read the object's shape.
+- **The map gives the object's schema** beside its block: the name of its schema sheet, as
+  `schema`. It gives no pages, since the layout's rows are in no block: every page shows part of the
+  one object.
+- **The guide's sentence for object blocks gains the schema,** in the version that brings phase 2:
+  "ss-object: a JSON value, kept as typed; a formula reads it by its path, as Cafe.orders[0].qty.
+  If the map names its schema, that sheet lists types: a row with a name under Type starts a type,
+  and the rows below it are its fields, with their Field, Type, Default, Format and Label; a field's
+  type is text, number, integer, boolean, date or a type's name, T[] is an array of T, T{} a
+  dictionary of T, and T? a T or null." An agent then needs no other document to read the object's
+  shape.
 - **The map's `schema` comes from the block's `data-schema`,** and the guide's "JSON" from its
   `data-format`.
 - **The data is in the document only when its author asks,** with a code view
-  ([below](#code-views)). The guide and the map name the file's block either way.
+  ([code views](#code-views)). The guide and the map name the file's block either way.
 
-### Code views
+### Phase 2 on the command line
+
+- **`recalc`** lays out each object sheet with a schema, fills each missing key, and warns of each
+  object sheet that doesn't fit its schema, naming its first paths.
+- **`check`** fails a file with an object sheet that doesn't fit its schema, as it fails one with a
+  diverged sheet, and lists the schema cells that show `#ERR` among its errors. Like any file,
+  one that `recalc` would change fails as not current, so a missing key fails until `recalc` fills
+  it.
+- **For an agent:** edit the object block as text, as in phase 1, then run `recalc`, and `check`
+  names each path that doesn't fit.
+
+## Code views
+
+Neither phase needs code views. They are part of `sheet.mjs` alone, so they could come with either
+phase, or after both. An object sheet of text has no picture, so a code view is the only way to show
+its data itself in a markdown document.
 
 An author who wants the data where the document's readers read it asks for a code view: a copy of
 an object block's JSON, as a code block in the document. `code` writes one, in the form the author
@@ -475,58 +598,59 @@ chooses, and `embeds` keeps it up to date.
 - **`code` and these checks are part of `sheet.mjs`,** and read the file as text, so they add
   nothing to the engine and need no browser.
 
-## On the command line
-
-- **`recalc`** lays out each object sheet, fills each missing key, writes the JSON in its form, and
-  warns of each object sheet that doesn't fit its schema, naming its first paths.
-- **`check`** fails a file with an object sheet that doesn't fit its schema, as it fails one with a
-  diverged sheet, and lists the schema cells that show `#ERR` among its errors. Like any file,
-  one that `recalc` would change fails as not current, so a missing key fails until `recalc` fills
-  it.
-- **`show --sheet Cafe`** prints the object's JSON, following its block's format. **`csv`** refuses
-  an object sheet, as it refuses a figure, since nested data has no one table to print.
-- **`code`** prints a code view of an object sheet's JSON for a markdown document, and **`embeds`**
-  checks the code views in a document and `--write` brings them up to date
-  ([code views](#code-views)).
-- **For an agent:** edit the object block as text, as you would an inputs block, then run `recalc`,
-  and `check` names each path that doesn't fit.
-
 ## Builders and the data block
 
-This design leaves [builders](builders.md) as they are. A builder makes no schema sheet and no
-object sheet, and reads neither. The file's data block stays as it is, read only, for the builder.
-A formula of a built sheet can read an object sheet, as any formula can.
+Phase 1 lets a figure's `data` name an object sheet ([figures](#figures)). Otherwise this design
+leaves [builders](builders.md) as they are. A builder makes no schema sheet and no object sheet, and
+`lib` doesn't read them, since a sheet that the builder made from an object would go stale with
+each edit to it. The file's data block stays as it is, read only, for the builder. A formula of a
+built sheet can read an object sheet, as any formula can.
 
 ## Size
 
-The engine gains the schema's reader and its checks, the layout, the JSON writer, editing through
-the layout, the two actions, and the notice and dialog, which reuse the builder's. Every file with
-an engine pays for it ([open items](open-items.md), item 10), so it will be measured when it is
-built. The guide's sentence for object blocks and the map's entries for object sheets are in the
-file, not the engine. `code` and the checks of code views are part of `sheet.mjs`, and add nothing
-to the engine.
+Phase 1 adds to the engine the reading and writing of object blocks, the text box and its check of
+the JSON, the binding of objects to formulas, and figures' data from objects. It reuses the formula
+bar's box and the figures' code, and should be small. Phase 2 adds the schema's reader and its
+checks, the layout, the JSON writer, editing through the layout, the two actions, and the notice
+and dialog, which reuse the builder's, and is the larger part. Every file with an engine pays for
+both ([open items](open-items.md), item 10), so each will be measured when it is built. The guide's
+sentences and the map's entries are in the file, not the engine, and code views add nothing to the
+engine.
 
 ## Tests
 
+**Phase 1:**
+
+- An object block is read, and kept as typed, byte for byte, through `recalc` and Save. A `]]>` in
+  a text value is split, and reads back as the same text.
+- The object block carries `data-format="json"`, the sheet has no table block, inputs block or page,
+  and a table block still has no `data-format`, so `upgrade` changes none.
+- The map gives the object block's lines, which hold exactly its JSON, and the guide has the
+  sentence for object blocks.
+- Formulas read the object by its path, are calculated again when an edit takes effect, and show
+  `#VALUE` for a record and `#ERR` for a path past a missing key. Renaming the sheet renames the
+  references, and deleting it gives `#REF`.
+- In Chrome, Firefox and WebKit, the tab shows the JSON in its box. An edit takes effect on showing
+  another sheet and on Save. With JSON that isn't valid, both are refused, the status line gives the
+  line and column, and Escape puts the text back. The wheel and the cursor move text that doesn't
+  fit, checked in a screenshot in WebKit.
+- A figure whose `data` names an object sheet is drawn from it, and drawn again after an edit. A
+  name of no object sheet draws the reason.
+- A block that isn't valid JSON makes the formulas that read it show `#ERR`, and `recalc` and
+  `check` name its sheet and line.
+- `show --sheet` prints the JSON as kept, `csv` refuses an object sheet, and `embeds` reports an
+  image that names one.
+- An object block written by hand gives an object sheet after `recalc`.
+
+**Phase 2:**
+
+- An object sheet whose block names no schema keeps the text box of phase 1, and one whose block
+  names a schema is laid out from it.
 - Each rule of [errors in the schema](#errors-in-the-schema) shows `#ERR` in its cell, the formula
   bar shows what was typed, and `recalc` and `check` list the cell.
 - The café example lays out as above, and its bands and heads are kept with the next row.
-- The object block carries `data-format="json"`, and the file has no table block and no inputs
-  block for the sheet. A table block still has no `data-format`, and `upgrade` changes none.
-- The map gives the object block's lines and the schema sheet's name, the lines hold exactly the
-  block's JSON, and the guide has the sentence for object blocks.
 - `embeds --write --alt` writes the sentence on each page of an object sheet, and `embeds --alt`
   passes after the object changes.
-- `code` prints a code view in each form, with its source in the info string or the comment, the
-  block's text line for line, a summary from `--title` or the sheet's name, and `-->` in a text
-  value written `--\u003e` in a hidden view.
-- `embeds` fails a document with a code view whose JSON is no longer the block's text, and
-  `--write` rewrites it in its own form and place; a view whose source names no object block
-  fails, and `--write` leaves it.
-- On GitHub, a code view shows its JSON highlighted and not the rest of its info string, a
-  collapsed one shows closed, and a hidden one doesn't show. No test can render GitHub's markdown,
-  so this is checked by hand and listed as not verified.
-- `show --sheet` prints an object sheet's JSON, and `csv` refuses it.
 - The JSON writer puts a record of plain values on one line up to 100 characters, and a changed
   value changes one line of the block.
 - Typing a value of each type sets it; typing what a type doesn't take is refused and changes
@@ -544,17 +668,32 @@ to the engine.
   and a failing `check` that names the paths.
 - A schema with `#ERR`, a missing schema sheet, and a root that names no type each draw the reason,
   leave the JSON as it was, and are named in the list of errors.
-- Formulas read the object by path, are calculated again when it changes, and show `#VALUE` for a
-  record and `#ERR` for a path past a missing key.
-- An object block written by hand with no page gives an object sheet after `recalc`, and a missing
-  key is filled.
 - The editor works on an object sheet in Chrome, Firefox and WebKit, and its pictures match in
   librsvg.
+- The map gives the schema sheet's name, and the guide has the sentence for schemas.
+- `recalc` fills a missing key in an object block written by hand, and writes the JSON in its
+  form.
+
+**Code views:**
+
+- `code` prints a code view in each form, with its source in the info string or the comment, the
+  block's text line for line, a summary from `--title` or the sheet's name, and `-->` in a text
+  value written `--\u003e` in a hidden view.
+- `embeds` fails a document with a code view whose JSON is no longer the block's text, and
+  `--write` rewrites it in its own form and place; a view whose source names no object block
+  fails, and `--write` leaves it.
+- On GitHub, a code view shows its JSON highlighted and not the rest of its info string, a
+  collapsed one shows closed, and a hidden one doesn't show. No test can render GitHub's markdown,
+  so this is checked by hand and listed as not verified.
 
 ## Example
 
-`examples/harbour-cafe.sheet.svg` would hold the schema sheet Types, the object sheet Cafe, and a
-sheet Summary whose formulas read Cafe: the takings of each order, and the stock's value.
+`examples/harbour-cafe.sheet.svg` would hold, in phase 1, the object sheet Cafe; a sheet Summary
+whose formulas read it: the takings of each order, and the stock's value; and a figure drawn from
+Cafe. A document in `examples/markdown-embed/` could embed Summary and the figure, and ask an agent
+what only the JSON holds, as the catering quote does for formulas
+([a guide for agents](agent-guide.md#trying-it-on-an-agent)). Phase 2 would add the schema sheet
+Types, and lay Cafe out as [the layout](#the-layout) shows.
 
 ## Left for later
 
@@ -569,19 +708,21 @@ sheet Summary whose formulas read Cafe: the takings of each order, and the stock
 - Fields that a record may lack, told apart from null and from the default.
 - Computed fields: a formula for each record of a type.
 - Sort, Fill, Paste and column widths on an object sheet.
-- Charts and figures drawn from an object sheet.
+- Charts drawn from an object sheet.
 - A status that follows the data path by path, as the builder's follows it cell by cell.
 - Renaming a type with an action, and changing an object sheet's schema or root in the editor.
 - Turning an array of records into a dictionary keyed by one of their fields, and back.
-- Builders that make or read object sheets, and the data block as an object sheet.
+- Builders that make object sheets, or read them through `lib`, and the data block as an object
+  sheet.
+- A picture of an object sheet of text.
 
 ## Dropped options
 
-- **No schema: guessing the shape from the data.** An empty array has no shape to guess, and a
-  field that is a number in one record and text in the next has two. The layout would change as the
-  data changed, and a new record would have no fields to start with. A chart works its settings
-  out once and writes them into the file ([chart sheets](chart-sheets.md)); a schema does that for
-  data, and lets the person change them.
+- **Laying out an object with no schema, by guessing its shape from the data.** An empty array has
+  no shape to guess, and a field that is a number in one record and text in the next has two. The
+  layout would change as the data changed, and a new record would have no fields to start with. A
+  chart works its settings out once and writes them into the file ([chart sheets](chart-sheets.md));
+  a schema does that for data, and lets the person change them.
 - **One row a type, with each field's name, type and default in three columns across.** A small
   type reads on one line. But adding a field between two others shifts three cells, which no
   command does, and adding a property of a field, such as its Format, turns every three columns
@@ -624,9 +765,41 @@ sheet Summary whose formulas read Cafe: the takings of each order, and the stock
   would take its values with it.
 - **Refusing a missing key.** Adding a field to the schema would then leave every record not
   fitting until Apply schema ran. Filling a missing key with its default loses nothing.
+- **Edits that take effect as you type.** Half-typed JSON isn't valid most of the time, so the
+  formulas and figures that read it would flicker between values and errors. Nothing that reads the
+  object is on screen while its tab is, so the edit is needed only when you leave.
+- **Leaving the tab with JSON that isn't valid,** and keeping the last object that was. The text
+  shown and the object read would differ, and a save would keep the one or the other without a word.
+- **A picture of the JSON in phase 1,** as text drawn on pages. It would need pages and a text
+  layout of its own, for what a code view shows better, and a laid-out picture is what phase 2
+  gives.
+- **Writing the JSON in the engine's own form in phase 1.** The first save would rewrite a person's
+  or an agent's layout of the JSON, and a diff would show lines that no one changed.
+- **`lib` reading object sheets when the builder runs.** The sheets that a builder made from an
+  object would go stale with each edit to it. A formula reads the object at once, and a figure is
+  drawn again.
 
 ## Decisions
 
+**Phase 1:**
+
+- An object sheet holds one JSON value in its object block, which is the sheet's text, with
+  `data-format="json"`, and which is kept as typed once it parses. It has no table block, no inputs
+  block and no page, so it has no picture.
+- Its tab shows the JSON in a text box. An edit takes effect when you leave the tab or save, and
+  neither is allowed while the text isn't valid JSON. Escape puts back the text as it last took
+  effect.
+- A formula reads an object by its path, in JavaScript, and a figure's `data` may name an object
+  sheet. Both follow each edit that takes effect.
+- A sheet's text block says what it holds with `data-format`, `json` here, and tools read it by
+  that. A table block has none, and holds a markdown table, as now.
+- The map gives an object block's lines, and the guide gains a sentence for object blocks. A
+  markdown document can't show an object sheet, and `embeds` reports an image of one.
+
+**Phase 2:**
+
+- An object sheet whose block names a schema and a root is laid out from the schema, and edited
+  through the layout. One whose block names none keeps the text box.
 - A schema sheet is a sheet of cells that the engine also reads: a type a row, and its fields in
   the rows below, under the heads Type, Field, Type, Default, Format and Label. It holds values,
   not formulas, and a cell that breaks a rule shows `#ERR`.
@@ -634,47 +807,62 @@ sheet Summary whose formulas read Cafe: the takings of each order, and the stock
   itself.
 - Every field has a default and is required. A new record takes the defaults, and a missing key is
   filled with its default.
-- An object sheet holds one JSON value, with its schema sheet and its root, `T`, `T[]` or `T{}`.
-  The engine lays it out in rows: a record as a card, a container as a table, and a record or
-  container field as a band over it.
+- The layout is in rows: a record as a card, a container as a table, and a record or container
+  field as a band over it.
 - Values are typed over and must fit their type; elements are inserted and deleted as rows; a
   dictionary's key is typed over to rename its element.
 - A change to the schema that can't lose data reaches the objects by itself. Any other leaves the
   data as it is, shows `#ERR` where it can and the notice "Doesn't fit its schema", and fails
   `check`. Rename field and Apply schema make the objects fit again.
-- A formula reads an object by its path, in JavaScript.
-- The file keeps the object as JSON in one form, one record a line where it fits, in its object
-  block, which is the sheet's text: the sheet has no table block and no inputs block.
-- A sheet's text block says what it holds with `data-format`, `json` here, and tools read it by
-  that. A table block has none, and holds a markdown table, as now.
+- The engine writes an object's JSON in one form, one record a line where it fits, whenever it
+  changes the object itself, and keeps it as typed until then.
 - In a markdown document, `embeds --alt` gives each picture of an object sheet the same sentence
-  as any sheet's ([a guide for agents](agent-guide.md)), and the file's map names its object block
-  and its schema sheet.
+  as any sheet's ([a guide for agents](agent-guide.md)), and the file's map names its schema sheet.
+
+**Code views:**
+
 - An author who wants the data in the document runs `code`, which prints a code view: the object
   block's JSON as a code block, shown, collapsed in `<details>`, or hidden in an HTML comment. Its
   info string names its source, and `embeds` keeps it up to date.
 
 ## Open points
 
-1. **Keys that look like whole numbers.** In every JavaScript object, keys such as `"7"` and `"42"`
+**Phase 1:**
+
+1. **A file of object sheets alone** has nothing to draw, since none has a page. Whether the editor
+   should keep at least one sheet with a page, as it keeps at least one sheet, is open.
+2. **A key twice in one object.** `JSON.parse` keeps the last of two equal keys, so a block written
+   by hand with a key twice loses the first without a word. The text keeps both, since it is kept
+   as typed, but formulas read only the last. Finding it needs a parser of the engine's own.
+3. **The line and column of an error.** Browsers' JSON parsers describe an error in different
+   words, and not every one gives a line and a column. The engine may need to work them out itself.
+4. **The builder's data block holds JSON too** ([figures](figures.md#data-from-outside-the-file)).
+   It could carry `data-format="json"` for the same reason as an object block, and `upgrade` would
+   then change its line in every file that has one. An object sheet could also take its place: a
+   figure drawn from an object sheet already follows the data, and `build --data` could write one.
+
+**Phase 2:**
+
+5. **Keys that look like whole numbers.** In every JavaScript object, keys such as `"7"` and `"42"`
    come first, in numeric order, whatever order they were added in. So a dictionary keyed by such
-   numbers can't keep its order. Nothing sorts or moves elements either, and whether the file should
-   write a dictionary's keys sorted, for steadier diffs, is open.
-2. **A new dictionary element's key.** Today a placeholder, `key1`, which is then typed over. The
+   numbers can't keep its order in the layout, or once the engine writes its JSON. Nothing sorts or
+   moves elements either, and whether the file should write a dictionary's keys sorted, for
+   steadier diffs, is open.
+6. **A new dictionary element's key.** Today a placeholder, `key1`, which is then typed over. The
    editor could ask for the key instead.
-3. **The head of a dictionary's keys.** Always Key today. A dictionary field could name it, as SKU.
-4. **Keys that differ only in spaces or case** are different keys, so `"BEAN-1"` and `"BEAN-1 "`
+7. **The head of a dictionary's keys.** Always Key today. A dictionary field could name it, as SKU.
+8. **Keys that differ only in spaces or case** are different keys, so `"BEAN-1"` and `"BEAN-1 "`
    are two elements.
-5. **A key twice in one object.** `JSON.parse` keeps the last of two equal keys, so a block written
-   by hand with a key twice loses the first without a word. Finding it needs a parser of the
-   engine's own.
-6. **One error stops every object.** A schema with `#ERR` in any cell lays out no object that uses
+9. **One error stops every object.** A schema with `#ERR` in any cell lays out no object that uses
    it, even one whose types the error doesn't touch. This could be narrowed to the types that each
    root reaches.
-7. **The builder's data block holds JSON too** ([figures](figures.md#data-from-outside-the-file)),
-   and could carry `data-format="json"` for the same reason. `upgrade` would then change the data
-   block's line in every file that has one.
-8. **Code views of tables.** `code` could print a sheet of cells' markdown table too, for an
-   author who wants a table's values in the document as well as in its pictures.
-9. **A code view of part of the object,** as only the café's stock, named by a path after the
-   sheet's name.
+10. **When the JSON takes the engine's form.** The first edit through the layout writes the whole
+    block in the engine's form, which can change many lines at once. Whether to do that as soon as
+    a block names a schema, or to keep each line as typed where it can, is open.
+
+**Code views:**
+
+11. **Code views of tables.** `code` could print a sheet of cells' markdown table too, for an
+    author who wants a table's values in the document as well as in its pictures.
+12. **A code view of part of the object,** as only the café's stock, named by a path after the
+    sheet's name.
