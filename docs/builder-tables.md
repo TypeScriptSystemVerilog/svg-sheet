@@ -196,11 +196,11 @@ column D grows to hold it.
 Kit spans two pages, so the map gives page 2 row 3, the column heads, to repeat:
 `"pages":[[1,19],[20,28,3]]`. The alt texts below are the ones `embeds --write --alt` wrote:
 
-<img align="left" src="../examples/camping-kit.sheet.svg#Kit" alt="Camping kit, page 1 of 2: a picture of the sheet Kit in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
-<img align="left" src="../examples/camping-kit.sheet.svg#Kit.2" alt="Camping kit, page 2 of 2: a picture of the sheet Kit in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
+<img align="left" src="../examples/camping-kit.sheet.svg#Kit" alt="Camping kit, page 1 of 2: a picture of the sheet Kit in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.">
+<img align="left" src="../examples/camping-kit.sheet.svg#Kit.2" alt="Camping kit, page 2 of 2: a picture of the sheet Kit in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.">
 <br clear="all">
 
-<img src="../examples/camping-kit.sheet.svg#Summary" alt="Weight by group: a picture of the sheet Summary in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
+<img src="../examples/camping-kit.sheet.svg#Summary" alt="Weight by group: a picture of the sheet Summary in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.">
 
 ## Tests
 

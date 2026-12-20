@@ -1594,7 +1594,7 @@ console.log('# pages per sheet');
   const stale = [a.status, a.out];
   a = cli('embeds', '--write', '--alt', altMd);
   const w = read(altMd), alts = [...w.matchAll(/alt="([^"]*)"/g)].map(m => m[1]), mds = [...w.matchAll(/!\[([^\]]*)\]/g)].map(m => m[1]);
-  const agents = 'in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.';
+  const agents = 'in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.';
   const washDesc = /<svg class="ss-fig"[^>]*>\n<desc>([^<]*)<\/desc>/.exec(read(WASH))[1];
   ok('embeds --alt finds the alt texts that aren\'t the ones it writes: the stack of Plan, the images of Summary, of page 2 alone, of the chart, twice, and of the figure, twice',
      stale[0] === 1 && stale[1].includes('the alt text of the stack of Plan in savings-plan.sheet.svg isn\'t the one --alt writes') &&
@@ -1665,7 +1665,7 @@ console.log('# column heads');
      /<text id="Trains\.A18"[^>]* data-heads="on">Ticket</.test(t) && cli('embeds', '--alt', HEADS_MD).status === 0);
   ok('the map gives each page its rows and the row of column heads it repeats: none on page 1; row 3, the nearest heads above it, on page 2; and none on page 3, which starts the fares with heads of their own',
      same(pagesOf(t), [[1, 8], [9, 16, 3], [17, 22]]) && alts.length === 3 &&
-     alts[1] === 'Weekday trains to the city, page 2 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.',
+     alts[1] === 'Weekday trains to the city, page 2 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.',
      JSON.stringify(pagesOf(t)) + '\n' + alts.join('\n'));
   const mds = ['README.md', ...fs.readdirSync(path.join(HERE, 'docs')).filter(n => n.endsWith('.md')).map(n => 'docs/' + n),
                ...fs.readdirSync(path.join(HERE, 'examples/markdown-embed')).filter(n => n.endsWith('.md')).map(n => 'examples/markdown-embed/' + n)];

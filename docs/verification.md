@@ -476,8 +476,9 @@ skipped, as Playwright wasn't installed. The checks:
 - **`sheet.mjs embeds --alt`.** On a copy of the savings plan's page, with images of the monthly
   sales' chart and the wash cycle added, it finds the alt texts that aren't the ones it writes: the
   stack of Plan, the image of Summary, one of Plan's page 2 alone, two of the chart and two of the
-  figure. `--write --alt` writes the title, the page, what the image is a picture of and where an
-  agent finds the guide; a figure's starts with its description. A second run changes nothing, and
+  figure. `--write --alt` writes the title, the page, what the image is a picture of, how an agent
+  gets the file when a fetch tool fails on it, and where it finds the guide; a figure's starts with
+  its description. A second run changes nothing, and
   then `embeds` passes with and without `--alt`. A changed value leaves every alt text as it was.
   `embeds` passes every markdown document in the repository.
 - **The documents in `examples/markdown-embed/`.** `embeds` passes each, and `embeds --alt` the
@@ -614,9 +615,14 @@ skipped, as Playwright wasn't installed. The checks:
     send a sideways wheel event, in Chrome only.
 12. How a given agent uses the guide for agents and the map. The tests check what the file holds,
     not what an agent does with it. [Trying it on an agent](agent-guide.md#trying-it-on-an-agent)
-    says how to try one by hand, with the catering quote; that hasn't been done yet.
-13. How much of a file each agent's tools read. One tool's web fetch was tried
-    ([a guide for agents](agent-guide.md#what-the-design-relies-on)); the 16 KB in the alt text
-    comes from it and from the examples.
+    says how to try one by hand, with the catering quote. Four agents were tried that way, in
+    December 2026, and three answered from the file; that section gives the results. None has yet
+    been tried with the alt text that says to download the file when a fetch tool fails on it.
+13. How much of a file each agent's tools read, and which tools reach it. One tool's web fetch was
+    tried ([a guide for agents](agent-guide.md#what-the-design-relies-on)), and the agents tried by
+    hand read 3 KB, 16 KB, and lines 1 to 39; the 16 KB in the alt text comes from these and from
+    the examples. A fetch tool failed on the file each time one was tried: once because of the
+    rule that [a guide for agents](agent-guide.md#what-the-design-relies-on) describes, and
+    otherwise for reasons that weren't found out.
 14. Version 0.20 in WebKit: Playwright wasn't installed when it was checked, so the WebKit checks,
     Save refusing a file with no guide among them, were skipped.

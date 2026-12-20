@@ -128,7 +128,7 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [camping-kit.sheet.svg](examples/camping-kit.sheet.svg) | A file whose builder makes its sheets with `lib.table`: Kit lists a camping kit's items under four groups, with a total for each and one for the whole kit, over two pages; Summary sums the weight by group. The builder leaves the column widths, the page counts and the page's width to fit, and gives the file's styles. [Builder tables](docs/builder-tables.md) shows Kit as a stack. Packing is a figure drawn from Summary's values, so a weight edited on Kit reaches it, and marks it as using data out of sync with the builder. |
 | [wash-cycle.sheet.svg](examples/wash-cycle.sheet.svg) | A figure alone: a washing machine's cycle in four steps, which plays as a loop. Opened as a page of its own, as GitHub's Raw view opens it, or in the editor, its controls pause the loop and hold a step. |
 | [rail-line.sheet.svg](examples/rail-line.sheet.svg) | A figure drawn from the file's data block, as a model's output would be: a rail line's stations placed by distance, with the running time between each two. `build --data` redraws it from new data. |
-| [catering-quote.sheet.svg](examples/catering-quote.sheet.svg) | A caterer's quote, with two rules that only its formulas show: a service charge on the dinner and drinks, and serving staff by the number of guests, rounded up. [catering-quote.md](examples/markdown-embed/catering-quote.md) embeds it, for trying whether an agent reads the file ([a guide for agents](docs/agent-guide.md#trying-it-on-an-agent)). |
+| [catering-quote.sheet.svg](examples/catering-quote.sheet.svg) | A caterer's quote, with two rules that only its formulas show: a service charge on the dinner and drinks, and serving staff by the number of guests. [catering-quote.md](examples/markdown-embed/catering-quote.md) embeds it, for trying whether an agent reads the file ([a guide for agents](docs/agent-guide.md#trying-it-on-an-agent)). |
 | [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 440. Download it to start a sheet of your own. |
 
 [![A loan of 5,000 at 6.9% over 12 months: a monthly payment of 432.40, then twelve rows of opening balance, interest, principal and closing balance, ending at 0.00, with 188.84 of interest in all.](examples/loan-schedule.sheet.svg)](examples/loan-schedule.sheet.svg)
@@ -258,7 +258,7 @@ In a file with several sheets, `show` and `csv` print the first sheet, or the on
 `embeds` checks each stack of a sheet's pages in a markdown document, and exits 1 if one is missing
 a page, is out of order, or lacks the blank lines or the `<br clear="all">` it needs; `--write`
 rewrites such stacks. With `--alt`, it also checks that each image's alt text names what it shows
-and tells an agent where the guide to the file's data is, and `--write --alt` writes it
+and tells an agent how to get the file and where the guide to its data is, and `--write --alt` writes it
 ([a guide for agents](docs/agent-guide.md#the-alt-text)).
 
 `check` reads a sheet without running its script. It fails when one of these is true:
