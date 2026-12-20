@@ -20,7 +20,8 @@ sheets and figures read. It comes in two phases:
 
 - **Phase 1 holds the JSON as text** ([phase 1](#phase-1-json-as-text)). The sheet's tab in the
   editor shows the JSON in a text box, and an edit takes effect when you leave the tab. Its picture
-  says only that it holds JSON data. The builder's data block becomes an object sheet too.
+  says only that it holds JSON data. An object sheet may be read-only, and the builder's data
+  block becomes one.
 - **Phase 2 lays out JSON that has a schema** ([phase 2](#phase-2-a-schema-and-a-layout)). A schema
   sheet, an ordinary sheet of cells, lists the file's types and their fields, one field a row. An
   object sheet whose JSON has a schema is laid out from it in rows of cells, with pages, and edited
@@ -69,7 +70,8 @@ and so on, holding `{}`.
 
 ### Editing its text
 
-The sheet's tab shows its JSON in a text box, in the space where a sheet's grid would be.
+The sheet's tab shows its JSON in a text box, in the space where a sheet's grid would be. The box
+of a [read-only object sheet](#read-only-object-sheets) can't be typed in.
 
 - **An edit takes effect when you leave the tab:** when you show another sheet, and when you save
   with Save, Save as… or Download a copy. Each formula that reads the object is then calculated
@@ -89,6 +91,18 @@ The sheet's tab shows its JSON in a text box, in the space where a sheet's grid 
   as they do in the expanded formula bar ([editing](editing.md)).
 - **The items that act on cells, rows, columns or pages are off** on an object sheet, and so is
   File > Export CSV.
+
+### Read-only object sheets
+
+- **An object sheet may be read-only,** with `data-readonly="on"` on its block. It is for data that
+  a program writes, such as a model's output, or that a builder reads and can't check
+  ([the builder's data](#the-builders-data)).
+- **In the editor, it is shown, not edited.** Its text can be selected and copied in its box, but
+  not typed over. Its tab starts with a padlock, and its tooltip says that the sheet is read-only.
+  It is renamed, moved and deleted as any object sheet is.
+- **The attribute is set and removed as text,** in the block, as an agent or a person edits any
+  block. The editor has no item for it.
+- **Formulas and figures read it** as they read any object sheet.
 
 ### Formulas
 
@@ -129,23 +143,40 @@ The sheet's tab shows its JSON in a text box, in the space where a sheet's grid 
 
 The data block that a builder reads ([figures](figures.md#data-from-outside-the-file)) becomes an
 object sheet. A file then holds JSON in one way only, which the builder, formulas and figures all
-read, and which the editor edits.
+read.
 
 - **`lib.data` is the object of the sheet that the builder block names,** in its `data-reads`
   attribute, as `<metadata class="ss-builder" data-reads="Data">`, or `null` when it names none.
-- **`build --data <data.json>`** writes the JSON, as it was written, into that sheet. When the
-  builder block names none, it makes an object sheet named `Data`, or the first of `Data2`, `Data3`
-  and so on that no sheet has, and names it there. `new --builder --data` does the same.
-- **`upgrade`** turns a file's data block into such an object sheet, after the file's other
-  sheets, keeps its JSON as it was, and names it in the builder block. The file's first page doesn't
-  change, so neither does its picture.
-- **An edit to that sheet runs the builder again** when it takes effect, since what the builder
-  makes depends on it. Each built sheet that matched the builder before the edit is rebuilt. One
-  that already differed keeps its cells, and stays marked ([editing](editing.md#builders)). Ctrl+Z
-  undoes the edit and the rebuild together.
-- **After editing that sheet's block as text,** run `build`, as after editing the builder. Until
-  then, the built sheets differ from what the builder makes, and `check` fails them.
-- **The editor still doesn't edit the builder,** only its data.
+  Renaming the sheet renames it there too, and deleting it is refused while the builder block names
+  it.
+- **`upgrade`** turns a file's data block into a read-only object sheet named `Data`, or the first
+  of `Data2`, `Data3` and so on that no sheet has, after the file's other sheets. It keeps the JSON
+  as it was, and names the sheet in the builder block. The editor didn't edit the data block, and it
+  doesn't edit this sheet, so the file works as it did. Its first page doesn't change, so neither
+  does its picture.
+- **`build --data <data.json>`** writes the JSON, as it was written, into that sheet, read-only or
+  not. When the builder block names none, it makes a read-only object sheet, named as `upgrade`
+  names one, and names it there. `new --builder --data` does the same.
+- **A builder that reads an editable object sheet gives a validator,** `validate`, beside its
+  sheets, as `return { sheets, validate: data => … }`. It receives an object that an edit would give
+  the sheet, frozen, and returns `null` when the builder can use it, or a message that says what is
+  wrong, as `'stations must be a list of names'`. A validator that throws refuses the object, with
+  the error's message. It runs in the sandbox, under the builder's limit, and must give the same
+  answer twice, as the builder must.
+- **An edit to an editable data sheet is checked when it would take effect:** that it is valid JSON,
+  then by the validator, then by running the builder with it. When any of them refuses it, the tab
+  can't be left, as with JSON that isn't valid, and the status line shows the validator's message or
+  the builder's error. When all pass, each built sheet that matched the builder before the edit is
+  rebuilt. One that already differed keeps its cells, and stays marked
+  ([editing](editing.md#builders)). Ctrl+Z undoes the edit and the rebuild together.
+- **A builder that reads an editable sheet and gives no validator** is refused by `build`, and
+  `check` fails its file. The editor shows the sheet as read-only, and the status line says why,
+  until the builder gives one.
+- **On the command line,** `build` and `build --data` run the validator on the data, and refuse
+  data that it refuses, and `check` fails a file whose data the validator refuses. After editing the
+  data sheet's block as text, run `build`, as after editing the builder. Until then, the built
+  sheets differ from what the builder makes, and `check` fails them.
+- **The editor still doesn't edit the builder,** only its data, when that is editable.
 
 ### The object block
 
@@ -180,6 +211,8 @@ These are the lines of an object sheet named Cafe, shortened:
   block by its format, not by the kind of sheet. `json` is the only value in this design. A table
   block has no `data-format` and holds a markdown table, as now, so no file changes when it is
   upgraded. A later kind of sheet whose text is neither would give a value of its own.
+- **`data-readonly="on"`** makes the sheet [read-only](#read-only-object-sheets). Left out, the
+  sheet is editable. The engine writes the attribute back as it found it.
 - **The reader goes by the block:** a sheet is an object sheet when an object block names it, and
   its place among the tabs is its block's place among the sheets' blocks. So an agent makes an
   object sheet by writing its block.
@@ -189,9 +222,10 @@ These are the lines of an object sheet named Cafe, shortened:
 - **The map gives the object block's lines,** under the sheet's name, as
   `"Cafe":{"ss-object":[12,40]}`, with no pages, since its page shows no rows.
 - **The guide gains a sentence for object blocks,** in the version that brings phase 1: "ss-object:
-  a JSON value, kept as typed; a formula reads it by its path, as Cafe.orders[0].qty." An agent
-  then needs no other document to read the object, or to edit it as text. A changed guide makes
-  phase 1 an engine version of its own ([a guide for agents](agent-guide.md#releases)).
+  a JSON value, kept as typed; a formula reads it by its path, as Cafe.orders[0].qty; with
+  data-readonly="on", the editor doesn't change it." An agent then needs no other document to read
+  the object, or to edit it as text. A changed guide makes phase 1 an engine version of its own
+  ([a guide for agents](agent-guide.md#releases)).
 - **A markdown document can embed an object sheet's page,** as `cafe.sheet.svg#Cafe`, which shows
   its line. `embeds --alt` calls it "a picture of the object sheet Cafe", and ends with the sentence
   for agents, which leads an agent to the JSON ([a guide for agents](agent-guide.md#the-alt-text)).
@@ -203,7 +237,9 @@ These are the lines of an object sheet named Cafe, shortened:
 - **`check`** fails a file with such a block, as it fails a file with any error.
 - **`show --sheet Cafe`** prints the JSON as the block holds it. **`csv`** refuses an object sheet,
   as it refuses a figure, since nested data has no one table to print.
-- **`build --data`** writes the builder's data sheet, and **`upgrade`** turns a data block into one
+- **`build --data`** writes the builder's data sheet, and **`upgrade`** turns a data block into a
+  read-only one. `build` and `check` run the validator of a builder that reads an editable sheet,
+  and refuse a builder that reads one without a validator
   ([the builder's data](#the-builders-data)).
 - **For an agent:** edit the object block as text, as you would an inputs block, then run `recalc`
   and `check`, or `build` for the builder's data sheet.
@@ -212,7 +248,8 @@ These are the lines of an object sheet named Cafe, shortened:
 
 Phase 2 adds schema sheets, and lays out the object of an object sheet whose block names a schema.
 An object sheet whose block names none keeps the text box of phase 1, so an object of any shape can
-still be kept, edited and read.
+still be kept, edited and read. A read-only object sheet with a schema is laid out as any other,
+and its cells can't be typed over.
 
 ### The schema sheet
 
@@ -634,23 +671,24 @@ chooses, and `embeds` keeps it up to date.
 
 ## Builders and the data block
 
-Phase 1 turns the data block into an object sheet, which the builder reads as `lib.data`
+Phase 1 turns the data block into a read-only object sheet, which the builder reads as `lib.data`
 ([the builder's data](#the-builders-data)), and lets a figure's `data` name an object sheet
-([figures](#figures)). Otherwise this design leaves [builders](builders.md) as they are. A builder
-makes no schema sheet and no object sheet, and reads only the one object sheet that its block names.
-A formula of a built sheet can read an object sheet, as any formula can.
+([figures](#figures)). A builder that reads an editable object sheet gives a validator. Otherwise
+this design leaves [builders](builders.md) as they are. A builder makes no schema sheet and no
+object sheet, and reads only the one object sheet that its block names. A formula of a built sheet
+can read an object sheet, as any formula can.
 
 ## Size
 
 Phase 1 adds to the engine the reading and writing of object blocks, their page, the text box and
-its checks of the JSON, the binding of objects to formulas, figures' data from objects, and the
-builder's data as an object sheet, which replaces the code of the data block. It reuses the formula
-bar's box and the figures' code, and should be small. Phase 2 adds the schema's reader and its
-checks, the layout, the JSON writer, editing through the layout, the two actions, and the notice
-and dialog, which reuse the builder's, and is the larger part. Every file with an engine pays for
-both ([open items](open-items.md), item 10), so each will be measured when it is built. The guide's
-sentences and the map's entries are in the file, not the engine, and code views add nothing to the
-engine.
+its checks of the JSON, the binding of objects to formulas, figures' data from objects, read-only
+sheets, and the builder's data as an object sheet, with its validator, which replaces the code of
+the data block. It reuses the formula bar's box and the figures' code, and should be small. Phase 2
+adds the schema's reader and its checks, the layout, the JSON writer, editing through the layout,
+the two actions, and the notice and dialog, which reuse the builder's, and is the larger part. Every
+file with an engine pays for both ([open items](open-items.md), item 10), so each will be measured
+when it is built. The guide's sentences and the map's entries are in the file, not the engine, and
+code views add nothing to the engine.
 
 ## Tests
 
@@ -677,11 +715,18 @@ engine.
   read it show `#ERR`, and `recalc` and `check` name its sheet.
 - `show --sheet` prints the JSON as kept, `csv` refuses an object sheet, and `embeds --write --alt`
   writes "a picture of the object sheet" for an image of one.
-- `upgrade` turns the rail line's data block into the object sheet Data, which the builder block
-  names, and its picture doesn't change. `build --data` writes the JSON into that sheet as written,
-  and makes the sheet in a file with none.
-- In the editor, an edit to the builder's data sheet runs the builder again, rebuilds each built
-  sheet that matched it, and leaves one that differed as it was. Ctrl+Z undoes both.
+- In Chrome, Firefox and WebKit, a read-only object sheet's text can be selected and copied but not
+  typed over, and its tab shows the padlock. Formulas and figures read it.
+- `upgrade` turns the rail line's data block into the read-only object sheet Data, which the builder
+  block names, and its picture doesn't change. `build --data` writes the JSON into that sheet as
+  written, and makes the sheet, read-only, in a file with none. Renaming the sheet renames it in the
+  builder block, and deleting it is refused.
+- A builder that reads an editable object sheet and gives no validator is refused by `build`, fails
+  `check`, and the editor shows its data sheet as read-only.
+- With a validator, an edit that it refuses can't leave the tab, and the status line shows its
+  message; so does an edit with which the builder throws. An edit that passes runs the builder
+  again, rebuilds each built sheet that matched it, and leaves one that differed as it was. Ctrl+Z
+  undoes both. `build --data` refuses data that the validator refuses.
 - An object block written by hand gives an object sheet after `recalc`.
 
 **Phase 2:**
@@ -736,7 +781,7 @@ Cafe. A document in `examples/markdown-embed/` could embed Summary and the figur
 what only the JSON holds, as the catering quote does for formulas
 ([a guide for agents](agent-guide.md#trying-it-on-an-agent)). Phase 2 would add the schema sheet
 Types, and lay Cafe out as [the layout](#the-layout) shows. The rail line's data block becomes its
-object sheet Data in phase 1.
+read-only object sheet Data in phase 1.
 
 ## Left for later
 
@@ -822,6 +867,9 @@ object sheet Data in phase 1.
 - **Keeping the data block beside object sheets.** A file would hold JSON in two ways: one that only
   the builder reads and the editor doesn't edit, and one that formulas and figures read and the
   editor edits.
+- **Every builder's data sheet editable, checked only by running the builder.** A builder given
+  data of the wrong shape may make wrong sheets without an error. A validator says what shape the
+  builder needs, in a message the status line can show, and a read-only sheet needs none.
 - **Leaving a key twice to `JSON.parse`,** which keeps the last without a word, so the text and the
   object read would differ.
 
@@ -835,9 +883,12 @@ object sheet Data in phase 1.
 - Its tab shows the JSON in a text box. An edit takes effect when you leave the tab or save, and
   neither is allowed while the text isn't valid JSON or has a key twice in one object. The status
   line shows the parser's message. Escape puts back the text as it last took effect.
-- The builder's data block becomes an object sheet, which the builder block names and the builder
-  reads as `lib.data`. An edit to it runs the builder again, and rebuilds each built sheet that
-  matched.
+- An object sheet may be read-only, with `data-readonly="on"`: the editor shows it, and doesn't
+  edit it.
+- The builder's data block becomes a read-only object sheet, which the builder block names and the
+  builder reads as `lib.data`. A builder that reads an editable object sheet gives a validator,
+  which, with the builder itself, checks each edit before it takes effect. An edit that passes runs
+  the builder again, and rebuilds each built sheet that matched.
 - A formula reads an object by its path, in JavaScript, and a figure's `data` may name an object
   sheet. Both follow each edit that takes effect.
 - A sheet's text block says what it holds with `data-format`, `json` here, and tools read it by
@@ -879,32 +930,34 @@ object sheet Data in phase 1.
 **Phase 1:**
 
 1. **Rebuilding on leaving the tab.** A builder may run for up to its 3 s limit, so leaving the tab
-   of the builder's data sheet could pause that long.
+   of an editable data sheet could pause that long, and longer with its validator.
 2. **What an object sheet's page says.** It could say more than that it holds JSON data, as the
    shape of the value: an object of 3 keys, or an array of 12 values.
 
 **Phase 2:**
 
-3. **Keys that look like whole numbers.** In every JavaScript object, keys such as `"7"` and `"42"`
+3. **A schema or a validator.** A builder's data sheet with a schema could be checked by its schema,
+   and need no validator, or a validator could check what a schema can't say.
+4. **Keys that look like whole numbers.** In every JavaScript object, keys such as `"7"` and `"42"`
    come first, in numeric order, whatever order they were added in. So a dictionary keyed by such
    numbers can't keep its order in the layout, or once the engine writes its JSON. Nothing sorts or
    moves elements either, and whether the file should write a dictionary's keys sorted, for
    steadier diffs, is open.
-4. **A new dictionary element's key.** Today a placeholder, `key1`, which is then typed over. The
+5. **A new dictionary element's key.** Today a placeholder, `key1`, which is then typed over. The
    editor could ask for the key instead.
-5. **The head of a dictionary's keys.** Always Key today. A dictionary field could name it, as SKU.
-6. **Keys that differ only in spaces or case** are different keys, so `"BEAN-1"` and `"BEAN-1 "`
+6. **The head of a dictionary's keys.** Always Key today. A dictionary field could name it, as SKU.
+7. **Keys that differ only in spaces or case** are different keys, so `"BEAN-1"` and `"BEAN-1 "`
    are two elements.
-7. **One error stops every object.** A schema with `#ERR` in any cell lays out no object that uses
+8. **One error stops every object.** A schema with `#ERR` in any cell lays out no object that uses
    it, even one whose types the error doesn't touch. This could be narrowed to the types that each
    root reaches.
-8. **When the JSON takes the engine's form.** The first edit through the layout writes the whole
+9. **When the JSON takes the engine's form.** The first edit through the layout writes the whole
    block in the engine's form, which can change many lines at once. Whether to do that as soon as
    a block names a schema, or to keep each line as typed where it can, is open.
 
 **Code views:**
 
-9. **Code views of tables.** `code` could print a sheet of cells' markdown table too, for an
+10. **Code views of tables.** `code` could print a sheet of cells' markdown table too, for an
    author who wants a table's values in the document as well as in its pictures.
-10. **A code view of part of the object,** as only the café's stock, named by a path after the
+11. **A code view of part of the object,** as only the café's stock, named by a path after the
     sheet's name.
