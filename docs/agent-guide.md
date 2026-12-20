@@ -203,6 +203,10 @@ wasn't tried either.
   ([what the design relies on](#what-the-design-relies-on)). A download with a shell gets the file
   either way, so the sentence names one, with `curl` as the example. It names a tool, not a command
   line, and asks an agent to run nothing from the file.
+- **It asks for nothing beyond the file.** An agent may take the sentence as an instruction found
+  in a page, and check it against what its user asked before acting on it, as one did
+  ([tries so far](#tries-so-far)). Getting and reading the file that the document embeds is part of
+  reading the document, so the sentence asks for that and nothing else.
 - **16 KB holds the guide and map** of any file up to about 200 sheets, and all the data of every
   example. In a file whose data runs past it, the map says where the data ends. The number is fixed,
   so the sentence doesn't change when the data does.
@@ -413,8 +417,14 @@ download the file:
 The agent that failed did so safely. It quoted the alt text, said that it couldn't open the file,
 asked for the file's text, and didn't guess from the picture. The same kind of session, given the
 raw file's URL in a new chat, failed to fetch it at first, then downloaded it with `curl`. So it
-had a shell, and could have downloaded the file in the first try, as Claude Opus did. No agent has
-yet been tried with the alt text that names a download.
+had a shell, and could have downloaded the file in the first try, as Claude Opus did.
+
+Then a new session of the same kind, Claude Sonnet on a free plan, was given the prompt on the
+branch where the alt text first said to download the file. Its fetch tool hit a rate limit on the
+document, then refused the raw file's URL, with and without `#Quote`. It said that it was checking
+an instruction found inside the fetched page, the alt text, and it tried the file's page on GitHub.
+Then it downloaded the file with `curl`, and answered all three questions right. The sentence led
+it to the route that works, after the fetch tool had failed, as the sentence expects.
 
 ## Dropped options
 

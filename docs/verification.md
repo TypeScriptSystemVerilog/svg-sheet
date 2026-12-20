@@ -616,8 +616,9 @@ skipped, as Playwright wasn't installed. The checks:
 12. How a given agent uses the guide for agents and the map. The tests check what the file holds,
     not what an agent does with it. [Trying it on an agent](agent-guide.md#trying-it-on-an-agent)
     says how to try one by hand, with the catering quote. Four agents were tried that way, in
-    December 2026, and three answered from the file; that section gives the results. None has yet
-    been tried with the alt text that says to download the file when a fetch tool fails on it.
+    December 2026, and three answered from the file; that section gives the results. With the alt
+    text that says to download the file when a fetch tool fails on it, the agent that had failed, a
+    free Claude Sonnet session, downloaded it with `curl` and answered right. That is one try.
 13. How much of a file each agent's tools read, and which tools reach it. One tool's web fetch was
     tried ([a guide for agents](agent-guide.md#what-the-design-relies-on)), and the agents tried by
     hand read 3 KB, 16 KB, and lines 1 to 39; the 16 KB in the alt text comes from these and from
