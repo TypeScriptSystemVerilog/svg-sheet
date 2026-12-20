@@ -130,3 +130,11 @@ engine version that closed it, and a new item goes at the end.
     in 0.21, made JSON a sheet of its own, edited as text in the browser, and the builder's data one
     such sheet. Phase 2, a proposal, would lay out JSON that has a schema, which a sheet of cells
     holds, in rows, and edit it through that layout.
+43. **Open:** WebKit draws HTML inside a `<foreignObject>` in the wrong place, or not at all, when
+    it gives an element a layer of its own, as it does for a box that scrolls or a positioned box
+    (WebKit bug 23113, open since 2009). So none of the editor's boxes scrolls itself. The tabs move
+    with buttons and the wheel. The object sheet's box and the expanded formula bar move with the
+    wheel and the caret, and show no scrollbar, or anything else to say they hold more. The menu's
+    lists are unpositioned for the same reason. WebKit's layer-based SVG engine draws these cases
+    right, but it is behind a setting. Once a Safari release turns it on, these workarounds can be
+    looked at again, though older Safari keeps the bug.

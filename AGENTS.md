@@ -75,11 +75,14 @@ After `build.mjs`, run `check` on the examples.
 - **Every sheet carries the engine, so its size matters.** [Open items](docs/open-items.md), item
   10, tracks it. Measure the bytes of `releases/<version>.min.js`, for example with `wc -c`.
 - **The editor runs inside an SVG `<foreignObject>`, where browsers differ.**
-  - WebKit draws a box that scrolls inside a `<foreignObject>` in the wrong place, or not at all.
-    Don't give the editor's HTML `overflow: auto` or `overflow: scroll`. Hide the overflow, and move
-    the content with buttons or a wheel handler, as the sheets' tabs do.
-  - WebKit also draws a positioned box, as one with `position: relative`, in the wrong place inside
-    a `<foreignObject>`, and takes its clicks there. Leave the editor's HTML unpositioned.
+  - WebKit draws an element inside a `<foreignObject>` in the wrong place, or not at all, when it
+    gives the element a layer of its own (WebKit bug 23113, open since 2009). It does so for a box
+    that scrolls, a positioned box, an opacity below 1, a transform, a filter, a mask, `will-change`,
+    a `<canvas>` and a `<video>`. It draws such a layer as if the root's viewBox began at 0 0, and
+    takes its clicks there. Give the editor's HTML none of these. Hide the overflow and move the
+    content with buttons or a wheel handler, as the sheets' tabs do, and leave every box
+    unpositioned. The one exception is the textarea that holds the focus for copy and paste, whose
+    opacity is 0: it is never seen.
   - The static view must look the same in librsvg as in browsers. librsvg drops a rule it doesn't
     understand, such as one with `:where()`, so keep the base style's selectors plain.
   - SMIL `begin` and `end` read a `-` or a `.` in an id as part of the timing, so a figure's ids
