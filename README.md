@@ -52,6 +52,8 @@ version's engine stays pinned in this repository, and `upgrade` moves a sheet to
 A sheet is one file, but what you see depends on where you open it. The file is the same
 everywhere; what differs is whether its script can run.
 
+![One file, budget.sheet.svg, holds its values, its inputs, the drawing and the engine, and is seen in three ways. As a picture, the calculated table drawn, in a markdown image, on GitHub or in librsvg, where no script runs. As text, the guide for agents, the table of values, the inputs and the markup, in the Code view, an editor or an AI agent, where nothing runs. As a spreadsheet, recalculated and ready to edit, when the file is opened from disk in Chrome, Edge or Firefox, where the engine runs. A picture of the figure Views in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.](docs/sheets/architecture.sheet.svg#Views)
+
 | View | What you see | Where you see it |
 | --- | --- | --- |
 | **Picture** | The calculated table, drawn. | A markdown image, on GitHub or anywhere else. A file's page on GitHub, and its Raw link. librsvg and other converters. |
@@ -208,7 +210,9 @@ embed the examples: a sheet, a stack, charts and a figure.
 
 **In your own repository,** AI coding agents can keep the sheets and their embeds up to date.
 [An AGENTS.md section](docs/agents-md-section.md) tells them how: copy it into the repository's
-`AGENTS.md`, the file of instructions that many agents read.
+`AGENTS.md`, the file of instructions that many agents read. This repository does the same with its
+own documents: their figures, charts and tables, such as the figure under
+[Three views of one file](#three-views-of-one-file), are files in [docs/sheets/](docs/sheets/).
 
 ## Editing a sheet
 
