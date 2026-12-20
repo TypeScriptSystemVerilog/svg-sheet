@@ -5,6 +5,11 @@ Open the file from disk in Chrome, Edge or Firefox. A toolbar above the grid hol
 Below it, a tab for each of the file's sheets sits above the column letters ([Sheets](#sheets)).
 Save is in the File menu.
 
+The editor is as wide as the window at least, so the formula bar has room however few columns the
+sheet has. The formula bar keeps at least 200 px. A message too long for the room left in the
+status line is cut off, and pointing at it shows all of it. While the formula bar has the focus, it
+takes the status line's room too, and the status line comes back when the edit ends.
+
 **Selecting.** Click a cell to select it, and drag or shift-click to select a range. Click a column
 letter or a row number to select the whole column or row, and drag or shift-click across letters or
 numbers to select several. Click the corner above the row numbers to select everything. The arrow
@@ -72,7 +77,7 @@ on a border edge counts as two clicks on the edge.
 | File | Save (Ctrl+S), Save as…, Download a copy, Export CSV, Page setup… ([Sheets](#sheets)), Builder ▸ ([Builders](#builders)). |
 | Edit | Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Fill ▸ Down (Ctrl+D) or Right (Ctrl+R), Clear contents (Delete), Delete rows, Delete columns. |
 | View | Expand formula bar (Ctrl+Shift+U), and Image view ▸ Show cell row/column headings and Show cell grid (below). |
-| Insert | Rows above, Rows below, Columns left, Columns right, Chart ([Charts](#charts)). |
+| Insert | Rows above, Rows below, Columns left, Columns right, Chart ([Charts](#charts)), Object sheet ([Object sheets](#object-sheets)). |
 | Format | Bold (Ctrl+B) and Italic (Ctrl+I), which toggle; Font size ▸, from 9 to 36 px; Text colour ▸, from seven swatches with black first, Automatic or a colour picker; Fill colour ▸, from twelve swatches in two rows (nine soft colours, white, and yellow and green for highlighting), No fill or a colour picker; Alignment ▸ General, Left, Centre or Right; Number ▸ the number formats; Borders ▸ (below); Fit column width; Keep with next row; Column heads row; Clear formatting (Ctrl+\\). |
 | Sheet | Insert sheet, Rename sheet…, Delete sheet, Move sheet left, Move sheet right ([Sheets](#sheets)). |
 
@@ -225,6 +230,12 @@ editor runs it once, when the file opens, and from then on knows which built she
 - **The editor doesn't edit the builder.** It is code, and is changed in a text editor, where it
   sits in its block. If the builder fails, the status line says why, and the sheets keep the status
   they were saved with.
+- **The builder's data** is an object sheet ([object sheets](#object-sheets)). When it isn't
+  read-only, an edit to it is checked by the builder's validator, then by the builder itself, when
+  you leave its tab, and then rebuilds each built sheet that matched the builder. A sheet that
+  differed keeps its cells. Until the edit passes, the tab can't be left, and the status line says
+  why. The data sheet can't be deleted, and when the builder gives no validator, it is shown
+  read-only ([the builder's data](builders.md#the-builders-data)).
 
 ## Figures
 
@@ -241,6 +252,28 @@ tools to draw one.
 - **A file of figures only** opens in the editor as any file does, with a tab for each figure
   ([files of figures only](figures.md#files-of-figures-only)). A figure's step controls work in the
   editor's view too.
+
+## Object sheets
+
+An object sheet holds JSON data, which the file's formulas and figures read by its path, as
+`Cafe.orders[0].qty` ([object sheets](object-sheets.md)).
+
+- **Its tab shows the JSON in a text box,** where a sheet shows its grid, as it was typed. The box
+  doesn't scroll: the wheel and the cursor move what doesn't fit.
+- **An edit takes effect when you leave the tab:** when you show another sheet, undo or redo,
+  insert a sheet, or save. Every formula is then calculated again, and each figure drawn from the
+  object is drawn again. Ctrl+Z on another sheet undoes the edit and shows the object sheet again.
+- **The tab can't be left while its text isn't valid JSON,** or has a key twice in one object.
+  Showing another sheet and saving are refused, and the status line says why, with the browser's
+  message for JSON that doesn't parse. Escape puts the text back as it last took effect.
+- **Insert > Object sheet** adds one after the sheet shown, named Object1, Object2 and so on,
+  holding `{}`, and puts the cursor in its box. It is renamed, moved and deleted as any sheet is,
+  and renaming it renames the paths that read it, as `Cafe.name` becomes `Shop.name`.
+- **A read-only object sheet,** marked `data-readonly="on"` in the file, shows its JSON, which can
+  be selected and copied but not typed over. Its tab starts with a padlock, and its tooltip says
+  that it is read-only.
+- **The items for cells are off,** as on a chart sheet, and so are Insert > Chart and Export CSV.
+  An object sheet is one page.
 
 ## Copy and paste, undo, the image view and saving
 

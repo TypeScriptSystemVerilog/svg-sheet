@@ -36,9 +36,12 @@ const PANTRY = path.join(HERE, 'examples/pantry-stock.sheet.svg');
 const TRAINS = path.join(HERE, 'examples/weekday-trains.sheet.svg'), HEADS_MD = path.join(HERE, 'docs/column-heads.md');
 // The example of builder tables: a builder whose lib.table makes Kit, over two pages, and Summary.
 const KIT = path.join(HERE, 'examples/camping-kit.sheet.svg');
-// The examples of figures, each a file of one figure, which carries the engine as every file does: the wash cycle, animated with
-// step controls, and the rail line, drawn from its data block.
+// The examples of figures, which carry the engine as every file does: the wash cycle, a file of one
+// figure, animated with step controls, and the rail line, drawn from the object sheet Data.
 const WASH = path.join(HERE, 'examples/wash-cycle.sheet.svg'), RAIL = path.join(HERE, 'examples/rail-line.sheet.svg');
+// The example of an object sheet: Summary, whose formulas read Cafe, an object sheet of a café's orders
+// and stock, by its path.
+const CAFE = path.join(HERE, 'examples/cafe-orders.sheet.svg');
 const EXAMPLES = fs.readdirSync(path.join(HERE, 'examples')).filter(f => f.endsWith('.sheet.svg')).sort();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'svg-sheet-test-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -74,6 +77,17 @@ const byHand = f => {
   const l = read(f).split('\n').map(x => x.startsWith('<script') ? engineLine(CURRENT.split('/')[1]) : x);
   l.splice(2, 0, ...GUIDE_LINES);
   fs.writeFileSync(f, l.join('\n'));
+};
+// A file as 0.20 wrote it: the 0.20 engine, and the 0.20 guide for agents on line 4.
+const GUIDE_020 = read(path.join(HERE, 'releases/0.20.guide.txt')).replace(/\n$/, '');
+const as020 = t => t.split('\n').map((l, i) => l.startsWith('<script') ? engineLine('0.20') : i === 3 ? GUIDE_020 : l).join('\n');
+// The rail line as 0.20 wrote it: its builder's data in a data block after the builder, which the
+// builder read as lib.data, and no object sheet Data.
+const rail020 = () => {
+  const t = read(RAIL), json = /\n<metadata class="ss-object" data-name="Data" data-format="json" data-readonly="on"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>\n/.exec(t)[1];
+  return as020(t.replace(/\n<metadata class="ss-object" data-name="Data"[\s\S]*?\n\]\]><\/metadata>/, '').replace('<metadata class="ss-builder" data-reads="Data">', '<metadata class="ss-builder">')
+    .replace(/(\n<metadata class="ss-builder">[\s\S]*?\n\]\]><\/metadata>)/, (m, b) => `${b}\n<metadata class="ss-data"><![CDATA[\n${json}\n]]></metadata>`)
+    .replace(/\n<view id="Data"[^\n]*/, '').replace(/\n<svg class="ss-sheet" data-name="Data"[\s\S]*?\n<\/svg>/, ''));
 };
 // The budget without its page, its picture fitted to the sheet, as in files written before 0.7.
 const FITTED = path.join(tmp, 'fitted.sheet.svg');
@@ -382,6 +396,238 @@ async function scrollBoxes(drv, drift, blank) {
 // of its drawing's <g>, which has no transform. The frame's own measures differ: Chrome gives it
 // the bounding box of what it draws, and Firefox a screen transform without its x and y.
 const FIG_ORIGIN = ev => async () => ev(`(m => [Math.round(m.e), Math.round(m.f)])(document.querySelector('svg.ss-fig > g').getScreenCTM())`);
+// The bar's room, in a browser that d drives as objectBoxes's driver does, with dblclick and enter,
+// and size, which sets the window's size. However few columns the sheet has, the editor is as wide
+// as the window at least, less its scrollbar, with no scrollbar across; the formula box keeps
+// 200 px; the status line is cut off to make room, with the whole message as its tooltip; and the
+// formula box, while it holds an edit, takes the status line's room, drawn there. The file never
+// takes the editor's width. Each check that fails adds a line to what it returns.
+async function barRoom(d, cafe, plan) {
+  const found = [], expect = (what, good, got) => { if (!good) found.push(`${what}: ${JSON.stringify(got)}`); };
+  const m = async () => JSON.parse(await d.ev(`JSON.stringify((() => { const r = s => document.querySelector(s).getBoundingClientRect(), st = document.querySelector('.st'), f = r('.f');
+    return { root: +document.documentElement.getAttribute('width'), room: document.documentElement.clientWidth, across: document.scrollingElement.scrollWidth, f: Math.round(f.width), right: Math.round(f.right),
+      mid: Math.round(f.top + f.height / 2), st: getComputedStyle(st).display, stW: Math.round(r('.st').width), cut: st.scrollWidth > st.clientWidth, title: st.title, text: st.textContent }; })())`));
+  const same = async f => (await d.ev('SvgSheet.text()')) === fs.readFileSync(f, 'utf8');
+  await d.size(1280, 500);
+  await d.goto(cafe);
+  const a = await m();
+  expect('in a window 1280 px wide, the café\'s Summary of 2 columns spans the window, with no scrollbar across, and the formula box has the room the status line leaves',
+    a.root === a.room && a.root >= 1265 && a.across <= a.room && a.f >= 600 && a.st !== 'none' && a.text.startsWith('svg-sheet ') && a.title === a.text, a);
+  expect('the file keeps its own width', await same(cafe), 'SvgSheet.text() differs from the file');
+  // A character too: headless Firefox, like a window that isn't active, focuses the box without
+  // a focus event, and the box takes over the edit at its first key. Escape takes it back.
+  await d.click('.f');
+  await d.type('x');
+  const b = await m(), px = pixels(await d.shot());
+  expect('the formula box, editing, takes the status line\'s room, and its blue border is drawn at its right edge',
+    b.st === 'none' && b.f >= a.f + a.stW && near(px(b.right - 1, b.mid), [9, 105, 218], 40), { ...b, pixel: px(b.right - 1, b.mid) });
+  await d.escape();
+  const c = await m();
+  expect('Escape ends the edit, giving the focus back to the grid and the status line its place', c.st !== 'none' && c.f === a.f, c);
+  await d.goto(plan);
+  const p = await m();
+  await d.ev(`SvgSheet.sheet('Summary')`);
+  const q = await m();
+  expect('the savings plan, taller than the window, spans the room its scrollbar leaves, with no scrollbar across; its short Summary spans the window again',
+    p.root === p.room && p.across <= p.room && q.root === q.room && q.across <= q.room, [p, q]);
+  await d.size(420, 600);
+  await d.goto(cafe);
+  const n = await m();
+  await d.dblclick('[data-sheet=Summary]');
+  await d.type('1x');
+  await d.enter();
+  await d.idle();
+  const l = await m();
+  expect('in a window 420 px wide, the editor is 480 px wide, and the formula box keeps 200 px when a long message cuts the status line off, which has the whole message as its tooltip',
+    n.root === 480 && n.f === 200 && l.f === 200 && l.text.startsWith('not renamed: a sheet\'s name is a letter') && l.cut && l.title === l.text, [n, l]);
+  expect('the file is unchanged', await same(cafe), 'SvgSheet.text() differs from the file');
+  return found;
+}
+// Whether a pixel is within tol of a colour, in each channel.
+const near = (p, c, tol) => p.every((v, i) => Math.abs(v - c[i]) <= tol);
+// The editor's box for an object sheet, in a browser that d drives: goto opens a file, ev runs an
+// expression, click takes a cell, a selector or menu:Item, as CENTRE does, type types into what has the
+// focus, and escape, undo (Ctrl+Z), shot and wheel do what they say. Each check that fails adds a line
+// to what it returns. The window is 900 x 400, so the menus fit in it.
+async function objectBoxes(d, cafe, fig) {
+  const found = [], want = (good, label, got) => { if (!good) found.push(`${label}: ${JSON.stringify(got)}`); };
+  const ev = d.ev, box = () => ev(`document.querySelector('.obj').value`), name = () => ev('SvgSheet.model.name'), st = () => ev(`document.querySelector('.st').textContent`);
+  const shown = () => ev(`document.querySelector('.obj').closest('foreignObject').getAttribute('visibility')`), focused = () => ev(`document.activeElement === document.querySelector('.obj')`);
+  const tabs = () => ev(`[...document.querySelectorAll('.tab[data-sheet]')].map(b => b.textContent).join()`);
+  const select = async (from, n = from.length) => { await d.click('.obj'); await ev(`(t => { const i = t.value.indexOf(${q(from)}); t.setSelectionRange(i, i + ${n}); return 1; })(document.querySelector('.obj'))`); };
+  const tab = async n => { await d.click(`.tab[data-sheet="${n}"]`); await sleep(50); await d.idle(); };
+  const menu = async (...names) => { await d.click('.mb'); for (const x of names) await d.click('menu:' + x); await sleep(50); await d.idle(); };
+  const json = /\n<metadata class="ss-object" data-name="Cafe" data-format="json"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>\n/.exec(read(cafe))[1];
+  await d.goto(cafe);
+  want(await shown() === 'hidden', 'on Summary, the box is hidden', await shown());
+  await tab('Cafe');
+  let got = [await name(), await shown(), await focused(), await box() === json, await ev(`document.querySelector('.obj').readOnly`)];
+  want(same(got, ['Cafe', 'visible', true, true, false]), 'a click on the tab of Cafe shows its JSON as typed, in a box that has the focus and takes typing', got);
+  // The box draws its text: dark pixels in its first lines. With the same JSON on more lines than fit,
+  // the wheel moves the text on, and it is still drawn; Escape puts back the text as it was.
+  const r = JSON.parse(await ev(`JSON.stringify((b => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })(document.querySelector('.obj')))`));
+  const inked = async () => { const px = pixels(await d.shot()); let n = 0; for (let y = r[1] + 2; y < r[1] + 80; y++) for (let x = r[0] + 2; x < r[0] + 300; x++) if (px(x, y)[0] < 120) n++; return n; };
+  const before = await inked();
+  await ev(`(t => { t.value = JSON.stringify(JSON.parse(t.value), null, 2); return 1; })(document.querySelector('.obj'))`);
+  await d.wheel(r[0] + 100, r[1] + 50, 60);
+  await sleep(200);
+  got = [before, await ev(`document.querySelector('.obj').scrollTop`), await inked()];
+  await d.escape();
+  got.push(await box() === json);
+  want(r[2] - r[0] === 900 && r[3] === 400 && got[0] > 100 && got[1] === 60 && got[2] > 100 && got[3], 'the box fills the window under the bar and draws its text, and the wheel moves the text 3 lines on, still drawn', [r, ...got]);
+  // JSON that isn't valid: leaving and saving are refused, and Escape puts the text back.
+  await select('{', 0);
+  await d.type('x');
+  await tab('Summary');
+  const why = await st();
+  await menu('File', 'Download a copy');
+  got = [await name(), /JSON|token|unexpected/i.test(why), await st() === why];
+  want(same(got, ['Cafe', true, true]), 'with JSON that isn\'t valid, a click on another tab and Download a copy are refused, and the status line says why', [...got, why]);
+  await d.escape();
+  want(await box() === json, 'Escape puts the JSON back as it was', (await box()).slice(0, 20));
+  // A valid edit takes effect on leaving the sheet; Ctrl+Z on Summary goes back to Cafe, as it was.
+  await select('Harbour');
+  await d.type('Quay');
+  await tab('Summary');
+  got = [await name(), await ev(`document.getElementById('A1').textContent`)];
+  await d.undo();
+  await d.idle();
+  got.push(await name(), await box() === json);
+  want(same(got, ['Summary', 'Quay Café', 'Cafe', true]), 'an edit takes effect when the tab of Summary is clicked, and its formulas read it; Ctrl+Z there shows Cafe again, with its JSON as it was', got);
+  // A key twice in one object is refused, as JSON that isn't valid is.
+  await select('"name"', 0);
+  await d.type('"name": "x", ');
+  await tab('Summary');
+  got = [await name(), await st()];
+  want(same(got, ['Cafe', 'The key "name" is twice in one object']), 'a key twice in one object is refused, and the status line names it', got);
+  await d.escape();
+  // Insert > Object sheet, and what the menus offer an object sheet.
+  await menu('Insert', 'Object sheet');
+  got = [await name(), await box(), await focused(), await tabs(), (await ev('SvgSheet.text()')).includes('\n<metadata class="ss-object" data-name="Object1" data-format="json"><![CDATA[\n{}\n]]></metadata>\n')];
+  want(same(got, ['Object1', '{}', true, 'Summary,Cafe,Object1', true]), 'Insert > Object sheet adds Object1 after Cafe, holding {}, with the focus in its box, and the file gets its block', got);
+  await d.click('.mb');
+  await d.click('menu:File');
+  const csv = await ev(`[...document.querySelectorAll('.menu button')].find(b => b.textContent === 'Export CSV').disabled`);
+  await d.click('menu:Format');
+  const cap = await ev(`document.querySelector('.menu .cap')?.textContent ?? null`);
+  await d.escape();
+  want(csv === true && cap === 'An object sheet has no cells', 'on an object sheet, Export CSV is off, and Format says the sheet has no cells', [csv, cap]);
+  // Renaming Cafe renames the paths that read it, and deleting it turns them into REF_ERROR, which shows #REF.
+  await tab('Cafe');
+  await menu('Sheet', 'Rename sheet…');
+  await d.type('Shop');
+  await d.enter();
+  await d.idle();
+  await tab('Summary');
+  got = [await ev('SvgSheet.model.cells.A1.input'), await ev(`document.getElementById('A1').textContent`)];
+  await tab('Shop');
+  await menu('Sheet', 'Delete sheet');
+  await tab('Summary');
+  got.push(await ev('SvgSheet.model.cells.A1.input'), await ev(`document.getElementById('A1').textContent`));
+  want(same(got, ['=Shop.name', 'Harbour Café', '=REF_ERROR.name', '#REF']), 'renaming Cafe renames the paths that read it, and deleting it makes them show #REF', got);
+  // A figure drawn from Cafe is drawn again when an edit to Cafe takes effect: its first bar, for 40
+  // coffee beans, is 8 px long, and 16 px for 80.
+  await d.goto(fig);
+  const bar = () => ev(`document.querySelector('svg.ss-fig > g > rect')?.getAttribute('width') ?? null`);
+  await tab('Bars');
+  got = [await bar()];
+  await tab('Cafe');
+  await select('"qty": 40');
+  await d.type('"qty": 80');
+  await tab('Bars');
+  got.push(await bar());
+  want(same(got, ['8', '16']), 'a figure drawn from Cafe is drawn again when an edit to Cafe takes effect', got);
+  return found;
+}
+// The builder's data in the editor: items, whose builder reads the object sheet Data and gives a
+// validator; locked, whose builder gives none; and the rail line, whose Data is read-only.
+async function dataBoxes(d, items, locked, rail) {
+  const found = [], want = (good, label, got) => { if (!good) found.push(`${label}: ${JSON.stringify(got)}`); };
+  const ev = d.ev, box = () => ev(`document.querySelector('.obj').value`), name = () => ev('SvgSheet.model.name'), st = () => ev(`document.querySelector('.st').textContent`);
+  const tabs = () => ev(`[...document.querySelectorAll('.tab[data-sheet]')].map(b => b.textContent + (b.classList.contains('ro') ? '(ro)' : '') + (b.classList.contains('drift') ? '(drift)' : '')).join()`);
+  const select = async (from, n = from.length) => { await d.click('.obj'); await ev(`(t => { const i = t.value.indexOf(${q(from)}); t.setSelectionRange(i, i + ${n}); return 1; })(document.querySelector('.obj'))`); };
+  const tab = async n => { await d.click(`.tab[data-sheet="${n}"]`); await sleep(50); await d.idle(); };
+  const menu = async (...names) => { await d.click('.mb'); for (const x of names) await d.click('menu:' + x); await sleep(50); await d.idle(); };
+  const cell = id => ev(`document.getElementById(${q(id)})?.textContent ?? null`);
+  await d.goto(items);
+  await tab('Data');
+  await select('"qty": 3');
+  await d.type('"qty": 7');
+  // Items asked for twice while the builder checks the data, as by two quick clicks on its tab: the
+  // edit takes effect once, so one Ctrl+Z undoes it, and Edit > Redo redoes it. In the box, Ctrl+Y is
+  // the box's own.
+  await ev(`(SvgSheet.sheet('Items'), SvgSheet.sheet('Items'), 1)`);
+  await ev(`new Promise(r => { const t = setInterval(() => { if (SvgSheet.model.name === 'Items') { clearInterval(t); r(1); } }, 20); })`);
+  await d.idle();
+  let got = [await name(), await cell('B1'), await tabs()];
+  await d.undo();
+  await d.idle();
+  got.push(await name(), (await box()).includes('"qty": 3'));
+  await menu('Edit', 'Redo');
+  await tab('Items');
+  got.push(await cell('B1'));
+  want(same(got, ['Items', '7', 'Items,Data', 'Data', true, '7']), 'an edit to Data that its builder\'s validator takes rebuilds Items, which stays in sync, once for two clicks, so one Ctrl+Z undoes it and Edit > Redo redoes it', got);
+  await tab('Data');
+  await select('"qty": 7');
+  await d.type('"qty": "x"');
+  await tab('Items');
+  got = [await name(), await st()];
+  want(same(got, ['Data', 'each item has a qty, a number']), 'one that the validator refuses is refused, and the status line gives its message', got);
+  await d.escape();
+  await tab('Items');
+  await ev(`SvgSheet.commit([['A2', 'Brushes']]).then(() => 1)`);
+  await d.idle();
+  await tab('Data');
+  await select('"qty": 7');
+  await d.type('"qty": 8');
+  await tab('Items');
+  got = [await cell('B1'), await cell('A2'), await tabs()];
+  await d.undo();
+  await d.idle();
+  got.push(await name(), (await box()).includes('"qty": 7'));
+  want(same(got, ['7', 'Brushes', 'Items(drift),Data', 'Data', true]), 'once Items is changed by hand, an edit to Data leaves it as it is; Ctrl+Z on Items shows Data again, as it was', got);
+  await menu('Sheet', 'Delete sheet');
+  got = [await tabs(), await st()];
+  await menu('Sheet', 'Rename sheet…');
+  await d.type('Stock');
+  await d.enter();
+  await d.idle();
+  got.push(await tabs(), (await ev('SvgSheet.text()')).includes('\n<metadata class="ss-builder" data-reads="Stock"><![CDATA[\n'));
+  want(same(got, ['Items(drift),Data', 'the builder reads Data as its data, so it stays', 'Items(drift),Stock', true]), 'Data can\'t be deleted, and renaming it renames what the builder block reads', got);
+  for (const [f, label, status] of [[locked, 'whose builder gives no validator', 'Data is read-only here, since the builder that reads it gives no validate function'], [rail, 'marked read-only', null]]) {
+    await d.goto(f);
+    const first = await name();
+    await tab('Data');
+    const was = await box();
+    await d.click('.obj');
+    await d.type('x');
+    got = [await tabs(), await ev(`document.querySelector('.obj').readOnly`), await box() === was, status === null || await st() === status];
+    want(same(got, [`${first},Data(ro)`, true, true, true]), `a Data sheet ${label} is read-only, with a padlock on its tab, and typing changes nothing`, got);
+  }
+  return found;
+}
+// The café with a builder whose figure, Bars, is drawn from the object sheet Cafe and a cell of Summary:
+// a bar for each item of stock, as long as its quantity over 5, and whether draw's object is frozen.
+const cafeFigure = (dir, name) => {
+  const f = copy(name, dir, CAFE);
+  edit(f, '\n<style class="ss-base">', '\n<metadata class="ss-builder"><![CDATA[\n' +
+    "return { sheets: [{ name: 'Bars', figure: { width: 300, height: 120, alt: 'Stock by item.', data: ['Cafe', 'Summary.B2'], draw: ([cafe, orders]) => {\n" +
+    "  const frozen = Object.isFrozen(cafe) && Object.isFrozen(cafe.stock['CUP-8']);\n" +
+    "  return Object.values(cafe.stock).map((s, i) => lib.el('rect', { x: 0, y: i * 30, width: s.qty / 5, height: 20 })).join('\\n') + '\\n' + lib.text(0, 110, frozen + ' ' + orders.values[0][0]);\n} } }] };\n" +
+    ']]></metadata>\n<style class="ss-base">');
+  return [f, cli('build', f)];
+};
+// The files dataBoxes opens, in dir: items, and locked, whose builder gives no validator.
+const DATA_JS = "const cells = {};\nlib.data.items.forEach((it, i) => { cells['A' + (i + 1)] = it.name; cells['B' + (i + 1)] = it.qty; });\n" +
+  "return { page: '400x150', sheets: [{ name: 'Items', cells }],\n  validate: d => !Array.isArray(d.items) ? 'items is a list' : d.items.some(it => typeof it.qty !== 'number') ? 'each item has a qty, a number' : null };\n";
+const dataFiles = (dir, tag) => [DATA_JS, DATA_JS.replace(/,\n  validate: .*\n/, ' };\n')].map((code, i) => {
+  const js = path.join(dir, `items-${tag}${i}.js`), json = path.join(dir, `items-${tag}.json`), f = path.join(dir, `items-${tag}${i}.sheet.svg`);
+  fs.writeFileSync(js, code);
+  fs.writeFileSync(json, '{ "items": [{ "name": "Pens", "qty": 3 }, { "name": "Ink", "qty": 2 }] }\n');
+  cli('new', f, '--builder', js, '--data', json);
+  edit(f, '<metadata class="ss-object" data-name="Data" data-format="json" data-readonly="on">', '<metadata class="ss-object" data-name="Data" data-format="json">');
+  return f;
+});
 // A copy of the budget without its guide for agents, which the editor opens but won't save, and what
 // it says; and the menu items that would save it.
 const NO_GUIDE_SAY = 'not saved: the file has no guide for agents; run node sheet.mjs upgrade on it';
@@ -491,18 +737,19 @@ console.log('# command line');
      t.includes('\n<metadata class="ss-table" data-name="Sheet1"><![CDATA[\n| | A | B | C | D | E |\n|---|---|---|---|---|---|\n| 1 | Home office budget | | | | |\n') &&
      t.includes('\n| 10 | Discount on orders over $1,000 | 10% | | -124.65 | |\n| 11 | Sales tax | 8.25% | | 92.55 | |\n| 12 | Total | | | 1,214.38 | |\n]]></metadata>\n'));
   // A document with several sheets has a table and an inputs block for each, sheet by sheet, and a
-  // chart sheet a chart block in their place. An empty sheet, such as the blank example, has neither.
-  // A figure has no block, so a file of figures only starts with its builder.
-  ok('in every example the tables come straight after the title and description, each followed by its inputs block, and each chart\'s block in its place among them, then the builder and the data block, if any, then the styles',
+  // chart sheet a chart block in their place, as an object sheet has its object block. An empty sheet,
+  // such as the blank example, has neither. A figure has no block, so a file of figures only starts
+  // with its builder, or with the object sheet its builder reads.
+  ok('in every example the tables come straight after the title and description, each followed by its inputs block, and each chart\'s and object sheet\'s block in its place among them, then the builder, if any, then the styles',
      EXAMPLES.every(n => {
        const l = read(path.join(HERE, 'examples', n)).split('\n'), i = s => l.findIndex(x => x.startsWith(s));
        if (!l.some(x => x.startsWith('<metadata') && !x.startsWith('<metadata class="ss-guide">'))) return n === 'blank.sheet.svg';
-       const blocks = l.slice(i('<desc>') + 1, i('<style class="ss-base">')).filter(x => x.startsWith('<metadata')), rest = blocks.filter(x => !/^<metadata class="ss-(builder|data)"/.test(x));
-       if (!['', 'builder', 'builder,data'].includes(blocks.slice(rest.length).map(x => /class="ss-(\w+)"/.exec(x)[1]).join())) return false;
-       const kinds = rest.map(x => /class="ss-(table|inputs|chart)"(?: data-name="([^"]*)")?/.exec(x).slice(1).join(':'));
-       const names = [...new Set(kinds.map(k => k.split(':')[1]))];
-       return l[i('<desc>') + 1].startsWith(rest.length ? '<metadata class="ss-table"' : '<metadata class="ss-builder">') &&
-         kinds.join() === names.flatMap(nm => kinds.includes(`chart:${nm}`) ? [`chart:${nm}`] : [`table:${nm}`, ...(kinds.includes(`inputs:${nm}`) ? [`inputs:${nm}`] : [])]).join();
+       const start = Math.max(i('<desc>'), i('<title>')), blocks = l.slice(start + 1, i('<style class="ss-base">')).filter(x => x.startsWith('<metadata')), rest = blocks.filter(x => !/^<metadata class="ss-builder"/.test(x));
+       if (!['', 'builder'].includes(blocks.slice(rest.length).map(x => /class="ss-(\w+)"/.exec(x)[1]).join())) return false;
+       const kinds = rest.map(x => /class="ss-(table|inputs|chart|object)"(?: data-name="([^"]*)")?/.exec(x).slice(1).join(':'));
+       const names = [...new Set(kinds.map(k => k.split(':')[1]))], own = nm => ['chart', 'object'].find(k => kinds.includes(`${k}:${nm}`));
+       return l[start + 1] === blocks[0] &&
+         kinds.join() === names.flatMap(nm => own(nm) ? [`${own(nm)}:${nm}`] : [`table:${nm}`, ...(kinds.includes(`inputs:${nm}`) ? [`inputs:${nm}`] : [])]).join();
      }));
   const f = copy('stale-table.svg');
   edit(f, '| 12 | Total | | | 1,214.38 | |', '| 12 | Total | | | 1,214.39 | |');
@@ -543,18 +790,18 @@ console.log('# command line');
   // text off, by 0.4 and 0.5, which write what 0.6 does for a sheet with no font size in a style,
   // by 0.7 and 0.8, whose base style lacks the chart rules, by 0.9 to 0.16, whose base style's text
   // rule 0.17 changes to leave out a figure's text, and by 0.17 and 0.18, whose files later engines
-  // change only in their root line and engine line, and 0.19, which wrote a file of one sheet in a
-  // form of its own, drawn at the root. Since 0.15 the grid leaves out the rows whose text runs over a
+  // change only in their root line and engine line, 0.19, which wrote a file of one sheet in a
+  // form of its own, drawn at the root, and 0.20, which kept a builder's data in a data block. Since 0.15 the grid leaves out the rows whose text runs over a
   // column's line, which the budget's note does, so its grid path changes too, but from 0.15 on
   // itself. Every example carries the engine, the files of figures only included, and so the notice.
   const notice = `<![CDATA[/*! ${CURRENT.replace('/', ' engine ')} | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){`;
   const figuresOnly = n => { const lines = read(path.join(HERE, 'examples', n)).match(/^<svg class="ss-sheet".*$/gm) || []; return lines.length > 0 && lines.every(l => l.includes(' data-figure=')); };
   ok('every example\'s engine starts with the licence notice, inside the pinned code, the examples of figures only included',
-     EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)) && EXAMPLES.filter(figuresOnly).join() === 'rail-line.sheet.svg,wash-cycle.sheet.svg');
+     EXAMPLES.every(n => read(path.join(HERE, 'examples', n)).includes(notice)) && EXAMPLES.filter(figuresOnly).join() === 'wash-cycle.sheet.svg');
   // A sheet's text without the clips that cut text off: each <clipPath id="clip-A1">…</clipPath>,
   // and each clip-path="url(#clip-A1)" attribute that uses one.
   const uncut = s => s.replace(/<clipPath id="clip-[A-Z]+\d+">.*?<\/clipPath>/g, '').replace(/ clip-path="url\(#clip-[A-Z]+\d+\)"/g, '');
-  // A file of one sheet as 0.20 writes it, as the older form wrote it: without the guide, the sheet's
+  // A file of one sheet as 0.20 and later write it, as the older form wrote it: without the guide, the sheet's
   // view and its <svg class="ss-sheet">, and with ids and blocks that don't name the sheet.
   const unnamed = t => t.split('\n').filter((l, i) => (i < 2 || i > 5) && !l.startsWith('<view id="Sheet1"') && !l.startsWith('<svg class="ss-sheet" data-name="Sheet1"'))
     .join('\n').replace(/ data-name="Sheet1"/g, '').replace(/(id="|#)(clip-)?Sheet1\./g, '$1$2');
@@ -574,6 +821,27 @@ console.log('# command line');
        r.status === 0 && read(f) === read(FITTED) && diff.length === (style ? 8 : 6) + (gridded ? 2 : 0) && diff.some(l => l.startsWith('<path class="ss-line"')) === gridded &&
        diff.filter(l => l.startsWith('<rect class="ss-bg"')).length === 2, r.out + diff.map(l => l.slice(0, 80)).join('\n'));
   }
+  // 0.20 wrote the form this version writes, so upgrade changes only the version, the guide and the engine.
+  const b20 = path.join(tmp, 'budget-0.20.sheet.svg');
+  fs.writeFileSync(b20, as020(read(EXAMPLE)));
+  let r = cli('recalc', b20);
+  const was = read(b20);
+  const ran = [r.status, was.split('\n')[1].includes('data-sheet="svg-sheet/0.20"'), was.split('\n')[3] === GUIDE_020, cli('check', b20).status];
+  r = cli('upgrade', b20);
+  const diff = changed(sheetPart(was), sheetPart(read(b20)));
+  ok(`a 0.20 file recalculates with the 0.20 engine and passes check; upgrade moves it to ${CURRENT.split('/')[1]}, giving the example byte for byte, and besides the engine changes only the root line and the guide`,
+     same(ran, [0, true, true, 0]) && r.status === 0 && read(b20) === read(EXAMPLE) && diff.length === 4 && diff.filter(l => l.startsWith('<svg xmlns=')).length === 2, JSON.stringify(ran) + r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+  // The rail line as 0.20 wrote it, with its builder's data in a data block.
+  const r20 = path.join(tmp, 'rail-0.20.sheet.svg');
+  fs.writeFileSync(r20, rail020());
+  r = cli('recalc', r20);
+  const had = read(r20), ran20 = [r.status, cli('check', r20).status, had.includes('\n<metadata class="ss-data"><![CDATA[\n{\n  "line": "Coast line",')];
+  r = cli('upgrade', r20);
+  const now = read(r20), view = s => s.split('\n').find(l => l.startsWith('<view id="Line"'));
+  ok('upgrade turns a 0.20 file\'s data block into a read-only object sheet, Data, after its other sheets, which the builder block names, keeping the JSON as written; the first page doesn\'t change, and the file is the rail line example byte for byte',
+     same(ran20, [0, 0, true]) && r.status === 0 && !now.includes('class="ss-data"') && now.includes('\n<metadata class="ss-builder" data-reads="Data"><![CDATA[\n') &&
+     now.includes('\n<metadata class="ss-object" data-name="Data" data-format="json" data-readonly="on"><![CDATA[\n' + /\n<metadata class="ss-data"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>/.exec(had)?.[1] + '\n]]></metadata>\n') &&
+     view(now) === view(had) && now === read(RAIL) && cli('check', r20).status === 0, JSON.stringify(ran20) + r.out);
 }
 
 // ---- the guide for agents ------------------------------------------------------------------------------
@@ -607,7 +875,8 @@ function altPages(text, name) {
 }
 // What is wrong with a file's map: each range must hold exactly its block's text, between the lines
 // that open and close the block, or a figure's drawing; end is the last block's closing line; every
-// sheet is there; and its pages are what altPages works out.
+// sheet is there; and its pages are what altPages works out, but for an object sheet's, which has
+// none in the map.
 function mapProblems(text) {
   const lines = text.split('\n'), out = [];
   let map;
@@ -623,6 +892,11 @@ function mapProblems(text) {
       if (!lines[a - 1]?.startsWith('<svg class="ss-fig"') || lines[a - 3] !== `<svg class="ss-sheet" data-name="${name}"${attrs}>` || lines[b - 1] !== '</svg>' || lines[b] !== '</svg>') out.push(`figure ${name}: ${a}, ${b}`);
       continue;
     }
+    if (/ data-object=/.test(attrs)) {
+      const open = lines.findIndex(l => l.startsWith(`<metadata class="ss-object" data-name="${name}" `) && l.endsWith('><![CDATA[')), range = open < 0 ? undefined : [open + 2, lines.indexOf(']]></metadata>', open)];
+      if (!same(m['ss-object'], range) || Object.keys(m).length !== 1) out.push(`${name}: ${JSON.stringify(m)}, its text is on ${JSON.stringify(range)}`);
+      continue;
+    }
     const want = / data-chart=/.test(attrs) ? ['ss-chart'] : ['ss-table', 'ss-inputs'];
     for (const cls of want) {
       const open = lines.indexOf(`<metadata class="${cls}" data-name="${name}"><![CDATA[`);
@@ -631,9 +905,9 @@ function mapProblems(text) {
     }
     if (!/ data-chart=/.test(attrs) && !same(m.pages, altPages(text, name))) out.push(`${name} pages: ${JSON.stringify(m.pages)}, --alt worked out ${JSON.stringify(altPages(text, name))}`);
   }
-  for (const cls of ['ss-builder', 'ss-data']) {
-    const open = lines.indexOf(`<metadata class="${cls}"><![CDATA[`), range = open < 0 ? undefined : [open + 2, lines.indexOf(']]></metadata>', open)];
-    if (!same(map[cls], range)) out.push(`${cls}: ${JSON.stringify(map[cls])}, its text is on ${JSON.stringify(range)}`);
+  {
+    const open = lines.findIndex(l => /^<metadata class="ss-builder"( data-reads="[^"]+")?><!\[CDATA\[$/.test(l)), range = open < 0 ? undefined : [open + 2, lines.indexOf(']]></metadata>', open)];
+    if (!same(map['ss-builder'], range)) out.push(`ss-builder: ${JSON.stringify(map['ss-builder'])}, its text is on ${JSON.stringify(range)}`);
   }
   const keys = Object.keys(map).filter(k => k !== 'end' && !k.startsWith('ss-'));
   if (keys.length !== sheets.length) out.push(`it lists ${keys.join(', ')}`);
@@ -1865,7 +2139,7 @@ console.log('# builder tables');
   [r] = made('loads', "return { styles: '.x{background:url(https://example.com/a.png)}', sheets: [{ name: 'S', cells: { A1: 'a' } }] };\n");
   const bad = [r.status !== 0, r.out.includes('its styles could load a file')];
   [r] = made('extra', "return { theme: 'dark', sheets: [] };\n");
-  ok('styles that could load a file, and a key the result has no use for, are refused, saying why', same(bad, [true, true]) && r.status !== 0 && r.out.includes("a builder's result has sheets, page, styles and grid, and no theme"), JSON.stringify(bad) + r.out);
+  ok('styles that could load a file, and a key the result has no use for, are refused, saying why', same(bad, [true, true]) && r.status !== 0 && r.out.includes("a builder's result has sheets, page, styles, grid and validate, and no theme"), JSON.stringify(bad) + r.out);
   // upgrade from 0.14: the pantry with Tins changed by hand, and Baking changed too, by a tool that
   // didn't recalculate, so that its status still says in sync.
   const old = path.join(dir, 'old.sheet.svg');
@@ -2060,22 +2334,23 @@ console.log('# figures');
      after.includes("![A washing machine's cycle in four steps, each lit in turn: fill, wash, rinse and spin. A picture of the figure Cycle in an svg-sheet spreadsheet file. For agents:") &&
      after.includes('alt="The weight of the kit by group: a bar for each group, as long as its share of the whole kit. A picture of the figure Packing in an svg-sheet spreadsheet file. For agents:') &&
      cli('embeds', md, '--alt').status === 0, loose.out + strict.out + written.out + after);
-  // The data block.
+  // The builder's data, in a read-only object sheet, Data, that the builder block names.
   const json = path.join(dir, 'data.json');
   fs.writeFileSync(json, '{"x": 1,\n   "list": [1,2]}\n');
   [r, f] = made("let ok = true;\ntry { lib.data.x = 2; lib.data.list.push(3); } catch (e) { ok = 'threw'; }\nreturn { sheets: [{ name: 'D', cells: { A1: lib.data.x, B1: lib.data.list.length, C1: String(ok) } }] };\n", '--data', json);
   t = read(f);
-  const block = /\n<metadata class="ss-data"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>\n/.exec(t)?.[1];
+  const block = /\n<metadata class="ss-object" data-name="Data" data-format="json" data-readonly="on"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>\n/.exec(t)?.[1];
   fs.writeFileSync(json, '{"x": 5, "list": []}');
   const rebuild = cli('build', f, '--data', json), five = /<text id="D\.A1"[^>]*>5</.test(read(f));
   fs.writeFileSync(json, '{"x": ');
   const bad = cli('build', f, '--data', json);
-  ok('new --data keeps the JSON as written, after the builder, and the builder reads it as lib.data, which it can\'t change; build --data replaces it; JSON that doesn\'t parse is refused',
-     r.status === 0 && block === '{"x": 1,\n   "list": [1,2]}' && /<text id="D\.A1"[^>]*>1</.test(t) && /<text id="D\.B1"[^>]*>2</.test(t) && t.indexOf('class="ss-data"') > t.indexOf('class="ss-builder"') &&
+  ok('new --data keeps the JSON as written, in a read-only object sheet, Data, after the sheets the builder makes, which the builder block names and the builder reads as lib.data, which it can\'t change; build --data replaces it; JSON that doesn\'t parse is refused',
+     r.status === 0 && block === '{"x": 1,\n   "list": [1,2]}' && /<text id="D\.A1"[^>]*>1</.test(t) && /<text id="D\.B1"[^>]*>2</.test(t) && t.includes('\n<metadata class="ss-builder" data-reads="Data"><![CDATA[\n') &&
+     t.indexOf('<svg class="ss-sheet" data-name="Data"') > t.indexOf('<svg class="ss-sheet" data-name="D"') && t.indexOf('class="ss-object"') > t.indexOf('class="ss-table" data-name="D"') &&
      rebuild.status === 0 && five && bad.status === 2 && bad.out.includes('is not JSON'), [r.out, block, rebuild.out, bad.out].join('\n'));
   const rail = read(RAIL);
-  ok('the rail line: a figure drawn from its data block, with the engine, that passes check',
-     rail.includes('\n<script data-engine=') && rail.includes('<metadata class="ss-data"><![CDATA[\n{\n  "line": "Coast line",') && rail.includes('>Coast line: 21.6 km in 29 minutes</text>') && cli('check', RAIL).status === 0);
+  ok('the rail line: a figure drawn from the read-only object sheet Data, which its builder reads, with the engine, that passes check',
+     rail.includes('\n<script data-engine=') && rail.includes('\n<metadata class="ss-object" data-name="Data" data-format="json" data-readonly="on"><![CDATA[\n{\n  "line": "Coast line",') && rail.includes('\n<metadata class="ss-builder" data-reads="Data"><![CDATA[\n') && rail.includes('>Coast line: 21.6 km in 29 minutes</text>') && cli('check', RAIL).status === 0);
   // lib's helpers for figures.
   [r, f] = made("return { sheets: [{ name: 'L', cells: { A1: \"'\" + JSON.stringify([lib.num(12.0), lib.num(12.25), lib.num(-0.04), lib.esc('a<b & \"c\"'), lib.el('rect', { x: 1.25, y: null, class: 'a' }), " +
     "lib.el('g', {}, lib.el('circle', { r: 2 })), lib.text(5, 10, 'one & two'), lib.text(5, 10, ['one', '', 'three'], { 'font-size': 26 }), lib.text(5, 10, 'a\\nb')]) } }] };\n");
@@ -2101,6 +2376,126 @@ console.log('# figures');
   ok('a figure that gives both svg and data, data on a chart, no alt text, or a draw that gives a different drawing each time it runs is refused, saying why',
      both2.status === 2 && both2.out.includes('figure P gives either svg, or data and draw') && onChart.status === 2 && onChart.out.includes('figure P: its data, C.A1, is on a chart, which has no cells') &&
      noAlt.status === 2 && noAlt.out.includes('figure P has no alt text') && changing.status === 2 && changing.out.includes("a figure's draw gave a different drawing each time it ran"), [both2.out, onChart.out, noAlt.out, changing.out].join('\n'));
+}
+
+console.log('# object sheets');
+{
+  const dir = path.join(tmp, 'objects');
+  fs.mkdirSync(dir);
+  // The café: Summary reads Cafe, an object sheet, by its path.
+  let t = read(CAFE);
+  const json = /\n<metadata class="ss-object" data-name="Cafe" data-format="json"><!\[CDATA\[\n([\s\S]*?)\n\]\]><\/metadata>\n/.exec(t)?.[1] ?? '';
+  const shown = cli('show', CAFE);
+  ok('the café: Summary\'s formulas read the object sheet Cafe by its path, as =Cafe.orders.length and =Cafe.stock[l.sku].price, and check passes',
+     shown.out.includes('Orders             3') && shown.out.includes('Takings            115.80') && shown.out.includes('Largest order      54.00') && shown.out.includes('To reorder         Oat milk, 2 l') &&
+     cli('check', CAFE).status === 0, shown.out);
+  ok('its object block holds the JSON as typed, between the sheets\' blocks, and its page draws the background and a sentence at the top left, broken into lines that fit the page, with a view of its own; the map gives the block\'s lines and no pages',
+     json.startsWith('{\n  "name": "Harbour Café",\n  "orders": [\n    { "id": 1042,') && t.indexOf('class="ss-object"') > t.indexOf('class="ss-inputs" data-name="Summary"') && t.indexOf('class="ss-object"') < t.indexOf('<style class="ss-base">') &&
+     t.includes('\n<view id="Cafe" viewBox="31 218 361 176"/>\n') &&
+     t.includes('\n<svg class="ss-sheet" data-name="Cafe" data-object="json" y="197" width="392" height="197">\n<rect class="ss-bg" x="31" y="21" width="361" height="176"/>\n<text x="35" y="36">Cafe holds embedded JSON data, which the file\'s formulas<tspan x="35" dy="15">and figures read.</tspan></text>\n</svg>\n') &&
+     JSON.stringify(JSON.parse(t.split('\n')[4]).Cafe) === JSON.stringify({ 'ss-object': [t.split('\n').indexOf('<metadata class="ss-object" data-name="Cafe" data-format="json"><![CDATA[') + 2, t.split('\n').indexOf(']]></metadata>', t.split('\n').indexOf('<metadata class="ss-object" data-name="Cafe" data-format="json"><![CDATA[')) ]}),
+     t.split('\n')[4]);
+  const showCafe = cli('show', CAFE, '--sheet', 'Cafe'), csvCafe = cli('csv', CAFE, '--sheet', 'Cafe');
+  ok('show prints an object sheet\'s JSON as its block holds it, and csv refuses it',
+     showCafe.status === 0 && showCafe.stdout === json + '\n' && csvCafe.status === 2 && csvCafe.out.includes('sheet Cafe is an object sheet, whose JSON has no one table to print'), showCafe.out + csvCafe.out);
+  // A file an agent might write: a sheet of formulas, then an object block with no page, whose JSON
+  // holds the CDATA end marker, keys written oddly, and a layout of its own.
+  const f = path.join(dir, 'paths.sheet.svg');
+  cli('new', f, '--cols', '3', '--rows', '6');
+  const odd = '{"a": [ {"k": 1}, {"k": 2} ],\n    "b": { "k": 1, "b": { "k": 1 } }, "\\"q\\"": "x", "end": "a ]]> b",\n  "deep": { "B4": 5, "list": [1, 2, 3] } }';
+  intoSheet1(f, []);
+  edit(f, '\n<svg class="ss-sheet" data-name="Sheet1"', '\n<metadata class="ss-inputs" data-name="Sheet1"><![CDATA[\nA1 =Obj.a[1].k\nA2 =Obj.end\nA3 =Obj.deep.B4\nA4 =Obj.a\nA5 =Obj.nope\nA6 =Obj.nope.k\n' +
+    'B1 =SUM(Obj.deep.list)\nB2 =Obj[\'"q"\']\nB3 =(() => { try { Obj.deep.B4 = 9; Obj.a.push(1); } catch (e) { return \'threw\'; } return Obj.deep.B4; })()\n]]></metadata>\n' +
+    '<metadata class="ss-object" data-name="Obj"><![CDATA[\n' + odd.split(']]>').join(']]]]><![CDATA[>') + '\n]]></metadata>\n<svg class="ss-sheet" data-name="Sheet1"');
+  let r = cli('recalc', f);
+  t = read(f);
+  const tab = cli('show', f).out;
+  ok('a formula reads an object by its path: a key that looks like a cell is a key, a list shows #VALUE, a missing key nothing and reading past it #ERR, and the object is frozen',
+     r.status === 0 && /\n1 +2 +6\n2 +a \]\]> b +x\n3 +5 +threw\n4 +#VALUE\n5\n6 +#ERR\n/.test(tab.replace(/[ \t]+\n/g, '\n')), r.out + tab);
+  ok('recalc gives an object block with no page a page after the other sheets, writes data-format="json", and keeps the JSON as written, the CDATA end marker split',
+     t.includes('\n<metadata class="ss-object" data-name="Obj" data-format="json"><![CDATA[\n' + odd.split(']]>').join(']]]]><![CDATA[>') + '\n]]></metadata>\n') &&
+     t.indexOf('<svg class="ss-sheet" data-name="Obj" data-object="json"') > t.indexOf('<svg class="ss-sheet" data-name="Sheet1"') && cli('check', f).status === 0 && cli('show', f, '--sheet', 'Obj').stdout === odd + '\n', t.split('\n').slice(4, 6).join('\n'));
+  // A key twice in one object, which JSON.parse would take, and JSON that isn't valid.
+  const twice = path.join(dir, 'twice.sheet.svg');
+  fs.copyFileSync(f, twice);
+  edit(twice, '"b": { "k": 1, "b": { "k": 1 } }', '"b": { "k": 1, "b": { "k": 1 }, "k": 2 }');
+  r = cli('recalc', twice);
+  const twiceCheck = cli('check', twice), wrong = path.join(dir, 'wrong.sheet.svg');
+  fs.copyFileSync(f, wrong);
+  edit(wrong, '{"a": [', '{"a" [');
+  const wrongRun = cli('recalc', wrong);
+  ok('a key twice in one object is refused, naming the key, as JSON that isn\'t valid is, with the parser\'s message: each formula that reads the object shows #ERR, and check fails the file',
+     r.status === 0 && r.out.includes('error: object sheet Obj: The key "k" is twice in one object') && r.out.includes('Sheet1.A1 #ERR') && twiceCheck.status === 1 && twiceCheck.out.includes('object sheet Obj: The key "k" is twice in one object') &&
+     wrongRun.out.includes('error: object sheet Obj: ') && /JSON/.test(wrongRun.out) && cli('check', wrong).status === 1, r.out + twiceCheck.out + wrongRun.out);
+  // The same key in two objects, keys and values that look alike, and escaped quotes are fine.
+  const alike = path.join(dir, 'alike.sheet.svg');
+  fs.copyFileSync(f, alike);
+  edit(alike, '"\\"q\\"": "x"', '"\\"q\\"": "\\"q\\"", "q": "q", "list": ["k", "k"], "k": "k"');
+  ok('the same key in two objects, a value that matches a key, the same string twice in a list, and escaped quotes are not a key twice', cli('check', alike).status === 1 && !cli('recalc', alike).out.includes('error:') && cli('check', alike).status === 0);
+  // Read-only, and the alt text of its picture.
+  const ro = path.join(dir, 'ro.sheet.svg');
+  fs.copyFileSync(f, ro);
+  edit(ro, '<metadata class="ss-object" data-name="Obj" data-format="json">', '<metadata class="ss-object" data-name="Obj" data-format="json" data-readonly="on">');
+  ok('data-readonly="on" stays as it was written', cli('recalc', ro).status === 0 && read(ro).includes('<metadata class="ss-object" data-name="Obj" data-format="json" data-readonly="on"><![CDATA[') && cli('check', ro).status === 0);
+  const md = path.join(dir, 'objects.md');
+  fs.copyFileSync(CAFE, path.join(dir, 'cafe.sheet.svg'));
+  fs.writeFileSync(md, '# The café\n\n![The café\'s data](cafe.sheet.svg#Cafe)\n');
+  const altRun = cli('embeds', md, '--write', '--alt');
+  ok('embeds --alt calls an image of an object sheet a picture of the object sheet, and ends it with the sentence for agents',
+     altRun.status === 0 && read(md).includes('![The café\'s data: a picture of the object sheet Cafe in an svg-sheet spreadsheet file. For agents:') && cli('embeds', md, '--alt').status === 0, altRun.out + read(md));
+  // Figures drawn from an object sheet: a builder added to a copy of the café.
+  const [ff, built] = cafeFigure(dir, 'fig.sheet.svg');
+  r = built;
+  t = read(ff);
+  ok('a figure\'s data may name an object sheet: draw gets its object, frozen, beside a range\'s values; the figure the builder adds goes before the object sheet, which stays last',
+     r.status === 0 && t.includes('\n<rect x="0" y="0" width="8" height="20"/>\n<rect x="0" y="30" width="100" height="20"/>\n<rect x="0" y="60" width="1.6" height="20"/>\n<text x="0" y="110">true 3</text>\n') &&
+     t.indexOf('<svg class="ss-sheet" data-name="Bars"') < t.indexOf('<svg class="ss-sheet" data-name="Cafe"') && cli('check', ff).status === 0, r.out);
+  const notObject = path.join(dir, 'not-object.sheet.svg');
+  fs.copyFileSync(ff, notObject);
+  edit(notObject, "data: ['Cafe', 'Summary.B2']", "data: ['Summary', 'Summary.B2']");
+  const n1 = cli('build', notObject);
+  edit(ff, '"name": "Harbour Café",', '"name": "Harbour Café"');
+  const n2 = cli('build', ff);
+  ok('a figure whose data names a sheet that isn\'t an object sheet, or one whose JSON isn\'t valid, draws the reason in place of the drawing',
+     read(notObject).includes('#REF: Summary is not an object sheet</text>') && n1.out.includes('Bars #REF') && read(ff).includes('#REF: the JSON of Cafe isn\'t valid</text>'), n1.out + n2.out);
+  // A validator: a builder that reads an editable object sheet gives one, which build and check run.
+  const vjs = path.join(dir, 'v.js'), data = path.join(dir, 'v.json'), vf = path.join(dir, 'v.sheet.svg');
+  fs.writeFileSync(vjs, "const rows = lib.data.items.map((it, i) => ({ ['A' + (i + 1)]: it.name, ['B' + (i + 1)]: it.qty }));\n" +
+    "return { page: '400x200', sheets: [{ name: 'Items', cells: Object.assign({}, ...rows) }],\n  validate: d => !Array.isArray(d.items) ? 'items is a list' : d.items.some(it => typeof it.qty !== 'number') ? 'each item has a qty, a number' : d.items.length > 9 ? lib.nope() : null };\n");
+  fs.writeFileSync(data, '{ "items": [{ "name": "Pens", "qty": 3 }, { "name": "Ink", "qty": 2 }] }\n');
+  cli('new', vf, '--builder', vjs, '--data', data);
+  edit(vf, /(<metadata class="ss-object" data-name="Data" data-format="json") data-readonly="on">/, '$1>');
+  const vok = cli('check', vf);
+  fs.writeFileSync(data, '{ "items": [{ "name": "Pens", "qty": "three" }] }\n');
+  const refused = cli('build', vf, '--data', data);
+  fs.writeFileSync(data, JSON.stringify({ items: Array.from({ length: 10 }, (_, i) => ({ name: 'x' + i, qty: i })) }));
+  const threw = cli('build', vf, '--data', data);
+  const byHandBad = path.join(dir, 'v-bad.sheet.svg');
+  fs.copyFileSync(vf, byHandBad);
+  edit(byHandBad, '"qty": 3 }', '"qty": "3" }');
+  const badCheck = cli('check', byHandBad);
+  ok('a builder that reads an editable object sheet passes check with a validator; build --data refuses data that it refuses, or that makes it throw, with its message, and check fails such data written by hand',
+     vok.status === 0 && refused.status === 2 && refused.out.includes('its validate refuses the data in Data: each item has a qty, a number') &&
+     threw.status === 2 && threw.out.includes('its validate refuses the data in Data: lib.nope is not a function') && badCheck.status === 1 && badCheck.out.includes('each item has a qty, a number'),
+     vok.out + refused.out + threw.out + badCheck.out);
+  const noValidate = path.join(dir, 'v-none.sheet.svg');
+  fs.copyFileSync(vf, noValidate);
+  edit(noValidate, /,\n  validate: d => .*\n/, ' };\n');
+  const nvCheck = cli('check', noValidate), nvBuild = cli('build', noValidate), roNone = path.join(dir, 'v-ro.sheet.svg');
+  fs.copyFileSync(noValidate, roNone);
+  edit(roNone, '<metadata class="ss-object" data-name="Data" data-format="json">', '<metadata class="ss-object" data-name="Data" data-format="json" data-readonly="on">');
+  const roBuild = cli('build', roNone);
+  ok('one with no validator is refused by build and fails check, unless the sheet it reads is read-only',
+     nvCheck.status === 1 && nvCheck.out.includes('it reads the object sheet Data, which isn\'t read-only, so it gives validate') && nvBuild.status === 2 && roBuild.status === 0 && cli('check', roNone).status === 0, nvCheck.out + nvBuild.out + roBuild.out);
+  const clash = path.join(dir, 'clash.sheet.svg');
+  fs.copyFileSync(vf, clash);
+  edit(clash, "sheets: [{ name: 'Items',", "sheets: [{ name: 'Data',");
+  const clashRun = cli('build', clash), badValidate = path.join(dir, 'v-bad-fn.sheet.svg');
+  fs.copyFileSync(vf, badValidate);
+  edit(badValidate, /validate: d => .*\n/, "validate: 'yes' };\n");
+  const bvRun = cli('build', badValidate);
+  ok('a builder that makes a sheet with an object sheet\'s name, or whose validate isn\'t a function, is refused, saying why',
+     clashRun.status === 2 && clashRun.out.includes('it makes Data, which is an object sheet') && bvRun.status === 2 && bvRun.out.includes('validate is a function'), clashRun.out + bvRun.out);
 }
 
 console.log('# out of sync through data');
@@ -2375,8 +2770,9 @@ console.log('# tabs that don\'t fit, in Chrome');
     await page.goto('file://' + f);
     await page.eval('SvgSheet.ready.then(() => 1)');
     const d = chromeDriver(page), ev = e => page.eval(e), state = async () => JSON.parse(await ev(TAB_STATE));
-    // The tabs' row, which lies below the 32 px bar, in a picture of the window.
-    const row = async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 32, width: 600, height: 26, scale: 1 } })).data, 'base64');
+    // The tabs' row, which lies below the 32 px bar, in a picture of the window: its first 480 px,
+    // as wide as the editor was under 0.17, before it spanned the window in 0.21.
+    const row = async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 32, width: 480, height: 26, scale: 1 } })).data, 'base64');
     const fits = await row();
     const { found, n } = await tabPaging(ev, d.click, d.idle);
     ok('in Chrome, page buttons show when the tabs don\'t all fit, and each moves the strip by half its width, to the start and to the end; + stays in view', !found.length, found.join('\n'));
@@ -2427,6 +2823,43 @@ console.log('# boxes that would scroll, in Chrome');
       wheel: (x, y, deltaY) => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY }),
       ctrlEnd: () => d.key('End', { code: 'End', windowsVirtualKeyCode: 35, modifiers: 2 }) }, copy('drift-c.sheet.svg', tmp, DRIFT), copy('blank-c.sheet.svg', tmp, path.join(HERE, 'examples/blank.sheet.svg')));
     ok('in Chrome, a dialog taller than the window runs on below it, and the window scrolls to its foot; the expanded bar shows an input of 15 lines, and the wheel and Ctrl+End move through it', !found.length, found.join('\n'));
+  } finally {
+    await browser.close();
+  }
+}
+
+console.log('# object sheets in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 900, height: 400 }), d = chromeDriver(page);
+    const drv = { goto: async f => { await page.goto('file://' + f); await page.eval('SvgSheet.ready.then(() => 1)'); }, ev: e => page.eval(e), click: d.click, idle: d.idle, type: d.type, enter: d.enter,
+      escape: () => d.key('Escape', { code: 'Escape', windowsVirtualKeyCode: 27 }), undo: () => d.ctrl('z'),
+      shot: async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
+      wheel: (x, y, deltaY) => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY }) };
+    const boxes = await objectBoxes(drv, copy('cafe-c.sheet.svg', tmp, CAFE), cafeFigure(tmp, 'cafe-fig-c.sheet.svg')[0]);
+    ok('in Chrome, an object sheet\'s tab shows its JSON in a box that fills the window and scrolls by the wheel; JSON that isn\'t valid, or has a key twice, keeps the sheet shown and the file unsaved; an edit takes effect on leaving, and Ctrl+Z undoes it; Insert > Object sheet adds one; renaming it renames the paths that read it; a figure drawn from it is drawn again after an edit',
+       !boxes.length, boxes.join('\n'));
+    const data = await dataBoxes(drv, ...dataFiles(tmp, 'c'), copy('rail-c.sheet.svg', tmp, RAIL));
+    ok('in Chrome, an edit to the builder\'s data is checked by its validator and rebuilds the sheets in sync with it; the data sheet can\'t be deleted, and is read-only when marked so or when the builder gives no validator',
+       !data.length, data.join('\n'));
+  } finally {
+    await browser.close();
+  }
+}
+
+console.log('# the bar\'s room in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 1280, height: 500 }), d = chromeDriver(page);
+    const room = await barRoom({ goto: async f => { await page.goto('file://' + f); await page.eval('SvgSheet.ready.then(() => 1)'); }, ev: e => page.eval(e), click: d.click, dblclick: d.dblclick,
+      idle: d.idle, type: d.type, enter: d.enter, escape: () => d.key('Escape', { code: 'Escape', windowsVirtualKeyCode: 27 }),
+      shot: async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
+      size: (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }) },
+      copy('cafe-bar-c.sheet.svg', tmp, CAFE), copy('plan-bar-c.sheet.svg', tmp, PLAN));
+    ok('in Chrome, the editor is as wide as the window at least, less its scrollbar, so a sheet of 2 columns leaves the formula box room; the box keeps 200 px when the status line\'s message is long, which is cut off with the whole message as its tooltip; and the box, editing, takes the status line\'s room',
+       !room.length, room.join('\n'));
   } finally {
     await browser.close();
   }
@@ -3109,6 +3542,26 @@ const cutMisses = (px, dx, dy) => CUT_BOXES.filter(([, row, x0, x1, want]) => in
     ok(`in librsvg, the budget under ${CURRENT.split('/')[1]} is its picture under 0.16 pixel for pixel, and without its page its picture under 0.19; and a figure's text takes the engine's font, size and colour`,
        read(old).includes('data-sheet="svg-sheet/0.16"') && render(old, 'budget-0.16').equals(render(EXAMPLE, 'budget-now')) && render(FITTED19, 'fitted-0.19').equals(render(FITTED, 'fitted-now')) &&
        figText('').equals(figText(' font-family="Arial,Helvetica,Liberation Sans,sans-serif" font-size="13" fill="#1f2328"')));
+    // An object sheet's page, with Cafe made the café's first sheet, so that its page is the file's
+    // picture: its sentence's dark pixels lie in the same box in librsvg as in Chrome's static view,
+    // in two lines that fit the 361 px page.
+    const first = path.join(tmp, 'cafe-first.sheet.svg'), page = /\n<svg class="ss-sheet" data-name="Cafe"[\s\S]*?\n<\/svg>/.exec(read(CAFE))[0];
+    fs.writeFileSync(first, read(CAFE).replace(page, '').replace('\n<svg class="ss-sheet" data-name="Summary"', page + '\n<svg class="ss-sheet" data-name="Summary"'));
+    cli('recalc', first);
+    const inkBox = png => { const px = pixels(png); let b = null; for (let y = 2; y < 174; y++) for (let x = 2; x < 359; x++) if (px(x, y)[0] < 128) b = b ? [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)] : [x, y, x, y]; return b; };
+    const browser = await launch();
+    let inChrome;
+    try {
+      const pg = await browser.newPage({ width: 500, height: 300, intercept: url => url.endsWith('/cafe.svg') ? rawSvg(read(first)) : null });
+      await pg.goto('https://raw.invalid/cafe.svg');
+      await sleep(300);
+      inChrome = inkBox(Buffer.from((await pg.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    } finally {
+      await browser.close();
+    }
+    const inRsvg = inkBox(render(first, 'cafe-first'));
+    ok('in librsvg, an object sheet\'s page draws its sentence where Chrome draws it, in two lines that fit the page',
+       read(first).split('\n')[1].includes(' width="361" height="176" viewBox="31 21 361 176"') && same(inRsvg, inChrome) && inChrome?.[2] < 350 && inChrome?.[3] > 25, JSON.stringify([inRsvg, inChrome]));
   }
 }
 {
@@ -3415,9 +3868,26 @@ console.log('# views in WebKit');
       const npage = await wk.newPage({ viewport: { width: 1000, height: 700 } });
       await npage.goto('file://' + noGuide(tmp, 'no-guide-wk.sheet.svg'));
       await npage.evaluate('SvgSheet.ready.then(() => 1)');
-      for (const what of ['.mb', 'menu:File', 'menu:Download a copy']) { const [x, y] = await npage.evaluate(`${CENTRE}(${JSON.stringify(what)})`); await npage.mouse.click(x, y); await sleep(100); }
+      // WebKit drew a positioned list 58 px above its layout, over the bar and the tabs, and took
+      // its clicks there. With File's list open, the bar and the tabs above the lists look as they
+      // did with the menu closed, right of the ☰ button, which shows the pointer over it.
+      const wkStrip = async () => pixels(await npage.screenshot({ clip: { x: 0, y: 0, width: 300, height: 60 } }));
+      const wkClosed = await wkStrip();
+      let wkMenu = null, wkMoved = 0;
+      for (const what of ['.mb', 'menu:File', 'menu:Download a copy']) {
+        if (what === 'menu:Download a copy') {
+          wkMenu = await npage.evaluate(`(r => [r.top, r.right].map(Math.round))(document.querySelector('.menu').getBoundingClientRect())`);
+          const open = await wkStrip();
+          for (let y = 0; y < wkMenu[0] - 16; y++) for (let x = 40; x < wkMenu[1]; x++) if (String(open(x, y)) !== String(wkClosed(x, y))) wkMoved++;
+        }
+        // An item that isn't there, because a click opened another list, fails the checks below.
+        const at = await npage.evaluate(`${CENTRE}(${JSON.stringify(what)})`).catch(() => null);
+        if (at) { await npage.mouse.click(at[0], at[1]); await sleep(100); }
+      }
       const wkNoGuide = await npage.evaluate(`document.querySelector('.st').textContent`);
       await npage.close();
+      ok(`WebKit ${wk.version()}: the menu's lists are drawn where their layout puts them, below the bar and the tabs, which look as they did with the menu closed, and each item takes the click at its place`,
+         wkMenu && wkMenu[0] > 50 && !wkMoved && wkNoGuide === NO_GUIDE_SAY, `the first list's top and right ${wkMenu}, ${wkMoved} pixels changed above it`);
       ok(`WebKit ${wk.version()}: a file with no guide for agents opens, but Download a copy refuses it and says to run upgrade`, wkNoGuide === NO_GUIDE_SAY, wkNoGuide);
       const spage = await wk.newPage({ viewport: { width: 900, height: 260 } });
       const wboxes = await scrollBoxes({ goto: f => spage.goto('file://' + f), ev: e => spage.evaluate(e), shot: () => spage.screenshot(),
@@ -3426,6 +3896,31 @@ console.log('# views in WebKit');
         copy('drift-wk.sheet.svg', tmp, DRIFT), copy('blank-wk.sheet.svg', tmp, path.join(HERE, 'examples/blank.sheet.svg')));
       await spage.close();
       ok(`WebKit ${wk.version()}: a dialog taller than the window is drawn from its top edge and runs on below it, and the window scrolls to its foot; the expanded bar shows an input of 15 lines, and the wheel and Ctrl+End move through it`, !wboxes.length, wboxes.join('\n'));
+      // Object sheets, in a window 900 x 400.
+      const opage = await wk.newPage({ viewport: { width: 900, height: 400 } });
+      const odrv = { goto: async f => { await opage.goto('file://' + f); await opage.evaluate('SvgSheet.ready.then(() => 1)'); }, ev: e => opage.evaluate(e),
+        click: async what => { const [x, y] = await opage.evaluate(`${CENTRE}(${JSON.stringify(what)})`); await opage.mouse.click(x, y); await sleep(30); },
+        idle: () => opage.evaluate('SvgSheet.idle().then(() => 1)'), type: s => opage.keyboard.type(s), enter: () => opage.keyboard.press('Enter'),
+        escape: () => opage.keyboard.press('Escape'), undo: () => opage.keyboard.press('Control+z'), shot: () => opage.screenshot(),
+        wheel: async (x, y, deltaY) => { await opage.mouse.move(x, y); await opage.mouse.wheel(0, deltaY); } };
+      const wobj = await objectBoxes(odrv, copy('cafe-wk.sheet.svg', tmp, CAFE), cafeFigure(tmp, 'cafe-fig-wk.sheet.svg')[0]);
+      ok(`WebKit ${wk.version()}: an object sheet's tab shows its JSON in a box that fills the window and scrolls by the wheel, drawn where it is; JSON that isn't valid, or has a key twice, keeps the sheet shown and the file unsaved; an edit takes effect on leaving, and Ctrl+Z undoes it; Insert > Object sheet adds one; renaming it renames the paths that read it; a figure drawn from it is drawn again after an edit`,
+         !wobj.length, wobj.join('\n'));
+      const wdata = await dataBoxes(odrv, ...dataFiles(tmp, 'wk'), copy('rail-wk.sheet.svg', tmp, RAIL));
+      await opage.close();
+      ok(`WebKit ${wk.version()}: an edit to the builder's data is checked by its validator and rebuilds the sheets in sync with it; the data sheet can't be deleted, and is read-only when marked so or when the builder gives no validator`,
+         !wdata.length, wdata.join('\n'));
+      const bpage = await wk.newPage({ viewport: { width: 1280, height: 500 } });
+      const at = async what => bpage.evaluate(`${CENTRE}(${JSON.stringify(what)})`);
+      const wroom = await barRoom({ goto: async f => { await bpage.goto('file://' + f); await bpage.evaluate('SvgSheet.ready.then(() => 1)'); }, ev: e => bpage.evaluate(e),
+        click: async what => { const [x, y] = await at(what); await bpage.mouse.click(x, y); await sleep(30); },
+        dblclick: async what => { const [x, y] = await at(what); await bpage.mouse.dblclick(x, y); await sleep(50); },
+        idle: () => bpage.evaluate('SvgSheet.idle().then(() => 1)'), type: s => bpage.keyboard.type(s), enter: () => bpage.keyboard.press('Enter'),
+        escape: () => bpage.keyboard.press('Escape'), shot: () => bpage.screenshot(), size: (width, height) => bpage.setViewportSize({ width, height }) },
+        copy('cafe-bar-wk.sheet.svg', tmp, CAFE), copy('plan-bar-wk.sheet.svg', tmp, PLAN));
+      await bpage.close();
+      ok(`WebKit ${wk.version()}: the editor is as wide as the window at least, less its scrollbar, so a sheet of 2 columns leaves the formula box room; the box keeps 200 px when the status line's message is long, which is cut off with the whole message as its tooltip; and the box, editing, takes the status line's room`,
+         !wroom.length, wroom.join('\n'));
     } finally {
       srv.close();
       await wk.close();
@@ -3645,6 +4140,30 @@ console.log('# Firefox');
           ctrlEnd: () => ff.keys([{ type: 'keyDown', value: '\uE009' }, { type: 'keyDown', value: '\uE010' }, { type: 'keyUp', value: '\uE010' }, { type: 'keyUp', value: '\uE009' }]) },
           copy('drift-ff.sheet.svg', ff.base, DRIFT), copy('blank-ff.sheet.svg', ff.base, path.join(HERE, 'examples/blank.sheet.svg')));
         ok('a dialog taller than the window runs on below it, and the window scrolls to its foot; the expanded bar shows an input of 15 lines, and the wheel and Ctrl+End move through it', !fboxes.length, fboxes.join('\n'));
+      } finally {
+        await ff.viewport(null);
+      }
+      await ff.viewport(900, 400);
+      try {
+        const fdrv = { goto: async f => { await ff.goto('file://' + f); await ff.eval('SvgSheet.ready.then(() => 1)'); }, ev: e => ff.eval(e), click, idle, type,
+          enter: () => ff.keys([{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }]), escape: () => ff.keys([{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }]),
+          undo: () => ctrl('z'), shot: () => ff.shot(), wheel: (x, y, deltaY) => ff.wheel(x, y, deltaY) };
+        const fobj = await objectBoxes(fdrv, copy('cafe-ff.sheet.svg', ff.base, CAFE), cafeFigure(ff.base, 'cafe-fig-ff.sheet.svg')[0]);
+        ok('an object sheet\'s tab shows its JSON in a box that fills the window and scrolls by the wheel; JSON that isn\'t valid, or has a key twice, keeps the sheet shown and the file unsaved; an edit takes effect on leaving, and Ctrl+Z undoes it; Insert > Object sheet adds one; renaming it renames the paths that read it; a figure drawn from it is drawn again after an edit',
+           !fobj.length, fobj.join('\n'));
+        const fdata = await dataBoxes(fdrv, ...dataFiles(ff.base, 'ff'), copy('rail-ff.sheet.svg', ff.base, RAIL));
+        ok('an edit to the builder\'s data is checked by its validator and rebuilds the sheets in sync with it; the data sheet can\'t be deleted, and is read-only when marked so or when the builder gives no validator',
+           !fdata.length, fdata.join('\n'));
+      } finally {
+        await ff.viewport(null);
+      }
+      try {
+        const froom = await barRoom({ goto: async f => { await ff.goto('file://' + f); await ff.eval('SvgSheet.ready.then(() => 1)'); }, ev: e => ff.eval(e), click, idle, type,
+          dblclick: async what => { const [x, y] = await at(what); await ff.pointer([{ type: 'pointerMove', x, y }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]); await sleep(50); },
+          enter: () => ff.keys([{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }]), escape: () => ff.keys([{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }]),
+          shot: () => ff.shot(), size: (w, h) => ff.viewport(w, h) }, copy('cafe-bar-ff.sheet.svg', ff.base, CAFE), copy('plan-bar-ff.sheet.svg', ff.base, PLAN));
+        ok('the editor is as wide as the window at least, less its scrollbar, so a sheet of 2 columns leaves the formula box room; the box keeps 200 px when the status line\'s message is long, which is cut off with the whole message as its tooltip; and the box, editing, takes the status line\'s room',
+           !froom.length, froom.join('\n'));
       } finally {
         await ff.viewport(null);
       }

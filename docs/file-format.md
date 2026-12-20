@@ -1,6 +1,6 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.20"`, the image view settings
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.21"`, the image view settings
 `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a page size,
 `data-page`, when one is set ([Pages](#pages)). A file holds one sheet or several, each with a name
 ([Several sheets](#several-sheets)). The file has four parts, in this order:
@@ -214,9 +214,9 @@ svg-sheet spreadsheet, for agents. This file is text. Read lines 1 to end: the d
   ends: after it come the styles, the drawing and the engine. Each sheet has an object under its
   name, in the order of the blocks, with the first and last lines of its blocks' text, without the
   lines that open and close them: `ss-table`, then `pages`, then `ss-inputs`, or `ss-chart` for a
-  chart. A sheet that shows nothing has no `ss-table`, and one whose inputs are all the values shown
-  has no `ss-inputs`. `ss-builder` and `ss-data` are at the top level, since they belong to the
-  file. A figure has `figure`: the lines of its drawing, its `<svg class="ss-fig">`, which come
+  chart, or `ss-object` for an object sheet, which has no `pages`. A sheet that shows nothing has no
+  `ss-table`, and one whose inputs are all the values shown has no `ss-inputs`. `ss-builder` is at
+  the top level, since it belongs to the file. A figure has `figure`: the lines of its drawing, its `<svg class="ss-fig">`, which come
   after `end`.
 - **`pages`** lists each page of the sheet as its first and last rows, empty rows included, then
   the row of column heads that the page repeats, if there is one. That row is the nearest row above
@@ -283,7 +283,7 @@ Every file takes this form, whether it has one sheet or several. These are the r
 the first two pages of the conversions example:
 
 ```xml
-<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.20" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
+<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.21" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
 …
 <view id="Length" viewBox="31 21 320 150"/>
 <view id="Weight" viewBox="31 192 320 150"/>
@@ -436,6 +436,45 @@ cycle example's figure, shortened:
 - **A file whose sheets are all figures carries the engine,** as every file does, so it opens in
   the editor with its tabs ([files of figures only](figures.md#files-of-figures-only)).
 
+## Object sheets
+
+An object sheet holds one JSON value, which the file's formulas and figures read by its path
+([object sheets](object-sheets.md)). These are the lines of the café example's object sheet,
+shortened:
+
+```xml
+<metadata class="ss-object" data-name="Cafe" data-format="json"><![CDATA[
+{
+  "name": "Harbour Café",
+  "orders": [
+    { "id": 1042, "date": "2026-11-03", "lines": [{ "sku": "BEAN-1", "qty": 4 }, { "sku": "CUP-8", "qty": 10 }] },
+…
+}
+]]></metadata>
+…
+<view id="Cafe" viewBox="31 218 361 176"/>
+…
+<svg class="ss-sheet" data-name="Cafe" data-object="json" y="197" width="392" height="197">
+<rect class="ss-bg" x="31" y="21" width="361" height="176"/>
+<text x="35" y="36">Cafe holds embedded JSON data, which the file's formulas<tspan x="35" dy="15">and figures read.</tspan></text>
+</svg>
+```
+
+- **The object block** holds the JSON in CDATA, in the sheet's place among the sheets' blocks, in
+  place of a table and an inputs block. The engine keeps the JSON as it was typed, and doesn't
+  write it again in a form of its own. A `]]>` in it is written `]]]]><![CDATA[>`, as in the inputs
+  block.
+- **`data-format="json"`** says what the block holds. A table block has no `data-format`.
+- **`data-readonly="on"`** makes the sheet read-only: the editor shows its JSON and doesn't change
+  it. The engine writes the attribute back as it found it.
+- **Its page** is an `<svg class="ss-sheet">` with `data-object="json"`, and a view, as any sheet's
+  first page has. It holds a white background the size of the page, and a sentence at the top left,
+  broken into lines that fit the page. The engine writes it, and doesn't read it back.
+- **The reader goes by the block:** a sheet is an object sheet when an object block names it,
+  whatever its page holds. An object block with no page adds an object sheet after the others.
+- **JSON that doesn't parse,** or that has a key twice in one object, gives no object. Each formula
+  that reads it shows `#ERR`, and `recalc` and `check` name the sheet among the file's errors.
+
 ## Builders
 
 A file may hold a builder, the script that makes some of its sheets ([builders](builders.md)). These
@@ -452,7 +491,7 @@ const shelves = {
 ```
 
 - **The builder** is JavaScript in CDATA in `<metadata class="ss-builder">`, after every sheet's
-  table, inputs block and chart block. It is the body of a function of `lib` that returns the sheets
+  table, inputs block, chart block and object block. It is the body of a function of `lib` that returns the sheets
   it makes as data. A `]]>` in it is written `]]]]><![CDATA[>`, as in any CDATA.
 
 - **`data-built`** marks each sheet the builder makes: `in-sync` when the sheet is what the builder
@@ -466,9 +505,10 @@ const shelves = {
   label, saying "Uses data out of sync with its builder"
   ([out of sync through data](figures.md#out-of-sync-through-data)). A diverged sheet's pages carry
   only their own notice. The engine works both out each time it writes the file.
-- **The data block,** `<metadata class="ss-data">`, holds JSON as text in CDATA, after the builder.
-  The builder reads it as `lib.data`. The engine keeps it as it was written, once it has checked
-  that it parses ([data from outside the file](figures.md#data-from-outside-the-file)).
+- **`data-reads`** on the builder block names the object sheet whose JSON the builder reads as
+  `lib.data`, as `<metadata class="ss-builder" data-reads="Data">`
+  ([data from outside the file](figures.md#data-from-outside-the-file)). `build --data` and
+  `upgrade` make that sheet read-only, after the file's other sheets.
 
 ## Diffs
 
@@ -498,7 +538,8 @@ A diff then reads like this:
 | A figure's drawing changes | The lines of the elements that change, and its first line and view if its size changes. |
 | A value that a figure drawn from sheets uses changes | Also the lines of the figure that its drawing changes. |
 | A built sheet is edited by hand in a cell that other values use | Also the first line of each page whose values use it, which gains `data-uses-diverged`, and a notice line for each of its pages. |
-| `build --data` gives new data | The data block's lines that change, and the lines of the sheets and figures drawn from them. |
+| An object sheet's JSON changes | The object block's lines that change, each cell whose value changes, with its row of the table, and the lines of each figure drawn from the object that its drawing changes. |
+| `build --data` gives new data | The data sheet's lines that change, as for any object sheet, and the lines of the sheets that the builder makes from it. |
 | Any of these moves a block's lines, or the rows on a page | Also the map, on line 5. |
 | The engine is upgraded | The one engine line, plus whatever the new engine writes differently. |
 
@@ -508,7 +549,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.20" data-sha256="6af5…dc83"><![CDATA[/*! svg-sheet engine 0.20 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.21" data-sha256="2792…bc0a"><![CDATA[/*! svg-sheet engine 0.21 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -518,13 +559,24 @@ removed.
 
 **Canonical form.** The engine writes the whole file from what it read: the guide, the title, the
 description, the user styles, the image view settings, the page, the sheets and their names, the
-column widths, the pages of each sheet, the inputs and the cells, the figures' drawings, the builder
-and the data block. It writes the table from the values, and the map from the lines it writes.
+column widths, the pages of each sheet, the inputs and the cells, the figures' drawings, the
+objects' JSON, and the builder. It writes the table from the values, and the map from the lines it writes.
 Anything else is dropped. The reader is lenient. A tool
 can add a line such as `D7 =B7 * C7` to the inputs block, with or without the space, or change a
 column's `width`, and `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.20 puts the guide for agents on lines 3 to 6, writes a file of one
+**Older versions.** Version 0.21 adds object sheets ([object sheets](object-sheets.md)), and holds
+the builder's data in a read-only object sheet, which the builder block names with `data-reads`,
+in place of the data block, so `upgrade` changes a 0.20 file's root line, its guide and its engine
+line. In a file with a data block, it also moves the JSON into a read-only object sheet named
+`Data`, after the file's other sheets, with its view and page, and names it in the builder block.
+The file's first page doesn't change. An engine before 0.21 reads an object sheet as an empty
+sheet, and drops its JSON when it rewrites a file, so the formulas that read it show `#REF`, and a
+builder that reads one gets `null` as `lib.data`. Version 0.21 also draws the editor's menu in
+WebKit below the ☰ button, as Chrome and Firefox do; from 0.6 to 0.20, WebKit drew it higher, over
+the bar and the tabs. Its editor is as wide as the window at least, where an earlier editor was
+only as wide as the sheet, or 480 px, and left a sheet of a few columns a narrow formula bar.
+Version 0.20 puts the guide for agents on lines 3 to 6, writes a file of one
 sheet in the form of several sheets, and puts the engine in a file of figures only, so `upgrade`
 puts in the guide and the map, and in a file of one sheet that was drawn at its root changes every
 line after them: its blocks gain `data-name="Sheet1"`, its ids `Sheet1.`, and its sheet a view and

@@ -19,8 +19,8 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
 ## The builder
 
 - **It is a block in the file:** `<metadata class="ss-builder">`, holding JavaScript as text in
-  CDATA. It comes after the sheets' tables, inputs blocks and chart blocks, so that the file still
-  opens with the tables.
+  CDATA. It comes after the sheets' tables, inputs blocks, chart blocks and object blocks, so that
+  the file still opens with the tables.
 - **It is the body of a function of `lib`,** which returns the sheets it makes as data:
 
   ```js
@@ -44,8 +44,9 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
   ([figures](figures.md)). The result may also give `page`, the size of every page, as
   `'801x440'`, or `'fit'`, or `{ width, rows, maxWidth }` with either part `'fit'`, for the engine
   to fit ([pages that fit](builder-tables.md#pages-that-fit)); `styles`, the text of the file's
-  `<style class="ss-user">`; and `grid`, `true` or `false`. Left out, the file keeps its own page,
-  styles and grid, and they aren't compared.
+  `<style class="ss-user">`; `grid`, `true` or `false`; and `validate`, a function that checks an
+  edit to the builder's data ([the builder's data](#the-builders-data)). Left out, the file keeps its
+  own page, styles and grid, and they aren't compared.
 - **A sheet's pages** are a number, or `'fit'`, which is what leaving them out means. With `'fit'`
   the sheet gets as many pages as its rows need, as Fit pages to sheet gives them
   ([pages per sheet](pages-per-sheet.md)): the engine works the count out from the sheet's values,
@@ -62,12 +63,12 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
   `lib.colIndex('C')` gives 2, and `lib.cellId(4, 2)` gives `C4`. Since 0.15, `lib.textWidth` and
   `lib.wrap` measure and break text with the engine's text widths, and `lib.table` makes a table
   row by row ([builder tables](builder-tables.md)). Since 0.17, `lib.el`, `lib.text`, `lib.esc`,
-  `lib.num` and `lib.stepLoop` write figures, and `lib.data` is the file's data block
+  `lib.num` and `lib.stepLoop` write figures, and `lib.data` is the builder's data
   ([figures](figures.md#in-lib)). Helpers that many builders need are added there, and versioned
   with the engine.
-- **It reads nothing but itself and the file's data block,** which holds JSON, such as a model's
-  output, as `lib.data` ([data from outside the file](figures.md#data-from-outside-the-file)). It
-  sees no other file, no network, no clock and no random numbers, so it makes the same sheets every
+- **It reads nothing but itself and its data,** the JSON, such as a model's output, of the object
+  sheet that its block names, which it reads as `lib.data`
+  ([the builder's data](#the-builders-data)). It sees no other file, no network, no clock and no random numbers, so it makes the same sheets every
   time it runs. `build` and `check` run it twice and
   refuse a builder whose two results differ.
 - **It runs in the formula sandbox,** in the browser and on the command line alike, with the same
@@ -134,7 +135,37 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
 - **File > Builder** has Rebuild sheet, Rebuild all and Show differences. They are off in a file
   without a builder. Ctrl+Z undoes a rebuild.
 - **The editor doesn't edit the builder.** It is code, and is changed in a text editor, where it sits
-  in its block; `build` then rebuilds the sheets.
+  in its block; `build` then rebuilds the sheets. The editor does edit the builder's data, when its
+  sheet isn't read-only.
+
+## The builder's data
+
+- **`data-reads` on the builder block names an object sheet,** as
+  `<metadata class="ss-builder" data-reads="Data">`, whose JSON the builder reads as `lib.data`,
+  frozen ([object sheets](object-sheets.md#the-builders-data)). Without it, `lib.data` is `null`.
+  Renaming the sheet renames it there, and the sheet can't be deleted while the block names it.
+- **`new --data` and `build --data` put the JSON in that sheet,** as it was written, and when the
+  block names none, make it: a read-only object sheet, named `Data`, after the file's other sheets.
+  `upgrade` turns the data block of a file from before 0.21 into such a sheet.
+- **A read-only data sheet** is shown in the editor, and not edited, so its JSON changes only as
+  text or with `build --data`.
+- **A builder that reads an editable data sheet gives `validate`,** a function of an object that an
+  edit would give the sheet. It returns `null`, or nothing, when the builder can use the object, and
+  otherwise a message that says what is wrong; a validator that throws refuses the object with the
+  error's message. It runs in the sandbox, and must give the same answer each time, as the builder
+  must:
+
+  ```js
+  return { sheets, validate: d => Array.isArray(d.stations) ? null : 'stations must be a list of names' };
+  ```
+
+- **In the editor, an edit to the data takes effect when you leave its tab,** once it is valid JSON,
+  its validator takes it, and the builder runs with it. Then each built sheet that matched the
+  builder is rebuilt, and one that differed keeps its cells. Until all three pass, the tab can't be
+  left, and the status line says why. Ctrl+Z undoes the edit and the rebuild together.
+- **On the command line,** `build`, `build --data` and `check` run the validator on the data, and
+  refuse data that it refuses. A builder that reads an editable sheet and gives no validator is
+  refused by `build` and fails `check`, and the editor shows its data as read-only.
 
 ## On the command line
 
@@ -142,7 +173,8 @@ so: in its pictures, when the file is opened in a browser, and when it is saved.
   the sheets that changed, were added or were removed.
 - **`sheet.mjs new <file> --builder <script.js>`** makes a file from a builder, which it reads once.
   From then on the builder lives in the file. With `--data <data.json>`, the file also keeps that
-  JSON, which the builder reads as `lib.data`; `build --data` replaces it.
+  JSON, in a read-only object sheet, Data, which the builder reads as `lib.data`; `build --data`
+  replaces it ([the builder's data](#the-builders-data)).
 - **`recalc`** writes the status and warns of each diverged sheet, and of each page that uses its
   changed cells.
 - **`upgrade`** runs the builder and rebuilds each sheet that was in sync, so that a change in what
@@ -162,7 +194,8 @@ by hand. An engine before 0.15 refuses a builder's `styles`, `grid`, `spill` and
 and has no `lib.table`, `lib.textWidth` or `lib.wrap`. An engine before 0.16 refuses a page of
 `'fit'` or `{ width, rows }`. An engine before 0.17 refuses a builder that returns a figure, has no
 `lib.data`, and drops the data block, a figure's drawing and `data-uses-diverged` when it rewrites a
-file.
+file. An engine before 0.21 reads an object sheet as an empty sheet, and gives a builder that reads
+one `null` as `lib.data`, so a file whose builder reads its data fails to build.
 
 ## Tests
 

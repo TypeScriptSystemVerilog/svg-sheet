@@ -75,7 +75,14 @@ differs from its file under 0.19 only in its root line, the guide element and it
 two examples of figures only gain the engine, and the five of one sheet name it Sheet1: their
 blocks carry the name, the sheet gains a view and an `<svg class="ss-sheet">`, and every id in it
 starts with `Sheet1.`. In Chrome and in librsvg, a file of one sheet with no page draws the same
-pixels under 0.20 as under 0.19.
+pixels under 0.20 as under 0.19. Version 0.21, which adds object sheets, holds the builder's data in
+one, draws the menu in place in WebKit and makes the editor as wide as the window, was checked on
+2026-12-20 with Chrome 153, Firefox 157, WebKit 27.2 (Playwright 1.66), librsvg 2.61.3 and Node 22,
+where `test.mjs` passed every check below. Each earlier example's file under 0.21 differs from its
+file under 0.20 only in its root line, its guide and its engine line, except the rail line's, whose
+data block is now the read-only object sheet Data, with its view and page, named in the builder
+block. The café example, its object sheet's page and the box that edits it were also inspected by
+eye, in Chrome, and the box, the menu and the bar in WebKit.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -157,8 +164,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 484 of the checks it ran, with acorn installed. The WebKit checks were
-skipped, as Playwright wasn't installed. The checks:
+**`test.mjs`** passes all 518 of its checks, with acorn installed, and skips none. The checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -166,16 +172,21 @@ skipped, as Playwright wasn't installed. The checks:
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.20 at the same column widths, with its `data-f` inputs in the block. Every
-  example's engine starts with the licence notice, the two examples of figures only included. A
+  moves it to 0.21 at the same column widths, with its `data-f` inputs in the block. Every
+  example's engine starts with the licence notice, the example of figures only included. A
   0.2 sheet, which has no notice, and a 0.3 sheet each recalculate with their own engine, cut no
-  text off, and pass `check`. `upgrade` moves each to 0.20. Besides the guide, and the sheet's
+  text off, and pass `check`. `upgrade` moves each to 0.21. Besides the guide, and the sheet's
   name, view and page, it changes only the root line, the background's line, the base style line,
   the engine line, the grid path, which leaves the note's row out, and the lines of the cells whose
   text it cuts off. A 0.4 to a 0.19 sheet each recalculate with their own engine and pass `check`,
   and `upgrade` changes only the same lines but the cells, and the grid path only up to 0.14 and
   the base style line up to 0.16. The budget's 0.2 to 0.19 forms upgrade to today's budget,
-  without its page, byte for byte.
+  without its page, byte for byte. The budget as 0.20 wrote it, with 0.20's engine and guide,
+  recalculates with 0.20 and passes `check`, and `upgrade` changes only its root line, its guide and
+  its engine line, giving the example byte for byte. The rail line as 0.20 wrote it, with its data
+  in a data block, passes `check` with 0.20, and `upgrade` turns the block into the read-only
+  object sheet Data, named in the builder block, leaving the first page as it was and giving the
+  example byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -301,7 +312,8 @@ skipped, as Playwright wasn't installed. The checks:
   - a sideways wheel over the tabs moves them by its distance, and an upright one doesn't;
   - + leaves the keyboard with the grid, so Ctrl+Z undoes the inserts and the edit, giving back the
     file byte for byte, and the page buttons hide;
-  - the row of tabs that fit is identical, pixel for pixel, under 0.17 and 0.18.
+  - the row of tabs that fit is identical, pixel for pixel, under 0.17 and now, in its first 480 px,
+    as wide as the editor was under 0.17.
 - **Boxes taller than their room, in the editor in Chrome, Firefox and WebKit,** in a window 900 ×
   260. WebKit draws a box that scrolls inside a `<foreignObject>` in the wrong place, or not at all,
   so neither of these boxes scrolls:
@@ -435,9 +447,10 @@ skipped, as Playwright wasn't installed. The checks:
   2 pages is refused. `show` prints a figure's size and alt text, and `csv` refuses one. `embeds`
   takes a figure as a stack of one page, and `--write --alt` writes its alt text, then the sentence
   for agents. `new --data`
-  keeps the JSON as written, the builder reads it as `lib.data` and can't change it, `build --data`
-  replaces it, and JSON that doesn't parse is refused. The rail line, drawn from its data block,
-  passes `check`. `lib.num`, `lib.esc`, `lib.el` and `lib.text` write what they should.
+  keeps the JSON as written, in a read-only object sheet, Data, after the sheets the builder makes,
+  which the builder block names; the builder reads it as `lib.data` and can't change it,
+  `build --data` replaces it, and JSON that doesn't parse is refused. The rail line, drawn from its
+  read-only object sheet Data, passes `check`. `lib.num`, `lib.esc`, `lib.el` and `lib.text` write what they should.
 - **Figures drawn from sheets.** The camping kit's Packing shows each value of `Summary.A3_C6` as
   Summary shows it. A range that names no sheet draws the reason, and `recalc` and `check` name
   the figure among the errors. A figure that gives both `svg` and `data`, data on a chart, no alt
@@ -457,7 +470,51 @@ skipped, as Playwright wasn't installed. The checks:
   size and colour as attributes, pixel for pixel, and the budget's picture is the same under 0.16
   and 0.17. The paragraphs on figures through `<img>` and on an animated figure's controls, above,
   say what was checked there.
-- **The guide for agents, on the command line.** `guide.txt` is one line, and is 0.20's guide,
+- **Object sheets, on the command line.** In the café example, Summary's formulas read the object
+  sheet Cafe by its path, and `check` passes. Its object block holds the JSON as typed, among the
+  sheets' blocks; its page draws the background and its sentence, broken into lines that fit the
+  page, with a view; and the map gives the block's lines and no pages. `show --sheet Cafe` prints
+  the JSON as the block holds it, and `csv` refuses it. In a file an agent might write, an object
+  block with no page, holding the CDATA end marker, a key that looks like a cell and escaped
+  quotes: a formula reads a key that looks like a cell as a key, a list shows `#VALUE`, a missing
+  key nothing, and reading past it `#ERR`; the object is frozen; `recalc` gives the block a page
+  after the other sheets and `data-format="json"`, and keeps the JSON as written. A key twice in
+  one object is refused, naming the key, as JSON that doesn't parse is, with the parser's message:
+  each formula that reads the object shows `#ERR`, and `check` fails the file. The same key in two
+  objects, a value that matches a key, a string twice in a list and escaped quotes are not a key
+  twice. `data-readonly="on"` stays as written. `embeds --write --alt` calls an image of an object
+  sheet "a picture of the object sheet Cafe". A figure whose `data` names Cafe gets the object,
+  frozen, beside a range's values, and the figure the builder adds goes before Cafe, which stays
+  last; one whose data names a sheet that isn't an object sheet, or an object sheet whose JSON
+  doesn't parse, draws the reason. A builder that reads an editable object sheet passes `check`
+  with a validator; `build --data` refuses data that the validator refuses or that makes it throw,
+  with its message, and `check` fails such data written by hand. A builder with no validator is
+  refused by `build` and fails `check`, unless its data sheet is read-only. A builder that makes a
+  sheet with an object sheet's name, or whose `validate` isn't a function, is refused.
+- **Object sheets, in the editor in Chrome, Firefox and WebKit,** in a window 900 × 400:
+  - on the café's Summary the box is hidden; a click on Cafe's tab shows the JSON as typed, in a
+    box that fills the window under the bar and has the focus, and dark pixels show its text;
+  - with the JSON on more lines than fit, the wheel moves the text 3 lines on, and it still shows;
+  - with JSON that doesn't parse, a click on Summary's tab and Download a copy are refused, and the
+    status line gives the parser's message; Escape puts the JSON back;
+  - an edit takes effect when Summary's tab is clicked, and its formulas read it; Ctrl+Z there
+    shows Cafe again, with its JSON as it was;
+  - a key twice in one object is refused, and the status line names it;
+  - Insert > Object sheet adds Object1 after Cafe, holding `{}`, with the focus in its box, and the
+    file gets its block; on it, Export CSV is off, and Format says the sheet has no cells;
+  - renaming Cafe to Shop renames the formulas' paths, and deleting it makes them show `#REF`;
+  - a figure drawn from Cafe is drawn again when an edit to Cafe takes effect;
+  - in a file whose builder reads an editable data sheet with a validator, an edit to the data
+    rebuilds the sheet in sync with it; one the validator refuses is refused, with its message;
+    once the built sheet is changed by hand, an edit to the data leaves it as it is, and Ctrl+Z
+    shows the data again as it was; the data sheet can't be deleted, and renaming it renames what
+    the builder block reads;
+  - a data sheet whose builder gives no validator, and the rail line's read-only Data, are
+    read-only, with the padlock on their tab, and typing changes nothing.
+- **An object sheet's page in librsvg.** With Cafe made the café's first sheet, the dark pixels of
+  its sentence lie in the same box in librsvg as in Chrome's static view, in two lines that fit its
+  361 px page.
+- **The guide for agents, on the command line.** `guide.txt` is one line, and is 0.21's guide,
   pinned in `releases.json` beside its engine. Every example holds the guide element on lines 3 to
   6, the pinned guide on line 4 and the map on line 5. In every example the map parses as it
   stands, and the lines it gives hold exactly each block's text, read as `sed -n` reads them, and
@@ -472,7 +529,26 @@ skipped, as Playwright wasn't installed. The checks:
   writes the guide and the map, and its sheet is Sheet1, with its view, its blocks named and its
   ids starting with its name.
 - **A file with no guide, in the editor.** In Chrome it opens and recalculates, but Download a copy
-  and Save as… refuse it, saying to run `upgrade`. In Firefox, Download a copy refuses it.
+  and Save as… refuse it, saying to run `upgrade`. In Firefox and WebKit, Download a copy refuses
+  it.
+- **The menu in WebKit.** With File's list open, the bar and the tabs above the menu's lists look,
+  pixel for pixel, as they did with the menu closed, and a click at each item's place in the
+  layout takes that item. With the lists positioned, as from 0.6 to 0.20, 3,703 of those pixels
+  change, as WebKit draws the lists 58 px higher, and a click at File's place opens Insert.
+- **The bar's room, in the editor in Chrome, Firefox and WebKit.** In a window 1280 × 500:
+  - the café's Summary, of 2 columns, is as wide as the window, with no scrollbar across, and its
+    formula box is more than 600 px wide; the file keeps its own width;
+  - a click in the formula box and a character typed there hide the status line, and the box grows
+    by at least the status line's width, with its blue border drawn at its new right edge; Escape
+    ends the edit, shows the status line again, and the box is as wide as before. The character is
+    there because headless Firefox, like a window that isn't active, focuses the box without a
+    focus event, so the box takes over the edit at its first key;
+  - the savings plan, taller than the window, is as wide as the room its scrollbar leaves, with no
+    scrollbar across, and its short Summary as wide as the window again.
+
+  In a window 420 × 600, the editor is 480 px wide and the formula box 200 px. A name refused for
+  a tab, whose message is longer than the room left, keeps the formula box at 200 px, and the
+  status line is cut off, with the whole message as its tooltip. The file is unchanged.
 - **`sheet.mjs embeds --alt`.** On a copy of the savings plan's page, with images of the monthly
   sales' chart and the wash cycle added, it finds the alt texts that aren't the ones it writes: the
   stack of Plan, the image of Summary, one of Plan's page 2 alone, two of the chart and two of the
@@ -625,5 +701,3 @@ skipped, as Playwright wasn't installed. The checks:
     the examples. A fetch tool failed on the file each time one was tried: once because of the
     rule that [a guide for agents](agent-guide.md#what-the-design-relies-on) describes, and
     otherwise for reasons that weren't found out.
-14. Version 0.20 in WebKit: Playwright wasn't installed when it was checked, so the WebKit checks,
-    Save refusing a file with no guide among them, were skipped.

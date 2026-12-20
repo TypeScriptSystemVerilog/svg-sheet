@@ -12,7 +12,9 @@ pages, which a markdown document shows as a stack of images
 ([Embedding in markdown](#embedding-in-markdown)). A file can also carry the script that makes its
 sheets, its builder, and then knows whether its sheets still match it ([builders](docs/builders.md)).
 The builder can also draw figures, such as a block diagram or the steps of a process, each a sheet
-of the file ([figures](docs/figures.md)). Formulas are plain JavaScript expressions. Read as text,
+of the file ([figures](docs/figures.md)). A sheet can hold JSON data, which formulas and figures
+read by its path ([object sheets](docs/object-sheets.md)). Formulas are plain JavaScript
+expressions. Read as text,
 the file opens with a one-line guide for AI agents and a map of where each block is, then a
 markdown table of the values as shown and then the formulas, so a person or an agent can read the
 sheet without the markup that draws it. The file keeps one cell per line, so a diff shows the cells
@@ -30,7 +32,7 @@ the rest of what a sheet can do.
 > Firefox. [Three views of one file](#three-views-of-one-file) says how, and why a sheet is built
 > this way.
 
-This is version 0.20. It is young: the file format may still change between versions, but every
+This is version 0.21. It is young: the file format may still change between versions, but every
 version's engine stays pinned in this repository, and `upgrade` moves a sheet to the latest one.
 
 
@@ -110,6 +112,7 @@ the file. Saving writes the new values into the file, so GitHub's picture shows 
 
 Each example shows a few things, so none has to show everything. On GitHub each is a picture; to
 use one as a spreadsheet, [download it](#three-views-of-one-file) and open it from disk.
+[examples/README.md](examples/README.md) has a table of which examples use which features.
 
 | Example | What it shows |
 | --- | --- |
@@ -127,7 +130,8 @@ use one as a spreadsheet, [download it](#three-views-of-one-file) and open it fr
 | [pantry-stock.sheet.svg](examples/pantry-stock.sheet.svg) | A file with a builder: a script in the file makes a sheet for each shelf of a pantry, Baking, Tins and Spices, and a Summary whose formulas name each shelf's total, as `=Baking.D7`. A fifth sheet, Notes, is made by hand, and the builder leaves it alone. Edit a count by hand and the sheet is marked out of sync with its builder. |
 | [camping-kit.sheet.svg](examples/camping-kit.sheet.svg) | A file whose builder makes its sheets with `lib.table`: Kit lists a camping kit's items under four groups, with a total for each and one for the whole kit, over two pages; Summary sums the weight by group. The builder leaves the column widths, the page counts and the page's width to fit, and gives the file's styles. [Builder tables](docs/builder-tables.md) shows Kit as a stack. Packing is a figure drawn from Summary's values, so a weight edited on Kit reaches it, and marks it as using data out of sync with the builder. |
 | [wash-cycle.sheet.svg](examples/wash-cycle.sheet.svg) | A figure alone: a washing machine's cycle in four steps, which plays as a loop. Opened as a page of its own, as GitHub's Raw view opens it, or in the editor, its controls pause the loop and hold a step. |
-| [rail-line.sheet.svg](examples/rail-line.sheet.svg) | A figure drawn from the file's data block, as a model's output would be: a rail line's stations placed by distance, with the running time between each two. `build --data` redraws it from new data. |
+| [rail-line.sheet.svg](examples/rail-line.sheet.svg) | A figure drawn from the file's data, a read-only object sheet, Data, as a model's output would be: a rail line's stations placed by distance, with the running time between each two. `build --data` redraws it from new data. |
+| [cafe-orders.sheet.svg](examples/cafe-orders.sheet.svg) | An object sheet, Cafe, holds a café's orders and stock as JSON, kept as typed, and the formulas of Summary read it by its path, as `=Cafe.orders.length` and `=Cafe.stock[l.sku].price`. In the editor, Cafe's tab shows its JSON in a text box, and an edit to it takes effect when you leave the tab. |
 | [catering-quote.sheet.svg](examples/catering-quote.sheet.svg) | A caterer's quote, with two rules that only its formulas show: a service charge on the dinner and drinks, and serving staff by the number of guests. [catering-quote.md](examples/markdown-embed/catering-quote.md) embeds it, for trying whether an agent reads the file ([a guide for agents](docs/agent-guide.md#trying-it-on-an-agent)). |
 | [blank.sheet.svg](examples/blank.sheet.svg) | An empty sheet of 10 columns and 20 rows, on the default page, which is just that size: 801 × 440. Download it to start a sheet of your own. |
 
@@ -233,7 +237,7 @@ is the array of D4 to D8; a range can't be written `D4:D8`, which isn't JavaScri
 `AVERAGE`, `ROUND`, `IF` and the other common functions work as in Excel, and the rest of
 JavaScript is there too. A `$` keeps a column or a row in place when a formula is filled. A formula
 names another sheet's cells by the sheet's name and a dot: `Costs.B4`, and `Costs.B4_B8` for a
-range.
+range. It reads an object sheet's JSON by its path, as `Cafe.orders[0].qty`.
 [Formulas](docs/formulas.md) has the details, including the error values and how references move.
 
 ## Commands
@@ -255,6 +259,7 @@ node test.mjs                         # the tests
 ```
 
 In a file with several sheets, `show` and `csv` print the first sheet, or the one `--sheet` names.
+`show` prints an object sheet's JSON as the file holds it, and `csv` refuses one.
 `embeds` checks each stack of a sheet's pages in a markdown document, and exits 1 if one is missing
 a page, is out of order, or lacks the blank lines or the `<br clear="all">` it needs; `--write`
 rewrites such stacks. With `--alt`, it also checks that each image's alt text names what it shows
@@ -274,12 +279,14 @@ and tells an agent how to get the file and where the guide to its data is, and `
 - a style could load a file (`url(`, `@import`, `image-set` and the like);
 - a `data-bg` is not a colour;
 - a built sheet differs from what its builder makes, a page uses such a sheet's changed cells, or
-  a figure isn't what its builder draws ([builders](docs/builders.md), [figures](docs/figures.md)).
+  a figure isn't what its builder draws ([builders](docs/builders.md), [figures](docs/figures.md));
+- an object sheet's JSON doesn't parse or has a key twice in one object, or the builder's
+  validator refuses its data ([object sheets](docs/object-sheets.md)).
 
 `recalc` refuses a sheet whose engine is not pinned. `upgrade` replaces that engine, so run it only
 after reading the sheet's formulas.
 
-**For a tool or an agent.** Edit the inputs block as text. You can't run the embedded
+**For a tool or an agent.** Edit the inputs block, or an object sheet's JSON, as text. You can't run the embedded
 script, so run `recalc` to bring the static values up to date, and `check` before you commit a
 sheet. For a sheet from outside, run `check` before anyone opens it in a browser.
 
