@@ -266,24 +266,7 @@ A schema sheet is a sheet of cells that the engine also reads as a schema. Inser
 makes one after the sheet shown, named Schema1, Schema2 and so on, with its column heads in row 1.
 This one, named Types, holds the types of a small café's data:
 
-| | A | B | C | D | E | F |
-|---|---|---|---|---|---|---|
-| 1 | Type | Field | Type | Default | Format | Label |
-| 2 | Shop | | | | | |
-| 3 | | name | text | | | Shop |
-| 4 | | orders | Order[] | | | Orders |
-| 5 | | stock | Item{} | | | Stock |
-| 6 | Order | | | | | |
-| 7 | | id | integer | | | Order |
-| 8 | | date | date | 2026-01-01 | | Date |
-| 9 | | lines | Line[] | | | Lines |
-| 10 | Line | | | | | |
-| 11 | | sku | text | | | SKU |
-| 12 | | qty | integer | 1 | #,##0 | Qty |
-| 13 | | price | number | | 0.00 | Unit price |
-| 14 | Item | | | | | |
-| 15 | | qty | integer | | #,##0 | Qty |
-| 16 | | price | number | | 0.00 | Unit price |
+![Types, a schema sheet: row 1 holds the heads Type, Field, Type, Default, Format and Label; the types Shop, Order, Line and Item start in column A, each followed by its fields: a picture of the sheet Types in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.](sheets/cafe.sheet.svg#Types)
 
 - **Rows.** Row 1 holds the heads, which the engine doesn't read. From row 2 down, a row with a name
   in column A starts a type, and each row below it with column A empty is one of its fields, up to
@@ -387,24 +370,11 @@ edit the object block's attributes as text ([the schema in the file](#the-schema
 The engine lays the object out from its schema, in rows from column A down. Nothing in the layout is
 set by hand. This is an object sheet named Cafe, whose root is `Shop`:
 
-| | A | B | C | D | E |
-|---|---|---|---|---|---|
-| 1 | Shop | Harbour Café | | | |
-| 2 | Orders | | | | |
-| 3 | | Order | Date | | |
-| 4 | | 1042 | 2026-11-03 | | |
-| 5 | | Lines | | | |
-| 6 | | | SKU | Qty | Unit price |
-| 7 | | | BEAN-1 | 4 | 12.50 |
-| 8 | | | CUP-8 | 24 | 0.40 |
-| 9 | | 1043 | 2026-11-04 | | |
-| 10 | | Lines | | | |
-| 11 | | | SKU | Qty | Unit price |
-| 12 | | | MILK-2 | 6 | 1.10 |
-| 13 | Stock | | | | |
-| 14 | | Key | Qty | Unit price | |
-| 15 | | BEAN-1 | 40 | 12.50 | |
-| 16 | | CUP-8 | 500 | 0.40 | |
+![Cafe, laid out from its schema: the shop's name in row 1, the band Orders with a table of orders, each with a band Lines and its table, then the band Stock with a table keyed by SKU: a picture of the sheet Cafe in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.](sheets/cafe.sheet.svg#Cafe)
+
+Phase 2 isn't built yet, so this picture is a sheet of cells that a builder lays out row for row as
+the engine would. When phase 2 is built, the file of these pictures holds Types and Cafe as a real
+schema sheet and object sheet, and draws the same pictures.
 
 - **A record is a card.** A card at a column has a row for each field, in the type's order. A plain
   field's row holds its label in that column and its value in the next. A record or container
@@ -712,7 +682,9 @@ what wasn't verified.
   names a schema is laid out from it.
 - Each rule of [errors in the schema](#errors-in-the-schema) shows `#ERR` in its cell, the formula
   bar shows what was typed, and `recalc` and `check` list the cell.
-- The café example lays out as above, and its bands and heads are kept with the next row.
+- The café example lays out as above, and its bands and heads are kept with the next row. The file
+  of the pictures above, `docs/sheets/cafe.sheet.svg`, holds Types and Cafe as a real schema sheet
+  and object sheet, and draws the same pictures.
 - `embeds --write --alt` writes the sentence on each page of an object sheet, and `embeds --alt`
   passes after the object changes.
 - The JSON writer puts a record of plain values on one line up to 100 characters, and a changed
