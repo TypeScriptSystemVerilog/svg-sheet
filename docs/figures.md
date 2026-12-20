@@ -290,8 +290,8 @@ These would be the lines of the wash cycle, in a file of that figure alone:
   `check` in Chrome.
 - **On the command line,** `show --sheet Cycle` prints the figure's size and alt text, and `csv`
   refuses a figure, as it has no values. `embeds` treats a figure as a stack of one page, and
-  `embeds --alt` writes the figure's alt text, then a sentence that tells an agent where the guide
-  to the file's data is ([a guide for agents](agent-guide.md#the-alt-text)).
+  `embeds --alt` writes the figure's alt text, then a sentence that tells an agent how to get the
+  file and where the guide to its data is ([a guide for agents](agent-guide.md#the-alt-text)).
 
 ## Pages
 

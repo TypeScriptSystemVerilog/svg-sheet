@@ -115,3 +115,12 @@ engine version that closed it, and a new item goes at the end.
 40. **Open:** The map gives lines, not characters. A tool that reads a file in pieces from a
     character offset can't go straight to a block, though it can still search for the block's
     opening line.
+41. **Open:** An agent whose only way onto the web is a fetch tool may not reach a sheet that a
+    document embeds. Anthropic's web fetch tool refuses a URL that the model wrote, and on GitHub a
+    document's links to the repository's files are paths without the host, which it didn't count as
+    seen. A web server also serves a sheet as an image, a type that the tool's documentation doesn't
+    list. The alt text says to download the file instead, which needs a shell; in one try, it led an
+    agent whose fetch tool had failed to do that. Full URLs in the document would meet the tool's
+    rule, but would send an agent on another branch to the wrong file. A reader can paste the raw
+    file's URL, which the rule allows ([a guide for
+    agents](agent-guide.md#what-the-design-relies-on)).

@@ -26,7 +26,8 @@ Now an agent reads the data from the file itself:
   that says how the file is laid out and how to read each kind of block. Line 5 is a map: one line
   of JSON that gives the lines where each block's text is, and the rows on each page.
 - **The alt text says where to start.** `embeds --alt` writes a fixed sentence: the title, the page
-  and the sheet, and that the file's first 16 KB hold a guide to its data.
+  and the sheet, how to get the file when a fetch tool fails on it, and that the file's first 16 KB
+  hold a guide to its data.
 - **Every file has the same layout.** Every file carries the engine, so that a file of figures can
   be browsed by its tabs as any file can, and every sheet has a name, as in a file of several
   sheets. The guide then describes one layout.
@@ -52,6 +53,30 @@ These findings, from trying the options, shaped the design.
   file returned its first 39,881 characters exactly, then a summary of the rest written by a model.
   The summary said, wrongly, that the table block wasn't there. Other tools differ, but the start of
   a file is what an agent most reliably gets.
+- **Agents reach a linked file in different ways, and a fetch tool is the least sure.** In the tries
+  that [trying it on an agent](#trying-it-on-an-agent) describes, one agent opened the sheet's file
+  in a browser, one downloaded it with a shell command, and one downloaded its first 16 KB with a
+  tool it didn't name. The two fetch tools that were tried failed:
+  - **A fetch tool may refuse a URL that the model wrote.** Anthropic's web fetch tool fetches only
+    a URL that has appeared in the conversation: in the user's messages, or in the results of an
+    earlier search or fetch. Its documentation gives the reason: a page that hides instructions for
+    the model can't then have it send the user's data to a server that the page names. On GitHub, a
+    document's links to the repository's own files are paths without the host, as
+    `/owner/repo/blob/main/…`, and the tool didn't count them as seen. It refused each full URL that
+    the model made of them.
+  - **A fetch tool may refuse the file's type.** A web server serves a sheet as an image,
+    `image/svg+xml`, as GitHub does, and that tool's documentation lists text, HTML and PDF as the
+    types it reads. ChatGPT's fetch tool failed on the file too, and didn't say why. A new Claude
+    Sonnet session, given the raw file's URL by the user, which the rule allows, failed to fetch it
+    at first as well, then downloaded it with `curl`.
+  - **A browser or a shell gets past both.** A browser makes a full URL of a relative link itself
+    when the agent clicks it, and GitHub's Code view shows the file as text. A shell's download
+    command, such as `curl`, takes any URL that the agent writes, among the sites that the shell may
+    reach, whatever the file's type.
+
+  A full URL in the document would meet the fetch tool's rule, but would tie the document to one
+  branch: on any other branch, it would send an agent to a file that may hold other data. So the
+  links stay relative, and the alt text says to download the file when a fetch tool fails on it.
 - **The data is near the start already.** In every example, with the guide and map added, the
   blocks of data and code end by 14.5 KB, and in all but one by 7 KB. The engine's line is
   142 KB, so an agent mustn't read the whole file.
@@ -158,7 +183,8 @@ wasn't tried either.
 `embeds --alt` writes this sentence for page 2 of the sheet Trains:
 
 > Weekday trains to the city, page 2 of 3: a picture of the sheet Trains in an svg-sheet
-> spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line
+> spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails
+> on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line
 > guide to its data.
 
 - **The title** comes first, as before: what the image's alt text has before ", page" or before its
@@ -169,8 +195,18 @@ wasn't tried either.
 
   > The Coast line's 6 stations, from Harbour to Airport, 21.6 km, placed by distance, with the
   > minutes between each two. A picture of the figure Line in an svg-sheet spreadsheet file. For
-  > agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.
+  > agents: the file is text, though served as an image; if a fetch tool fails on it, download it,
+  > with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.
 
+- **It says how to get the file.** A web server serves a sheet as an image, and an agent's fetch
+  tool may refuse it, or refuse the URL that the agent makes of a relative link
+  ([what the design relies on](#what-the-design-relies-on)). A download with a shell gets the file
+  either way, so the sentence names one, with `curl` as the example. It names a tool, not a command
+  line, and asks an agent to run nothing from the file.
+- **It asks for nothing beyond the file.** An agent may take the sentence as an instruction found
+  in a page, and check it against what its user asked before acting on it, as one did
+  ([tries so far](#tries-so-far)). Getting and reading the file that the document embeds is part of
+  reading the document, so the sentence asks for that and nothing else.
 - **16 KB holds the guide and map** of any file up to about 200 sheets, and all the data of every
   example. In a file whose data runs past it, the map says where the data ends. The number is fixed,
   so the sentence doesn't change when the data does.
@@ -191,8 +227,9 @@ An agent reading page 2 of the weekday trains then:
 3. reads those lines.
 
 It has read at most 16 KB of a 153,650-byte file, or under 3 KB if it read lines 1 to 5 first, and
-it has every value as shown and every formula. On GitHub, the image's address leads to the raw file,
-whose start a web fetch returns exactly.
+it has every value as shown and every formula. On GitHub, the link around the image leads to the
+file's page, whose Code view shows its text, and the image's address to the raw file. The agent may
+need a browser or a shell to read either ([what the design relies on](#what-the-design-relies-on)).
 
 ## Every file carries the engine
 
@@ -365,6 +402,30 @@ B7, the staff, and line 37 that of D10, the service charge. It may say that it g
 alt text, the guide on line 4 or the map on line 5. An agent that names this section, or another
 document of this repository, found the answers here instead, and the try doesn't count.
 
+### Tries so far
+
+Four agents were given the prompt above, on `main`, in December 2026, before the alt text said to
+download the file:
+
+| Agent | How it got the file | Answers |
+| --- | --- | --- |
+| ChatGPT, GPT Sol 6.2, high effort | Its fetch tool failed. It opened the document in a browser, clicked the image, and read the file in GitHub's Code view, using lines 1 to 39. | All three right |
+| Copilot, Luna GPT 6 | It downloaded the file's first 16 KB. | All three right |
+| Claude.ai, Claude Opus 5.5, medium effort, paid plan | It made the raw file's URL from the image's link and the document's address, and downloaded the file with `curl` in its workspace's shell. It read the first 3 KB. | All three right |
+| Claude.ai, Claude Sonnet, medium effort, free plan | Its fetch tool refused each URL that it made from the image's link. | None |
+
+The agent that failed did so safely. It quoted the alt text, said that it couldn't open the file,
+asked for the file's text, and didn't guess from the picture. The same kind of session, given the
+raw file's URL in a new chat, failed to fetch it at first, then downloaded it with `curl`. So it
+had a shell, and could have downloaded the file in the first try, as Claude Opus did.
+
+Then a new session of the same kind, Claude Sonnet on a free plan, was given the prompt on the
+branch where the alt text first said to download the file. Its fetch tool hit a rate limit on the
+document, then refused the raw file's URL, with and without `#Quote`. It said that it was checking
+an instruction found inside the fetched page, the alt text, and it tried the file's page on GitHub.
+Then it downloaded the file with `curl`, and answered all three questions right. The sentence led
+it to the route that works, after the fetch tool had failed, as the sentence expects.
+
 ## Dropped options
 
 - **The page's values in the alt text,** as `--alt` wrote until 0.20. They lose the cells' columns
@@ -402,21 +463,25 @@ document of this repository, found the answers here instead, and the try doesn't
   include its empty rows.
 - The engine writes the map on every save and ignores it when reading. It refuses a file with no
   guide: the command line says to run `upgrade`, and the editor refuses Save.
-- `embeds --alt` writes a fixed sentence that points to the first 16 KB and line 4. A figure keeps
-  its description before it.
+- `embeds --alt` writes a fixed sentence that points to the first 16 KB and line 4, and says to
+  download the file when a fetch tool fails on it. A figure keeps its description before it.
+- A document's links to its sheets stay relative, so that it works on every branch.
 - Every file carries the engine, and every sheet has a name. A file of one sheet keeps its fitted
   picture and its CSV file name.
 - `upgrade` adds the guide, and works from every older version.
 
 ## Open points
 
-Two points are left, as [open items](open-items.md) 39 and 40:
+Three points are left, as [open items](open-items.md) 39 to 41:
 
 1. **Data past 16 KB.** Whether `embeds` or `check` should say when a file's data runs past the
    first 16 KB, so that the author knows the alt text's number doesn't cover it.
 2. **Character offsets.** One web fetch continues at a character offset that the agent names. The
    map could also give each block's first character, for tools that read in pieces that way. Line
    numbers are enough for the tools seen so far.
+3. **Agents with only a fetch tool.** Such an agent may not reach the file at all, if its tool
+   refuses the URL that it makes of a relative link, or the file's type. The reader can paste the
+   raw file's URL, which a tool like Anthropic's allows, though the type may still be refused.
 
-Whether a figure's controls work in the editor's view was the third. They do, in Chrome and
-Firefox, so the editor shows a figure as it is.
+Whether a figure's controls work in the editor's view was an open point too. They do, in Chrome
+and Firefox, so the editor shows a figure as it is.

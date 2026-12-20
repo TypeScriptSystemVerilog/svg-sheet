@@ -384,9 +384,10 @@ function sheetsIn(file) {
     .map(m => [m[1], Math.max(1, +(/ data-pages="(\d+)"/.exec(m[2])?.[1] ?? 1)), / data-figure="/.test(m[2]) ? 'figure' : / data-chart="/.test(m[2]) ? 'chart' : 'sheet']);
   return sheets.length ? sheets : [[null, 1, 'sheet']];
 }
-// The end of every alt text --alt writes: the first 16 KB of a file hold its guide and its map, and
-// in every example all of its data.
-const FOR_AGENTS = 'in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.';
+// The end of every alt text --alt writes. A web server serves the file as an image, and some agents'
+// fetch tools fail on it, so it names a download. The first 16 KB of a file hold its guide and its
+// map, and in every example all of its data.
+const FOR_AGENTS = 'in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.';
 
 export function embeds(docs, write, alt) {
   let left = 0;

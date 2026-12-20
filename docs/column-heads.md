@@ -40,9 +40,9 @@ The map gives the sheet's pages as `[[1,8],[9,16,3],[17,22]]`:
 
 The stack below has the alt texts that `embeds --write --alt` wrote.
 
-<img align="left" src="../examples/weekday-trains.sheet.svg#Trains" alt="Weekday trains to the city, page 1 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
-<img align="left" src="../examples/weekday-trains.sheet.svg#Trains.2" alt="Weekday trains to the city, page 2 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
-<img align="left" src="../examples/weekday-trains.sheet.svg#Trains.3" alt="Weekday trains to the city, page 3 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text; read its first 16 KB, whose line 4 is a one-line guide to its data.">
+<img align="left" src="../examples/weekday-trains.sheet.svg#Trains" alt="Weekday trains to the city, page 1 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.">
+<img align="left" src="../examples/weekday-trains.sheet.svg#Trains.2" alt="Weekday trains to the city, page 2 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.">
+<img align="left" src="../examples/weekday-trains.sheet.svg#Trains.3" alt="Weekday trains to the city, page 3 of 3: a picture of the sheet Trains in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.">
 <br clear="all">
 
 ## The rule
