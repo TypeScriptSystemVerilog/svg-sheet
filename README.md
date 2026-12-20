@@ -112,6 +112,7 @@ the file. Saving writes the new values into the file, so GitHub's picture shows 
 
 Each example shows a few things, so none has to show everything. On GitHub each is a picture; to
 use one as a spreadsheet, [download it](#three-views-of-one-file) and open it from disk.
+[examples/README.md](examples/README.md) has a table of which examples use which features.
 
 | Example | What it shows |
 | --- | --- |
