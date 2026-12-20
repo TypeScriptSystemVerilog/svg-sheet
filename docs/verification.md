@@ -75,14 +75,14 @@ differs from its file under 0.19 only in its root line, the guide element and it
 two examples of figures only gain the engine, and the five of one sheet name it Sheet1: their
 blocks carry the name, the sheet gains a view and an `<svg class="ss-sheet">`, and every id in it
 starts with `Sheet1.`. In Chrome and in librsvg, a file of one sheet with no page draws the same
-pixels under 0.20 as under 0.19. Version 0.21, which adds object sheets, holds the builder's data
-in one and draws the menu in place in WebKit, was checked on 2026-12-20 with Chrome 153, Firefox
-157, WebKit 27.2 (Playwright 1.66), librsvg 2.61.3 and Node 22, where `test.mjs` passed every check
-below. Each earlier example's file under 0.21 differs from its file under 0.20 only in its root
-line, its guide and its engine line, except the rail line's, whose data block is now the read-only
-object sheet Data, with its view and page, named in the builder block. The café example, its object
-sheet's page and the box that edits it were also inspected by eye, in Chrome, and the box and the
-menu in WebKit.
+pixels under 0.20 as under 0.19. Version 0.21, which adds object sheets, holds the builder's data in
+one, draws the menu in place in WebKit and makes the editor as wide as the window, was checked on
+2026-12-20 with Chrome 153, Firefox 157, WebKit 27.2 (Playwright 1.66), librsvg 2.61.3 and Node 22,
+where `test.mjs` passed every check below. Each earlier example's file under 0.21 differs from its
+file under 0.20 only in its root line, its guide and its engine line, except the rail line's, whose
+data block is now the read-only object sheet Data, with its view and page, named in the builder
+block. The café example, its object sheet's page and the box that edits it were also inspected by
+eye, in Chrome, and the box, the menu and the bar in WebKit.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -164,7 +164,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 515 of its checks, with acorn installed, and skips none. The checks:
+**`test.mjs`** passes all 518 of its checks, with acorn installed, and skips none. The checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -312,7 +312,8 @@ Safari, which is why a stack needs a blank line before it
   - a sideways wheel over the tabs moves them by its distance, and an upright one doesn't;
   - + leaves the keyboard with the grid, so Ctrl+Z undoes the inserts and the edit, giving back the
     file byte for byte, and the page buttons hide;
-  - the row of tabs that fit is identical, pixel for pixel, under 0.17 and 0.18.
+  - the row of tabs that fit is identical, pixel for pixel, under 0.17 and now, in its first 480 px,
+    as wide as the editor was under 0.17.
 - **Boxes taller than their room, in the editor in Chrome, Firefox and WebKit,** in a window 900 ×
   260. WebKit draws a box that scrolls inside a `<foreignObject>` in the wrong place, or not at all,
   so neither of these boxes scrolls:
@@ -534,6 +535,20 @@ Safari, which is why a stack needs a blank line before it
   pixel for pixel, as they did with the menu closed, and a click at each item's place in the
   layout takes that item. With the lists positioned, as from 0.6 to 0.20, 3,703 of those pixels
   change, as WebKit draws the lists 58 px higher, and a click at File's place opens Insert.
+- **The bar's room, in the editor in Chrome, Firefox and WebKit.** In a window 1280 × 500:
+  - the café's Summary, of 2 columns, is as wide as the window, with no scrollbar across, and its
+    formula box is more than 600 px wide; the file keeps its own width;
+  - a click in the formula box and a character typed there hide the status line, and the box grows
+    by at least the status line's width, with its blue border drawn at its new right edge; Escape
+    ends the edit, shows the status line again, and the box is as wide as before. The character is
+    there because headless Firefox, like a window that isn't active, focuses the box without a
+    focus event, so the box takes over the edit at its first key;
+  - the savings plan, taller than the window, is as wide as the room its scrollbar leaves, with no
+    scrollbar across, and its short Summary as wide as the window again.
+
+  In a window 420 × 600, the editor is 480 px wide and the formula box 200 px. A name refused for
+  a tab, whose message is longer than the room left, keeps the formula box at 200 px, and the
+  status line is cut off, with the whole message as its tooltip. The file is unchanged.
 - **`sheet.mjs embeds --alt`.** On a copy of the savings plan's page, with images of the monthly
   sales' chart and the wash cycle added, it finds the alt texts that aren't the ones it writes: the
   stack of Plan, the image of Summary, one of Plan's page 2 alone, two of the chart and two of the

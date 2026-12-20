@@ -396,6 +396,55 @@ async function scrollBoxes(drv, drift, blank) {
 // of its drawing's <g>, which has no transform. The frame's own measures differ: Chrome gives it
 // the bounding box of what it draws, and Firefox a screen transform without its x and y.
 const FIG_ORIGIN = ev => async () => ev(`(m => [Math.round(m.e), Math.round(m.f)])(document.querySelector('svg.ss-fig > g').getScreenCTM())`);
+// The bar's room, in a browser that d drives as objectBoxes's driver does, with dblclick and enter,
+// and size, which sets the window's size. However few columns the sheet has, the editor is as wide
+// as the window at least, less its scrollbar, with no scrollbar across; the formula box keeps
+// 200 px; the status line is cut off to make room, with the whole message as its tooltip; and the
+// formula box, while it holds an edit, takes the status line's room, drawn there. The file never
+// takes the editor's width. Each check that fails adds a line to what it returns.
+async function barRoom(d, cafe, plan) {
+  const found = [], expect = (what, good, got) => { if (!good) found.push(`${what}: ${JSON.stringify(got)}`); };
+  const m = async () => JSON.parse(await d.ev(`JSON.stringify((() => { const r = s => document.querySelector(s).getBoundingClientRect(), st = document.querySelector('.st'), f = r('.f');
+    return { root: +document.documentElement.getAttribute('width'), room: document.documentElement.clientWidth, across: document.scrollingElement.scrollWidth, f: Math.round(f.width), right: Math.round(f.right),
+      mid: Math.round(f.top + f.height / 2), st: getComputedStyle(st).display, stW: Math.round(r('.st').width), cut: st.scrollWidth > st.clientWidth, title: st.title, text: st.textContent }; })())`));
+  const same = async f => (await d.ev('SvgSheet.text()')) === fs.readFileSync(f, 'utf8');
+  await d.size(1280, 500);
+  await d.goto(cafe);
+  const a = await m();
+  expect('in a window 1280 px wide, the café\'s Summary of 2 columns spans the window, with no scrollbar across, and the formula box has the room the status line leaves',
+    a.root === a.room && a.root >= 1265 && a.across <= a.room && a.f >= 600 && a.st !== 'none' && a.text.startsWith('svg-sheet ') && a.title === a.text, a);
+  expect('the file keeps its own width', await same(cafe), 'SvgSheet.text() differs from the file');
+  // A character too: headless Firefox, like a window that isn't active, focuses the box without
+  // a focus event, and the box takes over the edit at its first key. Escape takes it back.
+  await d.click('.f');
+  await d.type('x');
+  const b = await m(), px = pixels(await d.shot());
+  expect('the formula box, editing, takes the status line\'s room, and its blue border is drawn at its right edge',
+    b.st === 'none' && b.f >= a.f + a.stW && near(px(b.right - 1, b.mid), [9, 105, 218], 40), { ...b, pixel: px(b.right - 1, b.mid) });
+  await d.escape();
+  const c = await m();
+  expect('Escape ends the edit, giving the focus back to the grid and the status line its place', c.st !== 'none' && c.f === a.f, c);
+  await d.goto(plan);
+  const p = await m();
+  await d.ev(`SvgSheet.sheet('Summary')`);
+  const q = await m();
+  expect('the savings plan, taller than the window, spans the room its scrollbar leaves, with no scrollbar across; its short Summary spans the window again',
+    p.root === p.room && p.across <= p.room && q.root === q.room && q.across <= q.room, [p, q]);
+  await d.size(420, 600);
+  await d.goto(cafe);
+  const n = await m();
+  await d.dblclick('[data-sheet=Summary]');
+  await d.type('1x');
+  await d.enter();
+  await d.idle();
+  const l = await m();
+  expect('in a window 420 px wide, the editor is 480 px wide, and the formula box keeps 200 px when a long message cuts the status line off, which has the whole message as its tooltip',
+    n.root === 480 && n.f === 200 && l.f === 200 && l.text.startsWith('not renamed: a sheet\'s name is a letter') && l.cut && l.title === l.text, [n, l]);
+  expect('the file is unchanged', await same(cafe), 'SvgSheet.text() differs from the file');
+  return found;
+}
+// Whether a pixel is within tol of a colour, in each channel.
+const near = (p, c, tol) => p.every((v, i) => Math.abs(v - c[i]) <= tol);
 // The editor's box for an object sheet, in a browser that d drives: goto opens a file, ev runs an
 // expression, click takes a cell, a selector or menu:Item, as CENTRE does, type types into what has the
 // focus, and escape, undo (Ctrl+Z), shot and wheel do what they say. Each check that fails adds a line
@@ -2721,8 +2770,9 @@ console.log('# tabs that don\'t fit, in Chrome');
     await page.goto('file://' + f);
     await page.eval('SvgSheet.ready.then(() => 1)');
     const d = chromeDriver(page), ev = e => page.eval(e), state = async () => JSON.parse(await ev(TAB_STATE));
-    // The tabs' row, which lies below the 32 px bar, in a picture of the window.
-    const row = async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 32, width: 600, height: 26, scale: 1 } })).data, 'base64');
+    // The tabs' row, which lies below the 32 px bar, in a picture of the window: its first 480 px,
+    // as wide as the editor was under 0.17, before it spanned the window in 0.21.
+    const row = async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 32, width: 480, height: 26, scale: 1 } })).data, 'base64');
     const fits = await row();
     const { found, n } = await tabPaging(ev, d.click, d.idle);
     ok('in Chrome, page buttons show when the tabs don\'t all fit, and each moves the strip by half its width, to the start and to the end; + stays in view', !found.length, found.join('\n'));
@@ -2793,6 +2843,23 @@ console.log('# object sheets in Chrome');
     const data = await dataBoxes(drv, ...dataFiles(tmp, 'c'), copy('rail-c.sheet.svg', tmp, RAIL));
     ok('in Chrome, an edit to the builder\'s data is checked by its validator and rebuilds the sheets in sync with it; the data sheet can\'t be deleted, and is read-only when marked so or when the builder gives no validator',
        !data.length, data.join('\n'));
+  } finally {
+    await browser.close();
+  }
+}
+
+console.log('# the bar\'s room in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 1280, height: 500 }), d = chromeDriver(page);
+    const room = await barRoom({ goto: async f => { await page.goto('file://' + f); await page.eval('SvgSheet.ready.then(() => 1)'); }, ev: e => page.eval(e), click: d.click, dblclick: d.dblclick,
+      idle: d.idle, type: d.type, enter: d.enter, escape: () => d.key('Escape', { code: 'Escape', windowsVirtualKeyCode: 27 }),
+      shot: async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
+      size: (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }) },
+      copy('cafe-bar-c.sheet.svg', tmp, CAFE), copy('plan-bar-c.sheet.svg', tmp, PLAN));
+    ok('in Chrome, the editor is as wide as the window at least, less its scrollbar, so a sheet of 2 columns leaves the formula box room; the box keeps 200 px when the status line\'s message is long, which is cut off with the whole message as its tooltip; and the box, editing, takes the status line\'s room',
+       !room.length, room.join('\n'));
   } finally {
     await browser.close();
   }
@@ -3843,6 +3910,17 @@ console.log('# views in WebKit');
       await opage.close();
       ok(`WebKit ${wk.version()}: an edit to the builder's data is checked by its validator and rebuilds the sheets in sync with it; the data sheet can't be deleted, and is read-only when marked so or when the builder gives no validator`,
          !wdata.length, wdata.join('\n'));
+      const bpage = await wk.newPage({ viewport: { width: 1280, height: 500 } });
+      const at = async what => bpage.evaluate(`${CENTRE}(${JSON.stringify(what)})`);
+      const wroom = await barRoom({ goto: async f => { await bpage.goto('file://' + f); await bpage.evaluate('SvgSheet.ready.then(() => 1)'); }, ev: e => bpage.evaluate(e),
+        click: async what => { const [x, y] = await at(what); await bpage.mouse.click(x, y); await sleep(30); },
+        dblclick: async what => { const [x, y] = await at(what); await bpage.mouse.dblclick(x, y); await sleep(50); },
+        idle: () => bpage.evaluate('SvgSheet.idle().then(() => 1)'), type: s => bpage.keyboard.type(s), enter: () => bpage.keyboard.press('Enter'),
+        escape: () => bpage.keyboard.press('Escape'), shot: () => bpage.screenshot(), size: (width, height) => bpage.setViewportSize({ width, height }) },
+        copy('cafe-bar-wk.sheet.svg', tmp, CAFE), copy('plan-bar-wk.sheet.svg', tmp, PLAN));
+      await bpage.close();
+      ok(`WebKit ${wk.version()}: the editor is as wide as the window at least, less its scrollbar, so a sheet of 2 columns leaves the formula box room; the box keeps 200 px when the status line's message is long, which is cut off with the whole message as its tooltip; and the box, editing, takes the status line's room`,
+         !wroom.length, wroom.join('\n'));
     } finally {
       srv.close();
       await wk.close();
@@ -4076,6 +4154,16 @@ console.log('# Firefox');
         const fdata = await dataBoxes(fdrv, ...dataFiles(ff.base, 'ff'), copy('rail-ff.sheet.svg', ff.base, RAIL));
         ok('an edit to the builder\'s data is checked by its validator and rebuilds the sheets in sync with it; the data sheet can\'t be deleted, and is read-only when marked so or when the builder gives no validator',
            !fdata.length, fdata.join('\n'));
+      } finally {
+        await ff.viewport(null);
+      }
+      try {
+        const froom = await barRoom({ goto: async f => { await ff.goto('file://' + f); await ff.eval('SvgSheet.ready.then(() => 1)'); }, ev: e => ff.eval(e), click, idle, type,
+          dblclick: async what => { const [x, y] = await at(what); await ff.pointer([{ type: 'pointerMove', x, y }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]); await sleep(50); },
+          enter: () => ff.keys([{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }]), escape: () => ff.keys([{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }]),
+          shot: () => ff.shot(), size: (w, h) => ff.viewport(w, h) }, copy('cafe-bar-ff.sheet.svg', ff.base, CAFE), copy('plan-bar-ff.sheet.svg', ff.base, PLAN));
+        ok('the editor is as wide as the window at least, less its scrollbar, so a sheet of 2 columns leaves the formula box room; the box keeps 200 px when the status line\'s message is long, which is cut off with the whole message as its tooltip; and the box, editing, takes the status line\'s room',
+           !froom.length, froom.join('\n'));
       } finally {
         await ff.viewport(null);
       }

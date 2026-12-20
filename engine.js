@@ -2344,7 +2344,11 @@
   // takes its clicks there, as if the root's viewBox began at 0 0, away from where it lays it out.
   el('style', {}, ui).textContent = 'svg{user-select:none;-webkit-user-select:none}#ss-ui .sel{fill:rgba(9,105,218,.08);stroke:#0969da;stroke-width:2;pointer-events:none}' +
     '.bar{display:flex;align-items:center;gap:8px;height:100%;box-sizing:border-box;padding:0 6px;background:#f6f8fa;border-bottom:1px solid #d5d9de;font:13px Arial,Helvetica,sans-serif;color:#1f2328}' +
-    '.name{min-width:44px;font-weight:bold}.f{flex:1;min-width:0;box-sizing:border-box;height:24px;margin:0;padding:1px 6px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;font:13px/20px monospace;outline:none;resize:none;overflow:hidden;white-space:pre}.f:focus{border:2px solid #0969da;padding:0 5px}.st{color:#6e7781;white-space:nowrap}' +
+    // The formula box keeps 200 px however long the status line's message, which is cut off with an
+    // ellipsis to make room. While the box holds an edit, the bar is .edit: the box shows it, and the
+    // status line gives up its place to it. :focus would do in a window that is active, and not in
+    // one that isn't (claim).
+    '.name{min-width:44px;font-weight:bold}.f{flex:1;min-width:200px;box-sizing:border-box;height:24px;margin:0;padding:1px 6px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;font:13px/20px monospace;outline:none;resize:none;overflow:hidden;white-space:pre}.edit .f{border:2px solid #0969da;padding:0 5px}.st{min-width:0;overflow:hidden;text-overflow:ellipsis;color:#6e7781;white-space:nowrap}.edit .st{display:none}' +
     '.bar.x{align-items:flex-start;padding-top:3.5px}.bar.x>span{line-height:24px}.bar.x>button{margin-top:1.5px}' +
     'button,select{font:inherit;padding:2px 8px;border:1px solid #d5d9de;border-radius:4px;background:#fff;color:inherit;cursor:pointer}button:hover{background:#eaeef2}' +
     '.ed{display:block;box-sizing:border-box;width:100%;height:100%;margin:0;border:2px solid #0969da;font:13px/15px Arial,Helvetica,sans-serif;padding:1px 3px 0;outline:none;resize:none;overflow:hidden;white-space:pre}' +
@@ -2449,7 +2453,8 @@
   const dlg = el('div', { class: 'dlg' }, dlgFo, XH);
   root.appendChild(ui);
   const calc = sandbox(boxFo);
-  const say = s => { status.textContent = s; };
+  // The whole message is the status line's tooltip, for when it is cut off.
+  const say = s => { status.textContent = status.title = s; };
   const sayReady = () => say(builderNote || (model.object && locked(model) ? `${model.name} is read-only here, since the builder that reads it gives no validate function` : `svg-sheet ${VERSION} · formulas sandboxed`));
 
   const geom = () => laidOut(doc, model, vals);
@@ -2466,13 +2471,17 @@
     return { x: left(c0), y: topOf(g, r0), w: right(c1) - left(c0), h: topOf(g, r1 + 1) - topOf(g, r0) };
   };
 
+  // Whether layout is fitting the editor once more to the window (below).
+  let refitting = false;
   function layout() {
     // A margin of 4 keeps the whole fill handle on screen at the last row and column.
     const g = geom(), page = pageFor(doc), [x0, y0] = origin(doc), chart = !!model.chart, none = cellless(model), n = pagesOf(model);
     // An open dialog needs room for its box, and the window's height.
     // An object sheet's box fills the window below the tabs, or its page when that is larger.
-    const obj = !!model.object;
-    const W = Math.max(g.W + 4, chart ? 720 : 480, menuOpen ? +menuFo.getAttribute('width') : 0, page ? x0 + page.w + 4 : 0, dialogOpen ? Math.min(innerWidth, 680) : 0, obj ? innerWidth : 0);
+    // The editor is as wide as the window at least, less its scrollbar, so that the bar has room
+    // for a cell's input however few columns the sheet has.
+    const obj = !!model.object, room = () => document.documentElement.clientWidth || innerWidth, vw = room();
+    const W = Math.max(g.W + 4, chart ? 720 : 480, menuOpen ? +menuFo.getAttribute('width') : 0, page ? x0 + page.w + 4 : 0, dialogOpen ? Math.min(innerWidth, 680) : 0, vw);
     const H = Math.max(g.H + 4, menuOpen ? +menuFo.getAttribute('height') : 0, page ? y0 + n * page.h + 4 : 0, dialogOpen ? Math.max(innerHeight - BAR - TABS, dialogBottom) : 0, obj ? innerHeight - BAR - TABS : 0);
     for (const [k, v] of Object.entries({ width: W, height: H, visibility: obj ? 'visible' : 'hidden' })) objFo.setAttribute(k, v);
     objBox.readOnly = obj && (model.object.readonly || locked(model));
@@ -2516,6 +2525,9 @@
     // A textarea keeps its scroll position when its value is set, so show the input from its start.
     if (!editing) { formula.value = model.cells[id] ? model.cells[id].input : ''; formula.scrollTop = formula.scrollLeft = 0; }
     fitTabs();
+    // A scrollbar that comes or goes with the new height changes the window's room, with no resize:
+    // fit the editor to it once more.
+    if (!refitting && W === vw && room() !== vw) { refitting = true; layout(); refitting = false; }
   }
 
   // Draw the sheet from text, with the lines that Save writes for its cells, except that the headings
@@ -2652,8 +2664,8 @@
     objBox.scrollLeft += e.deltaX * k;
     if (objBox.scrollTop !== top || objBox.scrollLeft !== left) e.preventDefault();
   }, { passive: false });
-  // The box follows the window's size.
-  addEventListener('resize', () => { if (model.object) layout(); });
+  // The editor, and an object sheet's box, follow the window's size.
+  addEventListener('resize', () => layout());
 
   // ---- sheets ---------------------------------------------------------------------------------------
   // A tab per sheet, and + to insert one. A click on a tab shows its sheet, and a double click
@@ -3455,6 +3467,7 @@
     if (!editing) return;
     const id = editing, was = active, value = was.value;
     editing = active = null;
+    bar.classList.remove('edit');
     was.blur();
     focusGrid();
     edFo.setAttribute('visibility', 'hidden');
@@ -3471,6 +3484,7 @@
   const claim = () => {
     if (!editing) editing = cellId(sel.r, sel.c);
     if (active !== formula) { active = formula; edFo.setAttribute('visibility', 'hidden'); }
+    bar.classList.add('edit');
   };
   formula.addEventListener('focus', claim);
   formula.addEventListener('input', claim);

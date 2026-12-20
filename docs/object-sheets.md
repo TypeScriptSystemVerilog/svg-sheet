@@ -692,8 +692,9 @@ can read an object sheet, as any formula can.
 Phase 1 adds to the engine the reading and writing of object blocks, their page, the text box and
 its checks of the JSON, the binding of objects to formulas, figures' data from objects, read-only
 sheets, and the builder's data as an object sheet, with its validator, which replaces the code of
-the data block. It reuses the formula bar's box and the figures' code, and added 11,102 bytes to
-the minified engine, from 142,147 in 0.20 to 153,249 in 0.21. Phase 2
+the data block. It reuses the formula bar's box and the figures' code, and added 11,082 bytes to
+the minified engine. Version 0.21 grew it from 142,147 bytes to 153,527: by phase 1, and by 298
+bytes that give the editor the window's width and draw its menu in place in WebKit. Phase 2
 adds the schema's reader and its checks, the layout, the JSON writer, editing through the layout,
 the two actions, and the notice and dialog, which reuse the builder's, and is the larger part. Every
 file with an engine pays for both ([open items](open-items.md), item 10), so each will be measured

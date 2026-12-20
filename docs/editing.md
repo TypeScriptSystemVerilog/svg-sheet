@@ -5,6 +5,11 @@ Open the file from disk in Chrome, Edge or Firefox. A toolbar above the grid hol
 Below it, a tab for each of the file's sheets sits above the column letters ([Sheets](#sheets)).
 Save is in the File menu.
 
+The editor is as wide as the window at least, so the formula bar has room however few columns the
+sheet has. The formula bar keeps at least 200 px. A message too long for the room left in the
+status line is cut off, and pointing at it shows all of it. While the formula bar has the focus, it
+takes the status line's room too, and the status line comes back when the edit ends.
+
 **Selecting.** Click a cell to select it, and drag or shift-click to select a range. Click a column
 letter or a row number to select the whole column or row, and drag or shift-click across letters or
 numbers to select several. Click the corner above the row numbers to select everything. The arrow

@@ -21,10 +21,10 @@ engine version that closed it, and a new item goes at the end.
    `style` or `data-align` edited as text. Engine 0.6 sets them from the Format menu, and a larger
    font size makes its row taller, as in Excel ([editing](editing.md)).
 9. **Open:** A per-cell timeout. Today one slow formula sets every formula to `#TIMEOUT`.
-10. **Open:** The engine adds 153.2 KB to every file, 40.1 KB more than 0.16's: 25.1 KB in 0.17,
+10. **Open:** The engine adds 153.5 KB to every file, 40.4 KB more than 0.16's: 25.1 KB in 0.17,
     for figures and the status that follows the data, then 1.7 KB in 0.18, for paging the tabs,
-    0.3 KB in 0.19, 1.9 KB in 0.20, for the map of the file's lines, and 11.1 KB in 0.21, for
-    object sheets. Each example is 159 to 186 KB in all, and the savings plan, with 50 rows of
+    0.3 KB in 0.19, 1.9 KB in 0.20, for the map of the file's lines, and 11.4 KB in 0.21, mostly
+    for object sheets. Each example is 159 to 186 KB in all, and the savings plan, with 50 rows of
     formulas, 199 KB. A minifier that renames
     identifiers and rewrites code, terser, makes the engine 18% smaller; compressing it would make
     it 53% smaller (item 37). A file with several sheets carries the engine once for all of them.

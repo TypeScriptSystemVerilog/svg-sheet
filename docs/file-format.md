@@ -549,7 +549,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.21" data-sha256="2512…cddb"><![CDATA[/*! svg-sheet engine 0.21 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.21" data-sha256="2792…bc0a"><![CDATA[/*! svg-sheet engine 0.21 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -574,7 +574,8 @@ The file's first page doesn't change. An engine before 0.21 reads an object shee
 sheet, and drops its JSON when it rewrites a file, so the formulas that read it show `#REF`, and a
 builder that reads one gets `null` as `lib.data`. Version 0.21 also draws the editor's menu in
 WebKit below the ☰ button, as Chrome and Firefox do; from 0.6 to 0.20, WebKit drew it higher, over
-the bar and the tabs.
+the bar and the tabs. Its editor is as wide as the window at least, where an earlier editor was
+only as wide as the sheet, or 480 px, and left a sheet of a few columns a narrow formula bar.
 Version 0.20 puts the guide for agents on lines 3 to 6, writes a file of one
 sheet in the form of several sheets, and puts the engine in a file of figures only, so `upgrade`
 puts in the guide and the map, and in a file of one sheet that was drawn at its root changes every
