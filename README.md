@@ -206,6 +206,10 @@ sheet, in order, and `--write` rewrites the stacks that don't
 [examples/markdown-embed/](examples/markdown-embed/README.md) holds that document and others that
 embed the examples: a sheet, a stack, charts and a figure.
 
+**In your own repository,** AI coding agents can keep the sheets and their embeds up to date.
+[An AGENTS.md section](docs/agents-md-section.md) tells them how: copy it into the repository's
+`AGENTS.md`, the file of instructions that many agents read.
+
 ## Editing a sheet
 
 Open the file from disk in Chrome, Edge or Firefox ([Three views of one file](#three-views-of-one-file)
@@ -304,6 +308,7 @@ explains what opening a sheet can do.
 [formulas](docs/formulas.md), [editing in a browser](docs/editing.md),
 [how formulas run](docs/security.md), [documents with several sheets](docs/multi-sheet-documents.md),
 [chart sheets](docs/chart-sheets.md), [pages per sheet](docs/pages-per-sheet.md), [keep with next](docs/keep-with-next.md), [column heads](docs/column-heads.md), [builders](docs/builders.md), [builder tables](docs/builder-tables.md), [figures](docs/figures.md),
+[an AGENTS.md section for repositories that use svg-sheet](docs/agents-md-section.md),
 [what was verified](docs/verification.md) and [open items](docs/open-items.md).
 
 ## License

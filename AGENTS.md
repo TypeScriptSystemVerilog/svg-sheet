@@ -7,7 +7,9 @@ the detail; read both before you change anything.
 
 If you only need to read or edit a sheet, not change svg-sheet, you don't need this file. The
 README's [Commands](README.md#commands) section says how an agent edits a sheet as text, and
-[the file format](docs/file-format.md) says what each line holds.
+[the file format](docs/file-format.md) says what each line holds. To give the agents in another
+repository instructions for its sheets, copy [an AGENTS.md section](docs/agents-md-section.md) into
+that repository's `AGENTS.md`.
 
 This repository is public, and everything in it is published under the Apache License 2.0
 ([CONTRIBUTING.md](CONTRIBUTING.md)). Write every file, commit message, issue and pull request

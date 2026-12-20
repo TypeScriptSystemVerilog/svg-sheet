@@ -17,6 +17,7 @@ detail:
 | [Builders](builders.md) | A script inside the file that makes some of its sheets, and how the engine keeps track of whether they still match it. |
 | [Builder tables](builder-tables.md) | Text widths, columns that fit their values, the grid under spilled text, and `lib.table`, which makes a table row by row. |
 | [Figures](figures.md) | Figures that the builder draws, each a sheet: what a drawing may hold, figures drawn from sheets, files of figures only, data from outside the file, animated figures, and the status that follows a sheet's data to every page that uses it. |
+| [An AGENTS.md section](agents-md-section.md) | A section to copy into the `AGENTS.md` of a repository that embeds svg-sheet files in its markdown documents, telling AI coding agents how to read, change, check and embed them. |
 | [A guide for agents](agent-guide.md) | The guide and the map on the first lines of every file, which tell an agent where the data is, and the alt text that points to them. |
 | [Compressing the engine line](engine-compression.md) | A proposal, not built yet: carrying the engine compressed, at about half its size, with a loader that decompresses it in the browser. |
 | [Object sheets](object-sheets.md) | JSON data as a sheet of its own, edited as text and read by formulas, figures and the builder by its path, built in 0.21; and a proposal, not built yet, to lay it out in rows from a schema that a sheet of cells holds. |
