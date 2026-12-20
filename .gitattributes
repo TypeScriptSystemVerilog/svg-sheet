@@ -1,0 +1,2 @@
+# Keep sheets in LF line endings on every platform: a sheet with CRLF endings fails check.
+*.sheet.svg text eol=lf

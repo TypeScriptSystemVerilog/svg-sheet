@@ -1,5 +1,7 @@
 # How formulas run, and what opening a sheet can do
 
+![Where formulas run. In a browser, the page, the file opened from disk, holds a sandboxed iframe with an opaque origin under a policy that refuses every request, and the iframe holds a worker, which runs formulas, the builder, its validator and figures' draw functions, with no DOM, no network and 3 s at most. On the command line, sheet.mjs reads the file as text in Node and runs no formula; embeds starts no browser. sheet.mjs starts headless Chrome with no network, which loads a blank page with the pinned release; that page reads the file with DOMParser, so the file's own script never runs, and runs formulas and builders in the same iframe and worker. A picture of the figure Sandbox in an svg-sheet spreadsheet file. For agents: the file is text, though served as an image; if a fetch tool fails on it, download it, with curl for example, and read its first 16 KB, whose line 4 is a one-line guide to its data.](sheets/architecture.sheet.svg#Sandbox)
+
 **In a browser.** Formulas never run in the page itself. The engine starts a sandboxed iframe
 (`sandbox="allow-scripts"`, so it has an opaque origin) whose content carries this policy:
 

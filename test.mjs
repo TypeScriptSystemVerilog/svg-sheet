@@ -993,6 +993,41 @@ console.log('# markdown documents that embed sheets');
   ok('neither its document, nor its title and description, gives either rule', !/12\.5|0\.125|\b20\b|ROUNDUP|fewer than/.test(told), told);
 }
 
+console.log('# the documents\' own sheets');
+{
+  // The figures, charts and tables of svg-sheet's own documents, in docs/sheets. They are upgraded as
+  // a repository that uses svg-sheet upgrades its sheets, so each is checked at the current version.
+  const dir = path.join(HERE, 'docs/sheets'), files = fs.readdirSync(dir).filter(n => n.endsWith('.sheet.svg')).sort();
+  const checks = files.map(n => [n, cli('check', path.join(dir, n))]), bad = checks.filter(([, r]) => r.status !== 0 || !r.out.includes(`ok (${CURRENT})`));
+  ok(`check passes every file in docs/sheets at ${CURRENT} (${files.length})`, files.length >= 2 && !bad.length, bad.map(([, r]) => r.out).join('\n'));
+  const ends = files.map(n => { const l = read(path.join(dir, n)).split('\n'); return [n, Buffer.byteLength(l.slice(0, JSON.parse(l[4]).end).join('\n') + '\n')]; });
+  ok('in every file in docs/sheets the data ends within the first 16 KB', ends.every(([, b]) => b <= 16384), ends.map(x => x.join(' ')).join('\n'));
+  // The engine-size table: a row for each pinned release, in order, with its version as text in A
+  // and the bytes of releases/<version>.min.js in D.
+  const block = /<metadata class="ss-inputs" data-name="Releases"><!\[CDATA\[\n([\s\S]*?)\]\]><\/metadata>/.exec(read(path.join(dir, 'engine-size.sheet.svg')))[1];
+  const versions = {}, bytes = {};
+  for (const [, r, v] of block.matchAll(/^A(\d+) '(\d+\.\d+)$/gm)) versions[r] = v;
+  for (const [, r, b] of block.matchAll(/^D(\d+) (\d+)$/gm)) bytes[r] = +b;
+  const rows = Object.keys(versions).map(r => [versions[r], bytes[r]]);
+  const real = Object.keys(JSON.parse(read(path.join(HERE, 'releases.json')))).filter(k => /^svg-sheet\/[\d.]+$/.test(k)).map(k => k.slice('svg-sheet/'.length))
+    .map(v => [v, fs.statSync(path.join(HERE, 'releases', v + '.min.js')).size]);
+  ok(`the engine-size sheet has a row for every pinned release, in order, with the bytes of its releases/<version>.min.js (${real.length})`,
+     same(rows, real), rows.map(x => x.join(' ')).join(', ') + '\n' + real.map(x => x.join(' ')).join(', '));
+  // Each image of a file in docs/sheets, from the README and docs/*.md, copied into one document whose
+  // paths lead to the same files: embeds --alt passes it, so each has the alt text that --alt writes.
+  const images = [];
+  for (const n of ['README.md', ...fs.readdirSync(path.join(HERE, 'docs')).filter(x => x.endsWith('.md')).map(x => 'docs/' + x)]) {
+    for (const m of read(path.join(HERE, n)).matchAll(/!\[[^\]]*\]\(([^)#\s]+)(#[^)\s]*)?\)/g)) {
+      const file = path.resolve(path.dirname(path.join(HERE, n)), m[1]);
+      if (path.dirname(file) === dir) images.push(m[0].slice(0, m[0].lastIndexOf('(') + 1) + path.relative(tmp, file) + (m[2] || '') + ')');
+    }
+  }
+  const altDoc = path.join(tmp, 'docs-sheets-images.md');
+  fs.writeFileSync(altDoc, images.join('\n\n') + '\n');
+  const r = cli('embeds', '--alt', altDoc);
+  ok(`each image the documents show of a file in docs/sheets has the alt text that embeds --alt writes (${images.length})`, images.length >= 4 && r.status === 0, r.out);
+}
+
 // ---- the static view, in Chrome ---------------------------------------------------------------------
 
 console.log('# static view in Chrome');

@@ -38,6 +38,8 @@ detail:
 | `test.mjs` | The tests ([verification](verification.md)). They use Chrome, and Firefox, librsvg and Playwright's WebKit where they are installed. |
 | `examples/` | The example sheets ([Examples](../README.md#examples)), with a table of which examples use which features in `examples/README.md`, and in `examples/markdown-embed/`, markdown documents that embed them. |
 | `docs/` | These documents. |
+| `docs/sheets/` | The figures, charts and tables these documents and the README show, as svg-sheet files, each made by its builder. This repository keeps them as [an AGENTS.md section](agents-md-section.md) tells any repository to keep its sheets ([AGENTS.md](../AGENTS.md#sheets-in-the-documents)). |
+| `.gitattributes` | Keeps every `*.sheet.svg` in LF line endings, which `check` needs. |
 | `tools/render-librsvg.py` | Renders a sheet to PNG and PDF with librsvg, to check the static view outside a browser. |
 | `AGENTS.md` | How to build, test and send a change, for AI coding agents and the people who run them. |
 | `scripts/check-dco.sh`, `.github/workflows/dco.yml` | The check that every commit in a pull request is signed off ([CONTRIBUTING.md](../CONTRIBUTING.md)). |

@@ -164,7 +164,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 518 of its checks, with acorn installed, and skips none. The checks:
+**`test.mjs`** passes all 522 of its checks, with acorn installed, and skips none. The checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -557,6 +557,11 @@ Safari, which is why a stack needs a blank line before it
   its description. A second run changes nothing, and
   then `embeds` passes with and without `--alt`. A changed value leaves every alt text as it was.
   `embeds` passes every markdown document in the repository.
+- **The documents' own sheets,** in `docs/sheets/`. `check` passes each at the current version, and
+  in each the data ends within the first 16 KB. The engine-size table has a row for every pinned
+  release, in the order of `releases.json`, and each row's bytes are those of its
+  `releases/<version>.min.js`. Each image of these files in the README and in `docs/` has the alt
+  text that `embeds --alt` writes.
 - **The documents in `examples/markdown-embed/`.** `embeds` passes each, and `embeds --alt` the
   catering quote's, the sales review's and the packing list's, whose alt texts it wrote. The
   catering quote's file holds the formula of its serving staff, B7, on line 27 and that of its

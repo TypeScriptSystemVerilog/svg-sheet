@@ -45,6 +45,7 @@ that recalculates and checks it without a browser window. Three parts make that 
 ```bash
 node test.mjs                                       # every test; several minutes
 node sheet.mjs check examples/*.sheet.svg           # every example is current and allowed
+node sheet.mjs check docs/sheets/*.sheet.svg        # and every sheet the documents show
 node sheet.mjs embeds README.md docs/*.md           # every stack of pages in the docs is whole
 node sheet.mjs embeds examples/markdown-embed/*.md  # and in the example documents
 npm run check:dco                                   # every commit on the branch is signed off
@@ -98,7 +99,12 @@ An engine change that changes the minified bytes needs a new version, once the c
 1. Raise `VERSION` in `engine.js`, and the version in the licence notice.
 2. Run `node build.mjs examples/*.sheet.svg`. `--repin` overwrites a pin, and is only for a version
    that isn't in `main` yet, as while its pull request is open.
-3. Update the documents that name the version:
+3. Upgrade the documents' sheets as any repository that uses svg-sheet would, with
+   `node sheet.mjs upgrade docs/sheets/*.sheet.svg`, and again after each `--repin`. Then add the
+   new release's line to the builder of `docs/sheets/engine-size.sheet.svg`, with the bytes of
+   `releases/<version>.min.js`, and run `node sheet.mjs build docs/sheets/engine-size.sheet.svg`
+   ([Sheets in the documents](#sheets-in-the-documents)).
+4. Update the documents that name the version:
    - the README's version line;
    - [docs/file-format.md](docs/file-format.md): `data-sheet` in its first paragraph, the
      engine-line example, and a sentence at the start of **Older versions** saying what changed
@@ -106,7 +112,7 @@ An engine change that changes the minified bytes needs a new version, once the c
    - [docs/verification.md](docs/verification.md): a sentence in its first paragraph saying what
      was checked, the new checks among its lists, and the count of checks;
    - [docs/open-items.md](docs/open-items.md), item 10, with the engine's new size.
-4. Add the previous version to the loop in `test.mjs` that upgrades a sheet from every older
+5. Add the previous version to the loop in `test.mjs` that upgrades a sheet from every older
    version.
 
 Once a version is in `main`, its pins and its files in `releases/` never change. Maintainers tag each version as `v0.N`, on the merge commit that brings it into `main`.
@@ -139,6 +145,25 @@ The files in `examples/` are generated, and `check` fails one that isn't current
 example's inputs as text, then run `node sheet.mjs recalc`. Change the builder in a file with one,
 then run `node sheet.mjs build` ([builders](docs/builders.md)). Run `node build.mjs examples/*.sheet.svg`
 after an engine change. Don't edit the static values, the table or the engine line by hand.
+
+## Sheets in the documents
+
+The figures, charts and tables that the README and `docs/` show are svg-sheet files in
+`docs/sheets/`. They are this repository's own use of svg-sheet, kept as
+[an AGENTS.md section](docs/agents-md-section.md) tells any repository to keep its sheets. So they
+also show what each new version asks of the repositories that use svg-sheet: when one of them fails
+after an engine change, theirs may too.
+
+- **Each file is made by its builder,** which holds its figures' drawings and its tables' data. To
+  change a figure, a chart or a table, change the builder as text, then run
+  `node sheet.mjs build` on the file, and `check`. Don't edit what the builder makes.
+- **A document embeds a sheet by its name,** as `sheets/architecture.sheet.svg#Sandbox`. Give each
+  such image the alt text that `embeds --alt` writes, and `test.mjs` checks it. The README's other
+  images have alt texts written for people, so don't run `embeds --write --alt` on a whole document:
+  run it on a scratch document that holds only the new images, and copy their alt texts.
+- **At each version, `upgrade` them,** as step 3 of [Versions](#versions) says, rather than with
+  `build.mjs`, which upgrades the examples. `test.mjs` checks that they are at the current version,
+  and that the engine-size table has a row for every pinned release.
 
 ## Pull requests
 

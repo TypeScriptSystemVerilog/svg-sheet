@@ -6,6 +6,11 @@ the root of a repository for its instructions. [The section](#the-section) below
 it. It tells an agent how to read a file, change it as text, bring it up to date, embed its sheets
 in a document, and treat a file from outside.
 
+svg-sheet's own documents are kept this way: their figures, charts and tables are files in
+[`docs/sheets/`](sheets/), and [svg-sheet's AGENTS.md](../AGENTS.md#sheets-in-the-documents) says
+how. Its command line is the checkout itself, so its commands start `node sheet.mjs`, not
+`node tools/svg-sheet/sheet.mjs`.
+
 ## Before you copy it
 
 - **Keep a checkout of svg-sheet in the repository,** for its command line, `sheet.mjs`. The
