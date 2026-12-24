@@ -443,6 +443,38 @@ async function barRoom(d, cafe, plan) {
   expect('the file is unchanged', await same(cafe), 'SvgSheet.text() differs from the file');
   return found;
 }
+// Clicks and drags with the window scrolled, in a browser that d drives: goto opens a file, ev runs
+// an expression, size sets the window's size, and click and drag take points in the window. The
+// savings plan, 836 x 1403 in a window 600 x 360, scrolls both ways. Each point is found with the
+// window at its top, by CENTRE, and moved by the scroll, so that the check doesn't map it as the
+// engine does: Firefox's getScreenCTM leaves the scroll out, and the engine's once did too. Each
+// check that fails adds a line to what it returns.
+async function scrolledClicks(d, plan) {
+  const found = [], expect = (what, good, got) => { if (!good) found.push(`${what}: ${JSON.stringify(got)}`); };
+  await d.size(600, 360);
+  await d.goto(plan);
+  const at = what => d.ev(`${CENTRE}(${q(what)})`);
+  const top = { b30: await at('B30'), c33: await at('C33'), edge: await at('edge:D') };
+  const scroll = async (x, y) => JSON.parse(await d.ev(`(scrollTo(${x}, ${y}), JSON.stringify([scrollX, scrollY]))`));
+  const moved = (p, [x, y]) => [p[0] - x, p[1] - y];
+  const now = async p => JSON.parse(await d.ev(`JSON.stringify((() => { const r = document.querySelector('#ss-ui .sel').getBoundingClientRect();
+    return { sel: SvgSheet.selection(), under: r.left <= ${p[0]} && ${p[0]} <= r.right && r.top <= ${p[1]} && ${p[1]} <= r.bottom }; })())`));
+  const down = await scroll(0, 500);
+  const p = moved(top.b30, down);
+  await d.click(p);
+  const a = await now(p);
+  expect('scrolled 500 px down, a click on B30 selects B30, and its box is drawn under the pointer',
+    down[1] === 500 && same(a.sel, { r: 30, c: 1, r2: 30, c2: 1 }) && a.under, { down, p, ...a });
+  await d.drag(p, moved(top.c33, down));
+  const b = await now(moved(top.c33, down));
+  expect('scrolled, a drag from B30 to C33 selects B30:C33', same(b.sel, { r: 30, c: 1, r2: 33, c2: 2 }) && b.under, b);
+  const across = await scroll(200, 0), w = () => d.ev(`+document.getElementById('col-D').getAttribute('width')`), was = await w();
+  const e = moved(top.edge, across);
+  await d.drag(e, [e[0] + 20, e[1]]);
+  const wide = await w();
+  expect('scrolled 200 px across, dragging the right edge of D\'s letter 20 px widens D by 20 px', across[0] === 200 && wide === was + 20, { across, was, wide });
+  return found;
+}
 // Whether a pixel is within tol of a colour, in each channel.
 const near = (p, c, tol) => p.every((v, i) => Math.abs(v - c[i]) <= tol);
 // The editor's box for an object sheet, in a browser that d drives: goto opens a file, ev runs an
@@ -831,6 +863,18 @@ console.log('# command line');
   const diff = changed(sheetPart(was), sheetPart(read(b20)));
   ok(`a 0.20 file recalculates with the 0.20 engine and passes check; upgrade moves it to ${CURRENT.split('/')[1]}, giving the example byte for byte, and besides the engine changes only the root line and the guide`,
      same(ran, [0, true, true, 0]) && r.status === 0 && read(b20) === read(EXAMPLE) && diff.length === 4 && diff.filter(l => l.startsWith('<svg xmlns=')).length === 2, JSON.stringify(ran) + r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+  // Versions that wrote the form and the guide this version writes, so upgrade changes only the
+  // version and the engine.
+  for (const v of ['0.21']) {
+    const f = path.join(tmp, `budget-${v}.sheet.svg`);
+    fs.writeFileSync(f, read(EXAMPLE).split('\n').map(l => l.startsWith('<script') ? engineLine(v) : l).join('\n'));
+    let r = cli('recalc', f);
+    const was = read(f), ran = [r.status, was.split('\n')[1].includes(`data-sheet="svg-sheet/${v}"`), cli('check', f).status];
+    r = cli('upgrade', f);
+    const diff = changed(sheetPart(was), sheetPart(read(f)));
+    ok(`a ${v} file recalculates with the ${v} engine and passes check; upgrade moves it to ${CURRENT.split('/')[1]}, giving the example byte for byte, and besides the engine changes only the root line`,
+       same(ran, [0, true, 0]) && r.status === 0 && read(f) === read(EXAMPLE) && diff.length === 2 && diff.every(l => l.startsWith('<svg xmlns=')), JSON.stringify(ran) + r.out + diff.map(l => l.slice(0, 80)).join('\n'));
+  }
   // The rail line as 0.20 wrote it, with its builder's data in a data block.
   const r20 = path.join(tmp, 'rail-0.20.sheet.svg');
   fs.writeFileSync(r20, rail020());
@@ -2900,6 +2944,22 @@ console.log('# the bar\'s room in Chrome');
   }
 }
 
+console.log('# clicks with the window scrolled, in Chrome');
+{
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ width: 600, height: 360 }), d = chromeDriver(page);
+    const mouse = (type, [x, y], o = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...o });
+    const scrolled = await scrolledClicks({ goto: async f => { await page.goto('file://' + f); await page.eval('SvgSheet.ready.then(() => 1)'); }, ev: e => page.eval(e), click: d.click,
+      drag: async (p, r) => { await mouse('mousePressed', p); await mouse('mouseMoved', [(p[0] + r[0]) / 2, (p[1] + r[1]) / 2], { buttons: 1 }); await mouse('mouseMoved', r, { buttons: 1 }); await mouse('mouseReleased', r); await sleep(30); },
+      size: (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }) }, copy('plan-scroll-c.sheet.svg', tmp, PLAN));
+    ok('in Chrome, with the window scrolled down, a click selects the cell under the pointer and a drag the cells it crosses; scrolled across, dragging a column letter\'s edge widens that column',
+       !scrolled.length, scrolled.join('\n'));
+  } finally {
+    await browser.close();
+  }
+}
+
 console.log('# pages in Chrome');
 {
   const browser = await launch();
@@ -3956,6 +4016,14 @@ console.log('# views in WebKit');
       await bpage.close();
       ok(`WebKit ${wk.version()}: the editor is as wide as the window at least, less its scrollbar, so a sheet of 2 columns leaves the formula box room; the box keeps 200 px when the status line's message is long, which is cut off with the whole message as its tooltip; and the box, editing, takes the status line's room`,
          !wroom.length, wroom.join('\n'));
+      const cpage = await wk.newPage({ viewport: { width: 600, height: 360 } });
+      const wscrolled = await scrolledClicks({ goto: async f => { await cpage.goto('file://' + f); await cpage.evaluate('SvgSheet.ready.then(() => 1)'); }, ev: e => cpage.evaluate(e),
+        click: async ([x, y]) => { await cpage.mouse.click(x, y); await sleep(30); },
+        drag: async ([x, y], [x2, y2]) => { await cpage.mouse.move(x, y); await cpage.mouse.down(); await cpage.mouse.move(x2, y2, { steps: 2 }); await cpage.mouse.up(); await sleep(30); },
+        size: (width, height) => cpage.setViewportSize({ width, height }) }, copy('plan-scroll-wk.sheet.svg', tmp, PLAN));
+      await cpage.close();
+      ok(`WebKit ${wk.version()}: with the window scrolled down, a click selects the cell under the pointer and a drag the cells it crosses; scrolled across, dragging a column letter's edge widens that column`,
+         !wscrolled.length, wscrolled.join('\n'));
     } finally {
       srv.close();
       await wk.close();
@@ -4199,6 +4267,16 @@ console.log('# Firefox');
           shot: () => ff.shot(), size: (w, h) => ff.viewport(w, h) }, copy('cafe-bar-ff.sheet.svg', ff.base, CAFE), copy('plan-bar-ff.sheet.svg', ff.base, PLAN));
         ok('the editor is as wide as the window at least, less its scrollbar, so a sheet of 2 columns leaves the formula box room; the box keeps 200 px when the status line\'s message is long, which is cut off with the whole message as its tooltip; and the box, editing, takes the status line\'s room',
            !froom.length, froom.join('\n'));
+      } finally {
+        await ff.viewport(null);
+      }
+      try {
+        const fscrolled = await scrolledClicks({ goto: async f => { await ff.goto('file://' + f); await ff.eval('SvgSheet.ready.then(() => 1)'); }, ev: e => ff.eval(e),
+          click: async ([x, y]) => { await ff.pointer([{ type: 'pointerMove', x, y }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]); await sleep(50); },
+          drag: async ([x, y], [x2, y2]) => { await ff.pointer([{ type: 'pointerMove', x, y }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', x: Math.round((x + x2) / 2), y: Math.round((y + y2) / 2) }, { type: 'pointerMove', x: x2, y: y2 }, { type: 'pointerUp', button: 0 }]); await sleep(50); },
+          size: (w, h) => ff.viewport(w, h) }, copy('plan-scroll-ff.sheet.svg', ff.base, PLAN));
+        ok('with the window scrolled down, a click selects the cell under the pointer and a drag the cells it crosses; scrolled across, dragging a column letter\'s edge widens that column',
+           !fscrolled.length, fscrolled.join('\n'));
       } finally {
         await ff.viewport(null);
       }

@@ -82,7 +82,11 @@ where `test.mjs` passed every check below. Each earlier example's file under 0.2
 file under 0.20 only in its root line, its guide and its engine line, except the rail line's, whose
 data block is now the read-only object sheet Data, with its view and page, named in the builder
 block. The café example, its object sheet's page and the box that edits it were also inspected by
-eye, in Chrome, and the box, the menu and the bar in WebKit.
+eye, in Chrome, and the box, the menu and the bar in WebKit. Version 0.22, which in Firefox takes a
+click at the cell under the pointer when the window is scrolled, was checked on 2026-12-21 with
+Chrome 159, Firefox 162, WebKit 27.2 (Playwright 1.66.1), librsvg 2.58.0 and Node 24, where
+`test.mjs` passed every check below. Each example's file under 0.22 differs from its
+file under 0.21 only in its root line and its engine line.
 
 **The static view.** In each browser, `test.mjs` opens the budget example on its own, behind the policy
 `default-src 'none'; style-src 'unsafe-inline'; sandbox`, and through `<img>`. It then reads eleven
@@ -164,7 +168,7 @@ A stack straight after a line of text put the text after it beside the later pag
 Safari, which is why a stack needs a blank line before it
 ([pages per sheet](pages-per-sheet.md#evidence)).
 
-**`test.mjs`** passes all 522 of its checks, with acorn installed, and skips none. The checks:
+**`test.mjs`** passes all 526 of its checks, with acorn installed, and skips none. The checks:
 
 - **The command line.** `recalc` leaves every example byte-identical, twice, and `check` passes
   each. `csv` prints the budget's values. `check` names the cell when a static value is stale or a formula was
@@ -172,10 +176,10 @@ Safari, which is why a stack needs a blank line before it
   to match), a second script element, an `onload` attribute, a background that is not a colour, and
   a style with `url(`. `recalc` refuses a changed engine, and `upgrade` restores it. `new` makes a
   sheet that passes `check`. A version 0.1 sheet recalculates with the 0.1 engine, and `upgrade`
-  moves it to 0.21 at the same column widths, with its `data-f` inputs in the block. Every
+  moves it to 0.22 at the same column widths, with its `data-f` inputs in the block. Every
   example's engine starts with the licence notice, the example of figures only included. A
   0.2 sheet, which has no notice, and a 0.3 sheet each recalculate with their own engine, cut no
-  text off, and pass `check`. `upgrade` moves each to 0.21. Besides the guide, and the sheet's
+  text off, and pass `check`. `upgrade` moves each to 0.22. Besides the guide, and the sheet's
   name, view and page, it changes only the root line, the background's line, the base style line,
   the engine line, the grid path, which leaves the note's row out, and the lines of the cells whose
   text it cuts off. A 0.4 to a 0.19 sheet each recalculate with their own engine and pass `check`,
@@ -186,7 +190,8 @@ Safari, which is why a stack needs a blank line before it
   its engine line, giving the example byte for byte. The rail line as 0.20 wrote it, with its data
   in a data block, passes `check` with 0.20, and `upgrade` turns the block into the read-only
   object sheet Data, named in the builder block, leaving the first page as it was and giving the
-  example byte for byte.
+  example byte for byte. The budget as 0.21 wrote it recalculates with 0.21 and passes `check`, and
+  `upgrade` changes only its root line and its engine line, giving the example byte for byte.
 - **The table.** The budget opens with a markdown table of its values under the column letters
   and beside the row numbers. In every example, the table comes straight after the title and
   description, then the inputs block, then the styles. `check` fails a table row that doesn't match
@@ -514,7 +519,7 @@ Safari, which is why a stack needs a blank line before it
 - **An object sheet's page in librsvg.** With Cafe made the café's first sheet, the dark pixels of
   its sentence lie in the same box in librsvg as in Chrome's static view, in two lines that fit its
   361 px page.
-- **The guide for agents, on the command line.** `guide.txt` is one line, and is 0.21's guide,
+- **The guide for agents, on the command line.** `guide.txt` is one line, and is 0.22's guide,
   pinned in `releases.json` beside its engine. Every example holds the guide element on lines 3 to
   6, the pinned guide on line 4 and the map on line 5. In every example the map parses as it
   stands, and the lines it gives hold exactly each block's text, read as `sed -n` reads them, and
@@ -549,6 +554,13 @@ Safari, which is why a stack needs a blank line before it
   In a window 420 × 600, the editor is 480 px wide and the formula box 200 px. A name refused for
   a tab, whose message is longer than the room left, keeps the formula box at 200 px, and the
   status line is cut off, with the whole message as its tooltip. The file is unchanged.
+- **Clicks with the window scrolled, in the editor in Chrome, Firefox and WebKit.** The savings
+  plan, 836 × 1403 px in a window 600 × 360, scrolls both ways. Each point the test clicks is found
+  with the window at its top and moved by the scroll, so the test doesn't find it as the engine
+  does. Scrolled 500 px down, a click on B30 selects B30, with its box drawn under the pointer, and
+  a drag from B30 to C33 selects B30:C33. Scrolled 200 px across, dragging the right edge of D's
+  letter 20 px to the right widens D by 20 px. Under 0.21 the same checks pass in Chrome and WebKit,
+  but in Firefox the click selected B8, 22 rows higher, the drag B8:C11, and the edge didn't move.
 - **`sheet.mjs embeds --alt`.** On a copy of the savings plan's page, with images of the monthly
   sales' chart and the wash cycle added, it finds the alt texts that aren't the ones it writes: the
   stack of Plan, the image of Summary, one of Plan's page 2 alone, two of the chart and two of the

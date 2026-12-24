@@ -5,10 +5,10 @@
 // keep template literals on one line and unnested, and never write the CDATA end marker in a literal.
 // The /*! comment below is the licence notice. The minifier keeps it, so every sheet carries it;
 // build.mjs refuses a notice that doesn't name VERSION.
-/*! svg-sheet engine 0.21 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
+/*! svg-sheet engine 0.22 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */
 (function () {
   'use strict';
-  const VERSION = '0.21';
+  const VERSION = '0.22';
   const NS = 'http://www.w3.org/2000/svg';
   const XH = 'http://www.w3.org/1999/xhtml';
   const XLINK = 'http://www.w3.org/1999/xlink', XML = 'http://www.w3.org/XML/1998/namespace', XMLNS = 'http://www.w3.org/2000/xmlns/';
@@ -3563,7 +3563,13 @@
 
   // Where a pointer is: r 0 is the column letters, gutter is the row numbers. cellOf keeps counting
   // past the last row and column, since a fill may run off the edge; hit stops at the edge.
-  const point = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(root.getScreenCTM().inverse());
+  // The point is found from the root's box in the window, not from getScreenCTM, which in Firefox
+  // leaves out how far the window is scrolled: there a click on a sheet taller than the window,
+  // scrolled down, chose the cell that far above the pointer.
+  const point = e => {
+    const r = root.getBoundingClientRect(), v = root.viewBox.baseVal;
+    return { x: v.x + (e.clientX - r.left) * v.width / r.width, y: v.y + (e.clientY - r.top) * v.height / r.height };
+  };
   // Whether a pointer event is on the toolbar, the edit box or the menu, which the sheet's own
   // handlers leave alone: a click, a double click or a hover there never acts on the cells under it.
   const onUi = e => [barFo, tabFo, formFo, edFo, objFo, menuFo, backdrop].some(n => n.contains(e.target));

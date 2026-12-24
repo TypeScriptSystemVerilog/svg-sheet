@@ -1,6 +1,6 @@
 # The file format
 
-A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.21"`, the image view settings
+A sheet is an `<svg>` whose root carries `data-sheet="svg-sheet/0.22"`, the image view settings
 `data-headings="on"` and `data-grid="off"` when they differ from the defaults, and a page size,
 `data-page`, when one is set ([Pages](#pages)). A file holds one sheet or several, each with a name
 ([Several sheets](#several-sheets)). The file has four parts, in this order:
@@ -286,7 +286,7 @@ Every file takes this form, whether it has one sheet or several. These are the r
 the first two pages of the conversions example:
 
 ```xml
-<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.21" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
+<svg xmlns="http://www.w3.org/2000/svg" data-sheet="svg-sheet/0.22" data-page="320x150" width="320" height="150" viewBox="31 21 320 150">
 …
 <view id="Length" viewBox="31 21 320 150"/>
 <view id="Weight" viewBox="31 192 320 150"/>
@@ -552,7 +552,7 @@ A diff then reads like this:
 the sha256 of its code. The code starts with the engine's licence notice:
 
 ```xml
-<script data-engine="svg-sheet/0.21" data-sha256="2792…bc0a"><![CDATA[/*! svg-sheet engine 0.21 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
+<script data-engine="svg-sheet/0.22" data-sha256="667d…5188"><![CDATA[/*! svg-sheet engine 0.22 | Licensed under the Apache License 2.0, distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND | https://github.com/TypeScriptSystemVerilog/svg-sheet */(function(){…})();]]></script>
 ```
 
 A sheet passed on carries the engine, so the notice makes it carry the engine's licence and its
@@ -568,7 +568,10 @@ Anything else is dropped. The reader is lenient. A tool
 can add a line such as `D7 =B7 * C7` to the inputs block, with or without the space, or change a
 column's `width`, and `recalc` makes the cell and puts the file in canonical form.
 
-**Older versions.** Version 0.21 adds object sheets ([object sheets](object-sheets.md)), and holds
+**Older versions.** Version 0.22 takes a click, a drag or a column letter's edge in Firefox at
+the cell under the pointer when the window is scrolled, where an earlier engine took the cell as far
+above it, or to its left, as the window was scrolled. It changes nothing else in a file, so
+`upgrade` changes a 0.21 file's root line and its engine line. Version 0.21 adds object sheets ([object sheets](object-sheets.md)), and holds
 the builder's data in a read-only object sheet, which the builder block names with `data-reads`,
 in place of the data block, so `upgrade` changes a 0.20 file's root line, its guide and its engine
 line. In a file with a data block, it also moves the JSON into a read-only object sheet named
